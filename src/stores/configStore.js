@@ -1,9 +1,34 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@tauri-apps/api/core'
 import { computed, reactive, ref } from 'vue'
+import { useProjectStore } from './project'
 
 const RECORD_CELL_SIZE_KEY = 'record_section_cell_text_size'
 const THEME_MODE_KEY = 'theme_mode'
+
+/* 테마만 브라우저에도 둔다. 정본은 파일(DB)이지만, 홈 화면에는 아직 연 파일이 없어
+   DB를 읽을 수도 쓸 수도 없다. 그래서 마지막으로 쓰던 값을 여기 적어 두고 시작 화면에
+   입혀 둔다 — 파일을 열면 그 파일의 값이 덮는다(DB > 브라우저).
+   WebView의 저장소는 비활성화되거나 예외를 던질 수 있으므로 읽기·쓰기를 모두 감싼다. */
+const THEME_STORAGE_KEY = 'school-record-app:theme_mode'
+
+function readStoredTheme() {
+    try {
+        const v = localStorage.getItem(THEME_STORAGE_KEY)
+        return v === 'light' || v === 'dark' ? v : null
+    } catch {
+        return null
+    }
+}
+
+function writeStoredTheme(mode) {
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, mode)
+    } catch {
+        // 저장소를 못 쓰는 환경이면 이번 실행에만 적용된다. 테마는 보조 저장이라
+        // 여기서 실패해도 사용자에게 알릴 일은 아니다(정본은 DB다).
+    }
+}
 const EXPORT_C_SEPARATOR_KEY = 'export_c_separator'
 const SEPARATOR_MAP = { space: ' ', newline: '\n', double_newline: '\n\n' }
 const DEFAULT_SEPARATOR_KEY = 'space'
@@ -42,7 +67,8 @@ export const useConfigStore = defineStore('config', () => {
     // 암호화 직후 파일 정리(VACUUM)가 끝나지 않은 상태. 파일에 이전 데이터의
     // 흔적이 남아 있을 수 있다는 뜻이라 설정 화면에서 경고와 재시도를 제공한다.
     const purgePending = ref(false)
-    const theme = ref('dark')
+    // 시작 테마는 브라우저에 적어 둔 마지막 값이다. 파일을 열면 DB 값이 덮는다.
+    const theme = ref(readStoredTheme() ?? 'dark')
     const exportCSeparatorKey = ref(DEFAULT_SEPARATOR_KEY)
     const recordToolbar = reactive({ ...RECORD_TOOLBAR_DEFAULTS })
     const preferencesError = ref('')
@@ -68,9 +94,12 @@ export const useConfigStore = defineStore('config', () => {
             if (!isNaN(parsed)) recordCellFontSize.value = parsed
         }
 
+        // DB가 정본이다. 파일에 값이 있으면 브라우저에 적어 둔 값을 덮고, 그 값을
+        // 브라우저에도 다시 적어 둔다 — 다음에 앱을 켤 때 이 파일의 테마로 시작한다.
         const themeVal = stored[THEME_MODE_KEY]
         if (themeVal === 'light' || themeVal === 'dark') {
             theme.value = themeVal
+            writeStoredTheme(themeVal)
         }
         applyThemeToDom(theme.value)
 
@@ -119,11 +148,18 @@ export const useConfigStore = defineStore('config', () => {
         const prev = theme.value
         theme.value = mode
         applyThemeToDom(mode)
+        writeStoredTheme(mode)
+
+        // 파일을 열기 전(홈)에는 쓸 DB가 없다. 브라우저에만 남기고 끝낸다 —
+        // 파일을 열면 그 파일의 값이 이 값을 덮는다(DB > 브라우저).
+        if (!useProjectStore().isOpen) return
+
         try {
             await invoke('set_config', { key: THEME_MODE_KEY, value: mode })
         } catch (e) {
             theme.value = prev
             applyThemeToDom(prev)
+            writeStoredTheme(prev)
             throw e
         }
     }

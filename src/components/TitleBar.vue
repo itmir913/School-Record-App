@@ -24,7 +24,8 @@ const props = defineProps({
   /** 사이드바 개폐 단추. 사이드바가 있는 화면에서만 그린다. */
   showMenu: {type: Boolean, default: false},
   menuExpanded: {type: Boolean, default: true},
-  /** 테마 전환. 테마는 파일(DB)에 저장되므로 파일을 연 화면에서만 그린다. */
+  /** 테마 전환. 정본은 파일(DB)이지만 홈에서도 바꿀 수 있다 — 연 파일이 없으면
+   *  브라우저 저장소에만 남고, 파일을 열면 그 파일의 값이 덮는다(configStore). */
   showTheme: {type: Boolean, default: false},
   /** 최대화. 크기를 바꿀 수 없는 창(홈)에서는 그리지 않는다. */
   canMaximize: {type: Boolean, default: true},
