@@ -719,14 +719,6 @@ onMounted(() => {
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">영역</th>
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">활동</th>
             </tr>
-            <tr>
-              <th colspan="6" class="py-2 px-3 bg-base border-b border-line">
-                <div class="grid grid-cols-10 gap-3 text-left font-medium text-ink-3">
-                  <span class="col-span-7">원본 내용</span>
-                  <span class="col-span-3">발견된 유의어</span>
-                </div>
-              </th>
-            </tr>
             </thead>
             <tbody v-for="{ record, detectedWords } in inspectResults" :key="record.id">
             <tr>
@@ -740,13 +732,19 @@ onMounted(() => {
             <tr>
               <td colspan="6" class="pb-3 pt-1.5 px-3 align-top border-b border-raised">
                 <div class="grid grid-cols-10 gap-3 items-start">
+                  <!-- 눈에 보이는 라벨은 두지 않는다. 왼쪽은 긴 문장, 오른쪽은 배지라 형태로
+                       구별되고, 행마다 라벨을 반복하면 정작 읽을 것과 경쟁한다. 다만 낭독에는
+                       구분이 필요하므로 셀 앞머리에 sr-only 텍스트를 둔다 — colspan 셀 안의
+                       격자는 표 모델에 없어서 열 머리글로 연결할 방법이 없다. -->
                   <div class="cell-content col-span-7 text-ink-2 leading-relaxed break-all">
+                    <span class="sr-only">원본 내용: </span>
                     <DiffView
                         :before="buildBeforeText(record.content, detectedWords)"
                         :after="record.content"
                     />
                   </div>
                   <div class="col-span-3 flex flex-wrap content-start gap-1">
+                    <span class="sr-only">{{ detectedWords.length ? '발견된 유의어: ' : '발견된 유의어 없음' }}</span>
                     <!-- badge: 감지된 유의어 뱃지 -->
                     <span
                         v-for="word in detectedWords"
