@@ -387,10 +387,13 @@ pub(crate) fn unlock_encryption_impl(
 /// 넣는다 — 넣지 않으면 같은 초에 같은 파일을 연 두 인스턴스가 같은 `.part`를
 /// 노리고, 한쪽의 실패 정리가 **다른 쪽이 쓰는 중인 파일을 지운다.**
 ///
-/// 다만 최종 이름으로의 `rename`은 대상이 있으면 덮어쓴다(Windows의 `MoveFileEx`
-/// 동작이다). `unique_backup_path`가 없는 이름을 골라 주므로 남의 백업을 덮는 일은
-/// 사실상 없고, 설령 같은 초에 겹치더라도 두 사본의 원본이 같은 DB라 내용이 같다.
+/// 최종 이름으로의 `rename`은 대상이 있으면 덮어쓴다(Windows의 `MoveFileEx` 동작이다).
+/// `unique_backup_path`는 "없는 이름"을 고를 뿐이라 고른 뒤 만들어지는 경우를 막지 못한다.
+/// 그래서 **그 이름을 먼저 빈 파일로 잡아 둔다(#55).** 뒤의 rename이 덮는 것은 우리가
+/// 만든 그 빈 파일뿐이고, 남의 백업은 어떤 경우에도 덮지 않는다.
 pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), String> {
+    // 자리를 먼저 잡는다. 실패하면 이미 그 이름의 파일이 있다는 뜻이다.
+    drop(crate::engine::create_file_exclusive(dest)?);
     let mut part = dest.as_os_str().to_os_string();
     part.push(format!(".{}.part", std::process::id()));
     let part = PathBuf::from(part);
@@ -401,10 +404,13 @@ pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), S
     // 경로를 SQL에 직접 넣지 않고 바인딩한다 — 한글·역슬래시 이스케이프 문제를 피한다.
     if let Err(e) = conn.execute("VACUUM INTO ?1", rusqlite::params![part_str]) {
         std::fs::remove_file(&part).ok();
+        // 잡아 둔 빈 자리도 치운다. 남기면 0바이트 파일이 정상 백업인 양 남는다.
+        std::fs::remove_file(dest).ok();
         return Err(format!("백업 생성 실패: {e}"));
     }
     std::fs::rename(&part, dest).map_err(|e| {
         std::fs::remove_file(&part).ok();
+        std::fs::remove_file(dest).ok();
         format!("백업 파일 이름을 바꾸지 못했습니다: {e}")
     })
 }

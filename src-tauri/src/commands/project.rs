@@ -16,10 +16,18 @@ pub(crate) fn new_project_impl(
 ) -> Result<(), String> {
     validate_parent_dir_path(path, "디렉토리가 존재하지 않습니다.")?;
     let p = std::path::Path::new(&path);
-    if p.exists() {
-        return Err(format!("이미 파일이 존재합니다: {path}"));
-    }
-    let conn = crate::db::create_new(p).map_err(|e| e.to_string())?;
+
+    // **자리를 먼저 원자적으로 잡는다(#55).** 예전에는 `p.exists()`로 보고 나서 열었는데,
+    // 그 사이에 파일이 생기면 SQLite가 기존 파일을 열어 남의 DB에 스키마를 덧씌운다.
+    // 빈 파일을 만들어 두면 `create_new`가 그 자리를 잡고, SQLite는 0바이트 파일을
+    // 새 DB로 초기화한다.
+    drop(crate::engine::create_file_exclusive(p)?);
+    let conn = crate::db::create_new(p).map_err(|e| {
+        // 우리가 만든 자리다. 스키마를 못 세웠으면 빈 파일을 남기지 않는다 —
+        // 남기면 다음 시도가 "이미 있다"로 막힌다.
+        std::fs::remove_file(p).ok();
+        e.to_string()
+    })?;
     set_config_impl(&conn, "app_version", current_version)?;
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);

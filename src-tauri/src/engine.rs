@@ -27,6 +27,29 @@ pub fn validate_existing_path(path: &str, not_found_message: &str) -> Result<(),
     Ok(())
 }
 
+/// 기존 파일을 절대 덮지 않고 새 파일을 만든다(#55).
+///
+/// **존재 여부를 먼저 보고 쓰는 방식(check-then-write)을 쓰지 않는다.** 그 사이에 다른
+/// 프로세스나 사용자가 파일을 만들면 그대로 덮어쓴다. `create_new`는 "없을 때만 만든다"를
+/// 운영체제의 한 번의 호출로 처리하므로 그 틈이 없다.
+///
+/// 저장 대화상자에서 사용자가 덮어쓰기를 확인했더라도 여기서 막는다 — 그 확인은 OS가
+/// 받은 것이고, 이 앱은 기존 파일을 지우지 않는다는 약속이 더 위다.
+pub fn create_file_exclusive(path: &Path) -> Result<std::fs::File, String> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => format!(
+                "같은 이름의 파일이 이미 있습니다: {}
+기존 파일을 덮어쓰지 않습니다. 다른 이름으로 저장해 주세요.",
+                path.display()
+            ),
+            _ => format!("파일을 만들지 못했습니다: {e}"),
+        })
+}
+
 /// 아직 존재하지 않는 백업 파일 경로를 만든다.
 ///
 /// 예전에는 파일명이 분 단위(`%y%m%d-%H%M`)였고 `fs::copy`가 기존 파일을 덮어썼다.
