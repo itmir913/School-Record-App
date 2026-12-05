@@ -925,8 +925,9 @@ function resetWizard() {
             <span></span>
             <span>연결할 활동</span>
           </div>
+          <!-- 줄마다 연결할 활동을 고르는 목록이라, 어느 줄을 건드리는 중인지 짚여야 한다. -->
           <div v-for="actName in extractedActivities" :key="actName"
-               class="grid items-center gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-mapper">
+               class="grid items-center gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-mapper transition-colors hover:bg-glass-hover">
             <span class="text-base text-ink-2">{{ actName }}</span>
             <span class="text-base text-ink-5 text-center">→</span>
             <select class="ui-input w-full cursor-pointer"
