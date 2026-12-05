@@ -135,7 +135,8 @@ function handleDelete() {
             <span class="text-base font-semibold text-red">정말 삭제하시겠습니까?</span>
           </div>
           <p class="text-base text-red/80 m-0 leading-relaxed">
-            이 영역을 삭제하시겠습니까? 영역 정보만 삭제되며, 이 영역과 연결된 활동과 학생의 생기부 문장은 그대로 유지됩니다.
+            영역 정보만 삭제되며, 이 영역에 연결된 활동과 학생의 생기부 문장은 그대로 남습니다.
+            다만 삭제한 영역은 앱에서 되돌릴 수 없으니 확인하신 뒤 진행해 주세요.
           </p>
         </div>
 
