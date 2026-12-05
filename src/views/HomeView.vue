@@ -10,6 +10,8 @@ import ReleaseNotesModal from '../components/ReleaseNotesModal.vue'
 import UpdateModal from '../components/UpdateModal.vue'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {getNotesToShow} from '../data/releaseNotes'
+import TitleBar from '../components/TitleBar.vue'
+import {ChevronRight, ExternalLink, FolderOpen, Plus, RefreshCw, TriangleAlert} from '@lucide/vue'
 
 const router = useRouter()
 const project = useProjectStore()
@@ -194,103 +196,62 @@ function handlePasswordCancel() {
 </script>
 
 <template>
-  <div class="activity-section-wrapper">
-    <div class="page">
-      <!-- ambient glow -->
-      <div class="glow"/>
+  <div class="flex flex-col h-screen">
+    <TitleBar :can-maximize="false" @error="(m) => { error = m }"/>
+    <div class="home-page">
+      <!-- 유리 카드. 창 바탕의 무늬가 비친다(#52). 홈은 뒤가 멈춰 있어 흐림 비용이 없다. -->
+      <main class="home-card">
 
-      <!-- 플로팅 카드 -->
-      <div class="card">
-
-        <!-- 로고 -->
-        <div class="logo-wrap">
-          <div class="logo-icon">
-            <img class="logo-glyph" src="/app-icon.svg" alt="">
-            <span class="logo-badge"/>
-          </div>
-          <div class="logo-text">
-            <h1>All-in-One 학교생활기록부 에디터</h1>
-            <p>학생부를 체계적으로 작성하기 위한 교육용 프로그램</p>
+        <!-- 앱 이름 -->
+        <div class="flex flex-col items-center gap-4 mb-8 text-center">
+          <img class="w-[68px] h-[68px] block" src="/app-icon.svg" alt="">
+          <div>
+            <h1 class="text-xl font-semibold text-ink m-0">All-in-One 학교생활기록부 에디터</h1>
+            <p class="text-base text-ink-4 mt-1 mb-0">학생부를 체계적으로 작성하기 위한 교육용 프로그램</p>
           </div>
         </div>
 
-        <!-- 구분선 -->
-        <div class="divider">
-          <div class="divider-line"/>
-          <span class="divider-dot"/>
-          <div class="divider-line"/>
-        </div>
-
-        <!-- 버튼 -->
-        <div class="actions">
-          <button class="btn-primary" @click="handleNew">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 4v16m8-8H4"/>
-            </svg>
-            새 학생부 만들기
-            <svg class="arrow" width="17" height="17" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5l7 7-7 7"/>
-            </svg>
+        <!-- 주 동작 하나, 보조 동작 하나 -->
+        <div class="flex flex-col gap-3">
+          <button type="button" class="btn-primary home-action w-full justify-start h-12" :disabled="busy" @click="handleNew">
+            <Plus :size="20" aria-hidden="true"/>
+            새 파일 만들기
+            <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
           </button>
 
-          <button class="btn-secondary" @click="handleOpen">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path
-                  d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/>
-            </svg>
-            기존 파일 열기
-            <svg class="arrow" width="17" height="17" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5l7 7-7 7"/>
-            </svg>
+          <button type="button" class="btn-secondary home-action w-full justify-start h-12" :disabled="busy" @click="handleOpen">
+            <FolderOpen :size="20" aria-hidden="true"/>
+            파일 열기
+            <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
           </button>
-
-          <div class="action-row">
-            <button class="btn-update" @click="showUpdateModal = true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="1 4 1 10 7 10"/>
-                <polyline points="23 20 23 14 17 14"/>
-                <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
-              </svg>
-              업데이트 확인
-            </button>
-
-            <button class="btn-update" @click="openUrl('https://luminousky.com/teacher-utility-kit/neis-editor/')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                <polyline points="15 3 21 3 21 9"></polyline>
-                <line x1="10" y1="14" x2="21" y2="3"></line>
-              </svg>
-              프로그램 소개
-            </button>
-          </div>
         </div>
 
         <!-- 에러 -->
         <transition name="err">
-          <div v-if="error" class="error-box">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                 class="shrink-0 mt-px">
-              <path
-                  d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
-            </svg>
+          <div v-if="error" role="alert" class="flex items-start gap-2 mt-4 px-4 py-3 rounded-btn text-base text-red leading-normal home-error">
+            <TriangleAlert class="shrink-0 mt-px" :size="18" aria-hidden="true"/>
             {{ error }}
           </div>
         </transition>
 
-        <p class="version">
+        <!-- 부가 링크 -->
+        <div class="flex gap-3 mt-8 pt-6 border-t border-line">
+          <button type="button" class="btn-secondary flex-1 justify-center" @click="showUpdateModal = true">
+            <RefreshCw :size="16" aria-hidden="true"/>
+            업데이트 확인
+          </button>
+          <button type="button" class="btn-secondary flex-1 justify-center" @click="openUrl('https://luminousky.com/teacher-utility-kit/neis-editor/')">
+            <ExternalLink :size="16" aria-hidden="true"/>
+            프로그램 소개
+          </button>
+        </div>
+
+        <!-- caption: 버전 표기 -->
+        <p class="text-caption text-ink-4 text-center mt-6 mb-0">
           v{{ update.currentVersion }} |
-          <a href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">
-            <u>Educational Use Only</u>
-          </a>
+          <a class="text-ink-4 underline" href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">Educational Use Only</a>
         </p>
-      </div>
+      </main>
     </div>
 
     <!-- 비밀번호 모달 -->
@@ -316,220 +277,42 @@ function handlePasswordCancel() {
 </template>
 
 <style scoped>
-/* ── 전체 페이지 ── */
-.page {
-  position: relative;
+.home-page {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
-  background-color: #080b14;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-/* 배경 glow */
-.glow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(59, 91, 219, 0.12), transparent);
-  pointer-events: none;
-}
-
-/* ── 카드 ── */
-.card {
+.home-card {
   position: relative;
   z-index: 1;
   width: 100%;
   max-width: 440px;
-  background-color: #0e1220;
-  border: 1px solid #1a2035;
-  border-radius: 20px;
+  background-color: var(--c-glass);
+  backdrop-filter: var(--c-glass-blur);
+  -webkit-backdrop-filter: var(--c-glass-blur);
+  border: 1px solid var(--c-glass-edge);
+  border-radius: var(--radius-modal);
   padding: 40px 36px 32px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--c-glass-hi), 0 24px 80px var(--c-modal-shadow);
 }
 
-/* ── 로고 ── */
-.logo-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 32px;
-}
-
-.logo-icon {
-  position: relative;
-  width: 68px;
-  height: 68px;
-  /* 라운드는 app-icon.svg의 22%와 맞춘다 — 여기선 box-shadow 모양만 따라간다 */
-  border-radius: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.2), 0 8px 32px rgba(76, 110, 245, 0.35);
-}
-
-.logo-glyph {
-  display: block;
-  width: 68px;
-  height: 68px;
-}
-
-.logo-badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background-color: #fbbf24;
-  border: 2px solid #0e1220;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.5);
-}
-
-.logo-text {
-  text-align: center;
-}
-
-.logo-text h1 {
-  font-size: 21px;
-  font-weight: 700;
-  color: #e2e8f0;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.logo-text p {
-  font-size: 15px;
-  color: var(--clr-text-hint);
-  margin: 5px 0 0;
-}
-
-/* ── 구분선 ── */
-.divider {
-  display: flex;
-  align-items: center;
-  margin-bottom: 26px;
-}
-
-.divider-line {
-  flex: 1;
-  height: 1px;
-  background-color: #1a2035;
-}
-
-.divider-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: #fbbf24;
-  opacity: 0.5;
-  margin: 0 12px;
-}
-
-/* ── 버튼 ── */
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 15px 20px;
-  border-radius: 14px;
-  font-size: 17px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: background-color 0.15s, transform 0.1s;
-  text-align: left;
-}
-
-.btn-primary:active,
-.btn-secondary:active {
-  transform: scale(0.98);
-}
-
-.btn-primary {
-  background-color: #3b5bdb;
-  color: #ffffff;
-}
-
-.btn-primary:hover {
-  background-color: #4c6ef5;
-}
-
-.btn-secondary {
-  background-color: #131c30;
-  border-color: #2e3f60;
-  color: #7ba3d4;
-}
-
-.btn-secondary:hover {
-  background-color: #1a2640;
-  border-color: #4a6090;
-}
-
-.arrow {
-  margin-left: auto;
+.home-arrow {
   opacity: 0;
-  transition: opacity 0.15s, transform 0.15s;
+  transition: opacity 0.15s;
 }
 
-.btn-primary:hover .arrow,
-.btn-secondary:hover .arrow {
+.home-action:hover .home-arrow,
+.home-action:focus-visible .home-arrow {
   opacity: 1;
-  transform: translateX(2px);
 }
 
-.action-row {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-}
-
-.btn-update {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: 1;
-  padding: 10px;
-  background: none;
-  border: 1px solid #2e3f60;
-  border-radius: 10px;
-  font-size: 15px;
-  color: var(--clr-text-hint);
-  cursor: pointer;
-  margin-top: 2px;
-  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
-}
-
-.btn-update:hover {
-  color: #a8c4e8;
-  border-color: #4a6090;
-  background-color: #0d1525;
-}
-
-/* ── 에러 ── */
-.error-box {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 14px 18px;
-  border-radius: 12px;
-  background-color: #2a1020;
-  border: 1px solid #4a1a28;
-  font-size: 15px;
-  color: #fca5a5;
-  line-height: 1.5;
+.home-error {
+  background-color: color-mix(in srgb, var(--c-red) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-red) 30%, transparent);
 }
 
 .err-enter-from, .err-leave-to {
@@ -540,13 +323,4 @@ function handlePasswordCancel() {
 .err-enter-active, .err-leave-active {
   transition: all 0.2s;
 }
-
-/* ── 버전 ── */
-.version {
-  margin-top: 24px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--clr-text-hint);
-}
-
 </style>

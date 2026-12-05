@@ -116,13 +116,13 @@ async function handleStudentSaved(studentIds) {
     <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
-      <div class="flex items-start justify-between px-10 py-9 border-b border-line shrink-0 gap-4">
+      <div class="page-hdr">
         <div>
-          <h2 class="text-[22px] font-bold text-ink m-0 mb-[6px]">영역(Area) 관리</h2>
-          <p class="text-base text-ink-3 m-0">자율활동, 진로활동, 동아리활동, 세부능력특기사항 등 생기부 대분류 영역을 설정합니다.</p>
+          <h2 class="page-title">영역(Area) 관리</h2>
+          <p class="page-desc">자율활동, 진로활동, 동아리활동, 세부능력특기사항 등 생기부 대분류 영역을 설정합니다.</p>
         </div>
         <button
-          class="flex items-center gap-2 px-5 py-[10px] rounded-xl bg-blue border-none text-white text-base font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-blue-2 shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)]"
+          class="btn-primary"
           @click="openAddModal"
         >
           <Plus :size="18"/>
@@ -130,7 +130,7 @@ async function handleStudentSaved(studentIds) {
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-10 pt-8 pb-12">
+      <div class="page-body">
         <!-- 로딩 -->
         <div v-if="areaStore.loading" class="state-box">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
@@ -142,12 +142,12 @@ async function handleStudentSaved(studentIds) {
         </div>
 
         <!-- 빈 상태 -->
-        <div v-else-if="areaStore.areas.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-[20px]">
+        <div v-else-if="areaStore.areas.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-modal">
           <Layers :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 영역이 없습니다</p>
           <p class="text-base text-ink-4 m-0 mb-2">영역을 추가하여 학생부 구성을 시작하세요.</p>
           <button
-            class="flex items-center gap-2 px-5 py-[10px] rounded-xl bg-blue border-none text-white text-base font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-blue-2 shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)]"
+            class="btn-primary"
             @click="openAddModal"
           >
             <Plus :size="18"/>

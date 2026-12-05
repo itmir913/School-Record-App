@@ -7,6 +7,51 @@ export const useAreaStore = defineStore('area', () => {
     const loading = ref(false)
     const error = ref('')
 
+    // 기록 화면에서 고른 영역. 선택 드롭다운(제목 표시줄)과 기록 화면이 함께 읽는다.
+    const selectedAreaId = ref(null)
+    const switching = ref(false)
+    // 전환 처리기: 기록 화면이 등록한다. 미저장 셀 저장·그리드 재로딩은 그 화면이
+    // 가진 상태(디바운스 타이머)에 걸려 있어 거기서 수행하고, 선택값과 되돌리기는 여기서 맡는다.
+    // 처리기가 false를 돌려주면 전환을 되돌린다(이전 영역의 미저장 내용을 저장하지 못한 경우).
+    let switchHandler = null
+    // 세대: resetSelection이 올린다. 전환을 기다리는 사이 화면을 떠났으면(세대가 바뀌면)
+    // 되돌리기·재던지기를 하지 않는다 — 떠난 뒤 이전 선택이 되살아나 다시 고를 수 없게 되는 것을 막는다.
+    let generation = 0
+
+    function setSwitchHandler(fn) {
+        switchHandler = fn
+    }
+
+    // 전환 중에는 받지 않는다(드롭다운도 비활성). 두 전환이 겹치면 선택은 C인데
+    // 그리드는 A인 상태가 남아 QuickReplace가 미리보기와 다른 영역에 적용될 수 있다.
+    async function selectArea(id) {
+        const next = id ?? null
+        const prev = selectedAreaId.value
+        if (switching.value || next === prev) return
+        selectedAreaId.value = next
+        if (!switchHandler) return
+        switching.value = true
+        const gen = generation
+        try {
+            const ok = await switchHandler(next, prev)
+            if (ok === false && gen === generation) selectedAreaId.value = prev
+        } catch (e) {
+            if (gen !== generation) return
+            selectedAreaId.value = prev
+            throw e
+        } finally {
+            if (gen === generation) switching.value = false
+        }
+    }
+
+    // 기록 화면을 떠나면 선택을 비운다(다시 들어오면 처음부터 고른다 — 이전과 같은 동작).
+    function resetSelection() {
+        generation++
+        switching.value = false
+        selectedAreaId.value = null
+        switchHandler = null
+    }
+
     async function fetchAreas() {
         loading.value = true
         error.value = ''
@@ -49,5 +94,5 @@ export const useAreaStore = defineStore('area', () => {
         await invoke('set_area_students', {areaId, studentIds})
     }
 
-    return {areas, loading, error, fetchAreas, saveArea, deleteArea, getAreaStudents, setAreaStudents}
+    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, fetchAreas, saveArea, deleteArea, getAreaStudents, setAreaStudents}
 })

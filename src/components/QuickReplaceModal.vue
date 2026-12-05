@@ -114,10 +114,11 @@ async function applyReplace() {
       <!-- 입력 영역 -->
       <div class="quick-replace-inputs">
         <div class="quick-replace-field">
-          <label class="quick-replace-label">찾을 텍스트</label>
+          <label for="qr-search" class="quick-replace-label">찾을 텍스트</label>
           <input
             v-model="searchText"
-            class="quick-replace-input"
+            id="qr-search"
+            class="ui-input"
             placeholder="공백 포함 가능"
             autocomplete="off"
             spellcheck="false"
@@ -127,10 +128,11 @@ async function applyReplace() {
         </div>
         <ArrowRight :size="18" class="quick-replace-arrow" />
         <div class="quick-replace-field">
-          <label class="quick-replace-label">바꿀 텍스트</label>
+          <label for="qr-replace" class="quick-replace-label">바꿀 텍스트</label>
           <input
             v-model="replaceWith"
-            class="quick-replace-input"
+            id="qr-replace"
+            class="ui-input"
             placeholder="빈 값으로 두면 삭제"
             autocomplete="off"
             spellcheck="false"
@@ -138,17 +140,18 @@ async function applyReplace() {
           />
         </div>
         <button
-          class="quick-replace-search-btn"
+          type="button"
+          class="btn-secondary self-end"
           :disabled="!canSearch || isApplying"
           @click="commitSearch"
         >
-          <Search :size="15" />
+          <Search :size="16" />
           검색
         </button>
       </div>
 
       <!-- 미리보기 영역 -->
-      <div class="quick-replace-preview">
+      <div class="quick-replace-preview [scrollbar-gutter:stable]">
         <!-- 검색 전 -->
         <div v-if="!hasPreview" class="quick-replace-empty">
           <Search :size="32" class="quick-replace-empty-icon" />
@@ -190,8 +193,9 @@ async function applyReplace() {
         {{ hasPreview && hasChanges ? `${previewItems.length}개 항목 변경 예정` : '' }}
       </span>
       <div class="flex items-center gap-2">
-        <button class="btn-secondary" @click="emit('close')">취소</button>
+        <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
         <button
+          type="button"
           class="btn-primary"
           :disabled="!hasPreview || !hasChanges || isApplying"
           @click="applyReplace"

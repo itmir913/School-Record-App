@@ -84,13 +84,14 @@ function handleDelete() {
       @close="emit('close')"
   >
     <!-- 바디 -->
-    <div class="flex flex-col gap-4 px-6 pt-5 pb-2">
+    <div class="flex flex-col gap-4 px-6 py-5">
 
       <div class="flex gap-3">
-        <div class="flex flex-col gap-[6px] flex-1 min-w-0">
-          <label class="text-base font-semibold text-ink-3">학년 <span class="text-red">*</span></label>
+        <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+          <label for="student-grade" class="text-base font-semibold text-ink-3">학년 <span class="text-red">*</span></label>
           <input
               v-model="grade"
+              id="student-grade"
               class="ui-input"
               type="number"
               min="1"
@@ -98,10 +99,11 @@ function handleDelete() {
               @keydown.enter="submit"
           />
         </div>
-        <div class="flex flex-col gap-[6px] flex-1 min-w-0">
-          <label class="text-base font-semibold text-ink-3">반 <span class="text-red">*</span></label>
+        <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+          <label for="student-class" class="text-base font-semibold text-ink-3">반 <span class="text-red">*</span></label>
           <input
               v-model="classNum"
+              id="student-class"
               class="ui-input"
               type="number"
               min="1"
@@ -109,10 +111,11 @@ function handleDelete() {
               @keydown.enter="submit"
           />
         </div>
-        <div class="flex flex-col gap-[6px] flex-1 min-w-0">
-          <label class="text-base font-semibold text-ink-3">번호 <span class="text-red">*</span></label>
+        <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+          <label for="student-number" class="text-base font-semibold text-ink-3">번호 <span class="text-red">*</span></label>
           <input
               v-model="number"
+              id="student-number"
               class="ui-input"
               type="number"
               min="1"
@@ -122,10 +125,11 @@ function handleDelete() {
         </div>
       </div>
 
-      <div class="flex flex-col gap-[6px]">
-        <label class="text-base font-semibold text-ink-3">이름 <span class="text-red">*</span></label>
+      <div class="flex flex-col gap-1.5">
+        <label for="student-name" class="text-base font-semibold text-ink-3">이름 <span class="text-red">*</span></label>
         <input
             v-model="name"
+            id="student-name"
             class="ui-input"
             placeholder="홍길동"
             @keydown.enter="submit"
@@ -133,12 +137,12 @@ function handleDelete() {
       </div>
 
       <!-- 삭제 경고 -->
-      <div v-if="mode === 'edit' && confirmDelete" class="bg-red/7 border border-red/25 rounded-btn p-4 flex flex-col gap-2">
+      <div v-if="mode === 'edit' && confirmDelete" class="bg-red/[0.07] border border-red/25 rounded-btn p-4 flex flex-col gap-2">
         <div class="flex items-center gap-2">
           <AlertTriangle :size="16" class="text-red shrink-0"/>
           <span class="text-base font-semibold text-red">정말 삭제하시겠습니까?</span>
         </div>
-        <p class="text-base text-red/80 m-0 leading-[1.6]">
+        <p class="text-base text-red/80 m-0 leading-relaxed">
           이 학생을 삭제하면 <strong class="text-red font-semibold">모든 활동 기록과 스냅샷 정보가 함께 삭제</strong>되며, 이후 스냅샷을 이용한 복구도 불가능합니다.
         </p>
       </div>
@@ -150,20 +154,20 @@ function handleDelete() {
     <template #footer>
       <div class="flex items-center gap-2">
         <template v-if="mode === 'edit'">
-          <button v-if="!confirmDelete" class="btn-danger" @click="handleDelete">
-            <Trash2 :size="15"/>
+          <button type="button" v-if="!confirmDelete" class="btn-danger" @click="handleDelete">
+            <Trash2 :size="16"/>
             삭제
           </button>
           <div v-else class="flex gap-2">
-            <button class="btn-secondary" @click="confirmDelete = false">취소</button>
-            <button class="btn-danger-fill" @click="handleDelete">영구 삭제</button>
+            <button type="button" class="btn-secondary" @click="confirmDelete = false">취소</button>
+            <button type="button" class="btn-danger-fill" @click="handleDelete">삭제</button>
           </div>
         </template>
       </div>
 
       <div class="flex items-center gap-2">
-        <button class="btn-secondary" @click="emit('close')">취소</button>
-        <button class="btn-primary" :disabled="submitting" @click="submit">
+        <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+        <button type="button" class="btn-primary" :disabled="submitting" @click="submit">
           {{ mode === 'add' ? '추가' : '저장' }}
         </button>
       </div>

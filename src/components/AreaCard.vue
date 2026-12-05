@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import {computed} from 'vue'
 import {Users} from '@lucide/vue'
 
@@ -20,39 +20,39 @@ const hiddenCount = computed(() =>
 </script>
 
 <template>
-  <div
-    class="bg-surface border border-line rounded-[14px] py-[18px] px-5 cursor-pointer transition-all duration-150 flex flex-col gap-3 hover:border-violet/50 hover:shadow-[0_4px_20px_color-mix(in_srgb,var(--c-violet)_10%,transparent)] group"
-    @click="emit('edit', area)"
-  >
+  <div class="card hue-card hue-area relative flex flex-col gap-3 group">
     <div class="flex flex-col gap-2 flex-1">
-      <h3 class="text-lg font-bold text-ink m-0 leading-[1.4]">{{ area.name }}</h3>
-      <!-- badge: byte 제한 뱃지 -->
-      <span class="self-start text-sm font-semibold text-amber bg-amber/10 border border-amber/25 rounded px-[9px] py-0.5 whitespace-nowrap">
+      <h3 class="text-lg font-semibold text-ink m-0 leading-snug">
+        <button type="button" class="text-left cursor-pointer bg-transparent border-0 p-0 after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue focus-visible:after:outline-offset-2" @click="emit('edit', area)">{{ area.name }}</button>
+      </h3>
+      <!-- badge: byte 제한 뱃지(정보라 중성) -->
+      <span class="badge self-start tabular-nums">
         최대 {{ area.byte_limit.toLocaleString() }} Bytes
       </span>
       <div class="h-px bg-line"></div>
-      <div v-if="area.activities.length > 0" class="flex flex-wrap gap-[6px]">
+      <div v-if="area.activities.length > 0" class="flex flex-wrap gap-1.5">
         <!-- badge: 활동 칩 -->
         <span
           v-for="act in visibleActivities"
           :key="act.id"
-          class="text-sm text-ink-3 bg-blue/15 border border-blue/30 rounded-full px-[10px] py-0.5"
+          class="badge hue-activity hue-chip"
         >{{ act.name }}</span>
         <!-- badge: 숨겨진 활동 수 칩 -->
         <span
           v-if="hiddenCount > 0"
-          class="text-sm text-ink-4 bg-line/30 border border-line rounded-full px-[10px] py-0.5"
+          class="badge text-ink-4 tabular-nums"
         >+{{ hiddenCount }}개 더</span>
       </div>
       <p v-else class="text-base text-ink-5 m-0">등록된 활동 없음</p>
     </div>
 
-    <div class="flex items-center justify-between pt-[10px] border-t border-line">
+    <div class="flex items-center justify-between pt-3 border-t border-line">
       <button
-        class="inline-flex items-center gap-[5px] px-[10px] py-[5px] rounded-lg border border-violet/25 bg-violet/8 text-violet text-base font-medium cursor-pointer transition-colors duration-150 hover:bg-violet/15 hover:border-violet/45"
-        @click.stop="emit('assign-students', area)"
+        type="button"
+        class="relative z-10 btn-action"
+        @click="emit('assign-students', area)"
       >
-        <Users :size="14"/>
+        <Users :size="16" class="text-hue-student" aria-hidden="true"/>
         학생 배정
       </button>
       <span class="text-base text-transparent transition-colors duration-150 group-hover:text-ink-5">편집</span>

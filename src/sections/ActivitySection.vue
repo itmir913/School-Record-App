@@ -97,16 +97,15 @@ async function handleDeleted() {
     <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
-      <div class="flex items-start justify-between px-10 py-9 border-b border-line shrink-0 gap-4">
+      <div class="page-hdr">
         <div>
-          <h2 class="text-[22px] font-bold text-ink m-0 mb-[6px]">활동(Activity) 관리</h2>
-          <div class="text-base text-ink-3">
-            <p class="m-0">생기부 각 활동을 설정하고 해당 영역에 연결합니다.</p>
-            <p class="m-0">예: 현재 탭에서 '학생자치회', '교내캠페인', '안전교육' 활동 생성 → '자율활동' 영역으로 연결</p>
+          <h2 class="page-title">활동(Activity) 관리</h2>
+          <div>
+            <p class="page-desc">생기부 각 활동을 설정하고 해당 영역에 연결합니다.</p>
           </div>
         </div>
         <button
-          class="flex items-center gap-2 px-5 py-[10px] rounded-xl bg-blue border-none text-white text-base font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-blue-2 shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)]"
+          class="btn-primary"
           @click="openAddModal"
         >
           <Plus :size="18"/>
@@ -114,7 +113,8 @@ async function handleDeleted() {
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-10 pt-8 pb-12">
+      <div class="page-body">
+        <p class="text-base text-ink-4 mt-0 mb-4">예: '학생자치회', '교내캠페인', '안전교육' 활동 생성 → '자율활동' 영역으로 연결</p>
         <!-- 로딩 -->
         <div v-if="activityStore.loading" class="state-box">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
@@ -126,12 +126,12 @@ async function handleDeleted() {
         </div>
 
         <!-- 빈 상태 -->
-        <div v-else-if="activityStore.activities.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-[20px]">
+        <div v-else-if="activityStore.activities.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-modal">
           <BookOpen :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 활동이 없습니다</p>
           <p class="text-base text-ink-4 m-0 mb-2">활동을 추가한 후 영역에 연결하세요.</p>
           <button
-            class="flex items-center gap-2 px-5 py-[10px] rounded-xl bg-blue border-none text-white text-base font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-blue-2 shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)]"
+            class="btn-primary"
             @click="openAddModal"
           >
             <Plus :size="18"/>

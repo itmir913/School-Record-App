@@ -2,6 +2,8 @@
 import {computed, ref} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload, X} from '@lucide/vue'
 import {useEscapeKey} from '../composables/useEscapeKey.js'
+import { useModalFocus } from '../composables/useModalFocus.js'
+import { ref as vueRef } from 'vue'
 import {Workbook} from 'exceljs'
 import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
@@ -224,11 +226,14 @@ async function doImport() {
     importing.value = false
   }
 }
+
+const dialogRef = vueRef(null)
+useModalFocus(dialogRef)
 </script>
 
 <template>
   <div class="modal-overlay">
-    <div class="modal-container max-w-[860px] max-h-[85vh] overflow-hidden">
+    <div class="modal-container max-w-[860px] max-h-[85vh] overflow-hidden" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="studentbulkimportmodal-title" tabindex="-1">
 
       <!-- 항상 DOM에 존재하는 숨김 파일 입력 -->
       <input
@@ -241,34 +246,35 @@ async function doImport() {
 
       <!-- 헤더 -->
       <div class="modal-hdr">
-        <h2 class="modal-title">학생 일괄 추가</h2>
-        <button class="modal-close" @click="emit('close')">
+        <h2 id="studentbulkimportmodal-title" class="modal-title">학생 일괄 추가</h2>
+        <button type="button" class="modal-close" aria-label="닫기" title="닫기" @click="emit('close')">
           <X :size="18"/>
         </button>
       </div>
 
       <!-- 바디 -->
-      <div class="flex-1 overflow-y-auto min-h-0 pt-5 px-6 pb-2 flex flex-col gap-4">
+      <div class="flex-1 overflow-y-auto min-h-0 px-6 py-5 [scrollbar-gutter:stable] flex flex-col gap-4">
 
         <!-- 샘플 다운로드 (항상 표시) -->
         <div class="flex items-center justify-between gap-3">
-          <div class="text-base text-ink-4 leading-[1.6] [&_p]:m-0">
+          <div class="text-base text-ink-4 leading-relaxed [&_p]:m-0">
             <p>학생 명단이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.</p>
             <p>파일 내에 '학년, 반, 번호, 이름' 열이 포함되어 있는지 확인해 주세요.</p>
           </div>
-          <button
-              class="flex items-center gap-1.5 py-[7px] px-3 rounded-lg border border-blue/30 bg-blue/8 text-ink-3 text-base cursor-pointer whitespace-nowrap transition-colors duration-150 shrink-0 hover:bg-blue/15"
+          <button type="button"
+              class="btn-secondary"
               @click="downloadSample"
           >
-            <Download :size="14"/>
+            <Download :size="16"/>
             샘플 파일 다운로드
           </button>
         </div>
 
         <!-- 파일 미선택: 드롭존 -->
-        <div
+        <button
+            type="button"
             v-if="!rawHeaders.length"
-            class="border-2 border-dashed border-line rounded-[14px] py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue/50 hover:bg-blue/4"
+            class="w-full bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue/50 hover:bg-glass-hover"
             :class="dragging ? 'border-blue/50 bg-blue/4' : ''"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
@@ -276,25 +282,25 @@ async function doImport() {
             @click="fileInputRef.click()"
         >
           <FileSpreadsheet :size="32" class="text-ink-5"/>
-          <p class="text-base text-ink-3 m-0">
+          <span class="block text-base text-ink-3 m-0">
             파일을 여기에 드래그하거나 <span class="text-ink-2 underline">파일 선택</span>
-          </p>
-          <p class="text-base text-ink-5 m-0">CSV, XLSX 지원</p>
-        </div>
+          </span>
+          <span class="block text-base text-ink-5 m-0">CSV, XLSX 지원</span>
+        </button>
 
         <!-- 파일 선택됨: 2단 레이아웃 -->
         <div v-else class="flex gap-4 items-stretch">
 
           <!-- 좌: 열 매핑 -->
           <div class="w-[300px] shrink-0">
-            <div class="h-full bg-blue/5 border border-blue/20 rounded-xl py-4 px-[18px] flex flex-col gap-3">
+            <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
               <div class="flex items-center justify-between">
-                <p class="text-base font-semibold text-ink-3 m-0 tracking-[0.04em] uppercase">열 매핑 확인</p>
-                <button
-                    class="flex items-center gap-1 py-[5px] px-2.5 rounded-[7px] border border-blue/30 bg-blue/8 text-ink-3 text-base cursor-pointer whitespace-nowrap transition-colors duration-150 hover:bg-blue/15"
+                <p class="text-base font-semibold text-ink-3 m-0 ">열 매핑 확인</p>
+                <button type="button"
+                    class="btn-secondary"
                     @click="resetFile();"
                 >
-                  <FileSpreadsheet :size="13"/>
+                  <FileSpreadsheet :size="16"/>
                   파일 초기화
                 </button>
               </div>
@@ -305,10 +311,11 @@ async function doImport() {
                     :key="field"
                     class="flex items-center gap-2"
                 >
-                  <span class="text-base font-semibold text-ink-2 w-9 shrink-0">{{ label }}</span>
+                  <label :for="`bulk-col-${field}`" class="text-base font-semibold text-ink-2 w-9 shrink-0">{{ label }}</label>
+                  <!-- 매핑 상태는 옆 배지(자동/미선택)가 알린다 -->
                   <select
-                      class="flex-1 min-w-0 py-1.5 px-2 rounded-lg border bg-base text-ink text-base outline-none cursor-pointer transition-colors duration-150 focus:border-blue/50"
-                      :class="colMap[field] === null ? 'border-amber/30' : 'border-green/30'"
+                      :id="`bulk-col-${field}`"
+                      class="ui-input flex-1 min-w-0 w-auto cursor-pointer"
                       :value="colMap[field] ?? ''"
                       @change="colMap[field] = $event.target.value === '' ? null : Number($event.target.value)"
                   >
@@ -322,11 +329,11 @@ async function doImport() {
                   </select>
                   <span
                       v-if="colMap[field] !== null"
-                      class="text-[11px] font-semibold rounded py-0.5 px-1 shrink-0 whitespace-nowrap text-green bg-green/10"
+                      class="badge badge--green shrink-0"
                   >자동</span>
                   <span
                       v-else
-                      class="text-[11px] font-semibold rounded py-0.5 px-1 shrink-0 whitespace-nowrap text-amber bg-amber/10"
+                      class="badge badge--amber shrink-0"
                   >미선택</span>
                 </div>
               </div>
@@ -335,8 +342,8 @@ async function doImport() {
 
           <!-- 우: 실시간 미리보기 -->
           <div class="flex-1 min-w-0">
-            <div class="h-full bg-blue/5 border border-blue/20 rounded-xl py-4 px-[18px] flex flex-col gap-3">
-              <p class="text-base font-semibold text-ink-3 m-0 tracking-[0.04em] uppercase">미리보기</p>
+            <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
+              <p class="text-base font-semibold text-ink-3 m-0 ">미리보기</p>
               <p class="text-base text-ink-4 -mt-1.5 m-0">
                 <template v-if="allMapped">
                   총 {{ parsedRows.length }}행
@@ -344,25 +351,25 @@ async function doImport() {
                 </template>
                 <template v-else>열 매핑을 완료하면 전체 인원이 표시됩니다.</template>
               </p>
-              <div class="border border-line rounded-[10px] overflow-hidden">
+              <div class="border border-line rounded-btn overflow-hidden">
                 <table class="w-full border-collapse [&_tr:last-child_td]:border-b-0">
                   <thead>
                   <!-- table header: 학생 데이터 미리보기 -->
                   <tr>
-                    <th class="text-xs font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left tracking-[0.04em] uppercase">행</th>
-                    <th class="text-xs font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left tracking-[0.04em] uppercase">학년</th>
-                    <th class="text-xs font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left tracking-[0.04em] uppercase">반</th>
-                    <th class="text-xs font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left tracking-[0.04em] uppercase">번호</th>
-                    <th class="text-xs font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left tracking-[0.04em] uppercase">이름</th>
+                    <th class="text-caption font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left ">행</th>
+                    <th class="text-caption font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left ">학년</th>
+                    <th class="text-caption font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left ">반</th>
+                    <th class="text-caption font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left ">번호</th>
+                    <th class="text-caption font-semibold text-ink-4 py-2 px-2.5 bg-base border-b border-line text-left ">이름</th>
                   </tr>
                   </thead>
                   <tbody>
                   <tr v-for="row in livePreviewRows" :key="row._row">
-                    <td class="text-sm text-ink-4 py-[7px] px-2.5 border-b border-line/60">{{ row._row }}</td><!-- table cell preview -->
-                    <td class="text-sm py-[7px] px-2.5 border-b border-line/60" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-sm py-[7px] px-2.5 border-b border-line/60" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-sm py-[7px] px-2.5 border-b border-line/60" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-sm py-[7px] px-2.5 border-b border-line/60" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line/60">{{ row._row }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
                   </tr>
                   </tbody>
                 </table>
@@ -395,8 +402,8 @@ async function doImport() {
 
       <!-- 푸터 -->
       <div class="flex items-center justify-end gap-2 px-6 pt-4 pb-5 border-t border-line shrink-0">
-        <button class="btn-secondary" @click="emit('close')">닫기</button>
-        <button
+        <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
+        <button type="button"
             class="btn-primary"
             :disabled="!allMapped || validRows.length === 0 || importing || !!importResult"
             @click="doImport"

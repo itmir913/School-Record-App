@@ -3,6 +3,12 @@ import {ref} from 'vue'
 import {AlertTriangle, Eraser, FileOutput, KeyRound, Moon, Shield, ShieldOff, Sun} from '@lucide/vue'
 import {useConfigStore} from '../stores/configStore'
 import PasswordModal from '../components/PasswordModal.vue'
+import UiSegmented from '../components/ui/UiSegmented.vue'
+
+const themeOptions = [
+  {value: 'dark', label: '다크', icon: Moon},
+  {value: 'light', label: '라이트', icon: Sun},
+]
 
 const config = useConfigStore()
 
@@ -114,19 +120,20 @@ async function handlePasswordSubmit(payload) {
     </div>
 
     <!-- 섹션 헤더 -->
-    <div class="flex items-start justify-between px-10 py-9 border-b border-line flex-shrink-0 gap-4">
-      <div>
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">설정(Settings)</h2>
-        <p class="text-base text-ink-3 m-0">프로그램의 기본 설정을 관리합니다.</p>
+    <div class="page-hdr">
+      <div class="min-w-0">
+        <h2 class="page-title">설정(Settings)</h2>
+        <p class="page-desc">프로그램의 기본 설정을 관리합니다.</p>
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-10 py-8 pb-12">
+    <div class="page-body">
+     <div class="flex flex-col gap-4">
 
       <!-- 테마 설정 카드 -->
-      <div class="bg-surface border border-line rounded-2xl p-6 mb-5">
+      <div class="card">
         <div class="flex items-center gap-4 mb-5">
-          <div class="flex items-center justify-center w-11 h-11 rounded-xl flex-shrink-0 bg-blue/[0.12] border border-blue/30 text-blue">
+          <div class="flex items-center justify-center size-10 rounded-btn shrink-0 bg-glass-hover text-ink-3">
             <Sun v-if="config.theme === 'light'" :size="20"/>
             <Moon v-else :size="20"/>
           </div>
@@ -136,38 +143,19 @@ async function handlePasswordSubmit(payload) {
           </div>
         </div>
 
-        <div class="flex gap-2.5">
-          <button
-              :class="[
-                'flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border active:scale-[0.97]',
-                config.theme === 'dark'
-                  ? 'bg-raised border-line-2 text-ink'
-                  : 'bg-transparent border-line text-ink-4 hover:bg-line/40'
-              ]"
-              @click="changeTheme('dark')"
-          >
-            <Moon :size="16"/>
-            다크
-          </button>
-          <button
-              :class="[
-                'flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border active:scale-[0.97]',
-                config.theme === 'light'
-                  ? 'bg-raised border-line-2 text-ink'
-                  : 'bg-transparent border-line text-ink-4 hover:bg-line/40'
-              ]"
-              @click="changeTheme('light')"
-          >
-            <Sun :size="16"/>
-            라이트
-          </button>
-        </div>
+        <UiSegmented
+            :model-value="config.theme"
+            name="theme"
+            label="테마"
+            :options="themeOptions"
+            @update:model-value="changeTheme"
+        />
       </div>
 
       <!-- 내보내기 옵션 카드 -->
-      <div class="bg-surface border border-line rounded-2xl p-6 mb-5">
+      <div class="card">
         <div class="flex items-center gap-4 mb-5">
-          <div class="flex items-center justify-center w-11 h-11 rounded-xl flex-shrink-0 bg-amber/[0.12] border border-amber/30 text-amber">
+          <div class="flex items-center justify-center size-10 rounded-btn shrink-0 bg-glass-hover text-ink-3">
             <FileOutput :size="20"/>
           </div>
           <div>
@@ -176,13 +164,14 @@ async function handlePasswordSubmit(payload) {
           </div>
         </div>
 
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <p class="text-base font-semibold text-ink-3 m-0">C타입 — 최종 나이스(NEIS) 문장 형식</p>
-          <p class="text-base text-ink-5 m-0 leading-relaxed">학생의 모든 활동 기록을 하나의 문장으로 결합할 때 사용할 구분 문자를 설정합니다.</p>
-          <div class="flex items-center gap-3 mt-1.5">
-            <span class="text-base text-ink-4">활동 구분자</span>
+          <p class="text-base text-ink-4 m-0 leading-relaxed">학생의 모든 활동 기록을 하나의 문장으로 결합할 때 사용할 구분 문자를 설정합니다.</p>
+          <div class="flex items-center gap-3 mt-2">
+            <label for="export-c-separator" class="text-base text-ink-4 whitespace-nowrap">활동 구분자</label>
             <select
-                class="text-base text-ink-2 bg-base border border-line rounded-md px-2 py-1 cursor-pointer hover:border-blue/50 focus:outline-none focus:border-blue/60"
+                id="export-c-separator"
+                class="ui-input w-auto cursor-pointer"
                 :value="config.exportCSeparatorKey"
                 @change="changeExportSeparator($event.target.value)"
             >
@@ -195,18 +184,11 @@ async function handlePasswordSubmit(payload) {
       </div>
 
       <!-- 암호화 설정 카드 -->
-      <div class="bg-surface border border-line rounded-2xl p-6">
+      <div class="card">
 
         <!-- 카드 헤더 -->
-        <div class="flex items-center gap-4 mb-4">
-          <div
-              :class="[
-                'flex items-center justify-center w-11 h-11 rounded-xl flex-shrink-0',
-                config.encryptionEnabled
-                  ? 'bg-green/[0.12] border border-green/30 text-green'
-                  : 'bg-ink-4/12 border border-ink-4/30 text-ink-4'
-              ]"
-          >
+        <div class="flex items-center gap-4 mb-5">
+          <div class="flex items-center justify-center size-10 rounded-btn shrink-0 bg-glass-hover text-ink-3">
             <Shield v-if="config.encryptionEnabled" :size="20"/>
             <ShieldOff v-else :size="20"/>
           </div>
@@ -217,10 +199,8 @@ async function handlePasswordSubmit(payload) {
           <!-- badge: 암호화 활성화 상태 뱃지 -->
           <div
               :class="[
-                'ml-auto px-3 py-1 rounded-[20px] text-sm font-semibold flex-shrink-0',
-                config.encryptionEnabled
-                  ? 'bg-green/[0.12] border border-green/30 text-green'
-                  : 'bg-ink-4/10 border border-ink-4/25 text-ink-4'
+                'ml-auto badge shrink-0',
+                config.encryptionEnabled ? 'badge--green' : ''
               ]"
           >
             {{ config.encryptionEnabled ? '활성화됨' : '비활성화됨' }}
@@ -228,8 +208,8 @@ async function handlePasswordSubmit(payload) {
         </div>
 
         <!-- 경고 문구 -->
-        <div class="flex items-center gap-2 px-3.5 py-2.5 rounded-btn bg-amber/[0.07] border border-amber/20 text-base text-amber leading-relaxed mb-[18px]">
-          <AlertTriangle :size="16" class="flex-shrink-0 mt-px"/>
+        <div class="flex items-center gap-2 px-4 py-3 rounded-btn bg-amber/[0.08] text-base text-amber leading-relaxed mb-5">
+          <AlertTriangle :size="16" class="shrink-0"/>
           <span>
             비밀번호 분실 시
             <strong><span class="underline">어떠한 방법으로도</span></strong>
@@ -241,10 +221,10 @@ async function handlePasswordSubmit(payload) {
         <!-- 정리 미완료 알림 -->
         <div
             v-if="config.purgePending"
-            class="flex items-start gap-2 px-3.5 py-2.5 rounded-btn bg-amber/[0.07] border border-amber/20 text-base text-amber leading-relaxed mb-[18px]"
+            class="flex items-start gap-2 px-4 py-3 rounded-btn bg-amber/[0.08] text-base text-amber leading-relaxed mb-5"
         >
-          <AlertTriangle :size="16" class="flex-shrink-0 mt-1"/>
-          <div class="flex flex-col items-start gap-2.5">
+          <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+          <div class="flex flex-col items-start gap-3">
             <span>
               <strong>파일 정리가 끝나지 않았습니다.</strong>
               파일 안에 이전 데이터의 흔적이 남아 있을 수 있습니다.
@@ -254,7 +234,8 @@ async function handlePasswordSubmit(payload) {
               정리가 계속 실패하는 원인은 아래 버튼을 누르면 확인할 수 있습니다.
             </span>
             <button
-                class="flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border bg-amber/15 border-amber/35 text-amber enabled:hover:bg-amber/25 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                type="button"
+                class="btn-secondary"
                 :disabled="purgeLoading"
                 @click="handleRetryPurge"
             >
@@ -265,10 +246,11 @@ async function handlePasswordSubmit(payload) {
         </div>
 
         <!-- 버튼 -->
-        <div class="flex gap-2.5 flex-wrap">
+        <div class="flex gap-2 flex-wrap">
           <button
+              type="button"
               v-if="!config.encryptionEnabled"
-              class="flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border bg-green/15 border-green/35 text-green enabled:hover:bg-green/25 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed"
+              class="btn-primary"
               @click="openSetup"
           >
             <Shield :size="16"/>
@@ -276,7 +258,8 @@ async function handlePasswordSubmit(payload) {
           </button>
           <template v-else>
             <button
-                class="flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border bg-blue/15 border-blue/35 text-blue-2 enabled:hover:bg-blue/25 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                type="button"
+                class="btn-secondary"
                 :disabled="disableEncryptLoading"
                 @click="openChange"
             >
@@ -284,29 +267,32 @@ async function handlePasswordSubmit(payload) {
               비밀번호 변경
             </button>
             <button
+                type="button"
                 v-if="!confirmEncryptDisable"
-                class="flex items-center gap-2 px-[18px] py-[9px] rounded-btn text-base font-medium cursor-pointer transition-[background-color,transform] border bg-red/10 border-red/30 text-red enabled:hover:bg-red/[0.18] active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                class="btn-danger"
                 :disabled="disableEncryptLoading"
                 @click="handleDisable"
             >
               <ShieldOff :size="16"/>
               암호화 비활성화
             </button>
-            <div v-else class="flex flex-row items-center gap-2.5">
-              <div class="flex items-center gap-2 bg-red/[0.07] border border-red/25 rounded-btn px-[18px] py-[9px]">
-                <AlertTriangle :size="14" class="text-red flex-shrink-0"/>
+            <div v-else class="flex flex-row items-center gap-2">
+              <div class="flex items-center gap-2 bg-red/[0.07] rounded-btn h-control px-4">
+                <AlertTriangle :size="16" class="text-red shrink-0"/>
                 <span class="text-base font-semibold text-red">암호화를 정말 비활성화하시겠습니까?</span>
               </div>
               <div class="flex items-center gap-2">
                 <button
-                    class="px-[18px] py-[9px] rounded-lg border border-ink-4/40 bg-transparent text-ink-4 text-base cursor-pointer box-border enabled:hover:bg-ink-4/12 disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                    type="button"
+                    class="btn-secondary"
                     :disabled="disableEncryptLoading"
                     @click="confirmEncryptDisable = false"
                 >
                   취소
                 </button>
                 <button
-                    class="px-[18px] py-[9px] rounded-lg border border-transparent bg-red text-white text-base font-semibold cursor-pointer transition-colors box-border enabled:hover:bg-red/80 disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+                    type="button"
+                    class="btn-danger-fill"
                     :disabled="disableEncryptLoading"
                     @click="handleDisable"
                 >
@@ -326,12 +312,13 @@ async function handlePasswordSubmit(payload) {
         >
           <p
               v-if="statusEncryptMessage"
-              :class="['mt-3.5 text-base font-medium m-0', statusEncryptMessage.startsWith('오류') ? 'text-red' : 'text-green']"
+              :class="['mt-4 text-base font-medium m-0', statusEncryptMessage.startsWith('오류') ? 'text-red' : 'text-green']"
           >
             {{ statusEncryptMessage }}
           </p>
         </transition>
       </div>
+     </div>
     </div>
 
     <!-- 비밀번호 모달 -->

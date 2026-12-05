@@ -2,6 +2,8 @@
 import {X} from '@lucide/vue'
 import {RELEASE_NOTES} from '../data/releaseNotes'
 import {useEscapeKey} from '../composables/useEscapeKey.js'
+import { useModalFocus } from '../composables/useModalFocus.js'
+import { ref as vueRef } from 'vue'
 import {useUpdateStore} from '../stores/updateStore.js'
 import UpdateStatusPanel from './UpdateStatusPanel.vue'
 import DeveloperInfoPanel from './DeveloperInfoPanel.vue'
@@ -14,25 +16,31 @@ const update = useUpdateStore()
 const emit = defineEmits(['close'])
 
 useEscapeKey(() => emit('close'))
+
+const dialogRef = vueRef(null)
+useModalFocus(dialogRef)
 </script>
 
 <template>
   <div class="modal-overlay">
-    <div class="modal-container max-w-[620px] p-8 flex flex-col max-h-[85vh]">
-      <div class="flex items-start justify-between mb-6 shrink-0">
+    <div class="modal-container max-w-[620px] max-h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="updatemodal-title" tabindex="-1">
+      <div class="modal-hdr modal-hdr--top">
         <div>
-          <h2 class="text-lg font-semibold text-ink m-0">업데이트 및 정보</h2>
+          <h2 id="updatemodal-title" class="modal-title">업데이트 및 정보</h2>
           <p class="text-base text-ink-4 mt-1 mb-0">현재 버전 v{{ update.currentVersion }}</p>
         </div>
         <button
-            class="flex bg-transparent border-none p-2 rounded-lg text-ink-5 cursor-pointer transition-colors hover:bg-line hover:text-ink-3"
+            type="button"
+            class="modal-close"
+            aria-label="닫기"
+            title="닫기"
             @click="emit('close')"
         >
-          <X :size="20"/>
+          <X :size="18"/>
         </button>
       </div>
 
-      <div class="modal-scroll flex-1 overflow-y-auto pr-1 flex flex-col gap-8">
+      <div class="modal-scroll flex-1 min-h-0 overflow-y-auto px-6 py-5 flex flex-col gap-8">
         <UpdateStatusPanel/>
 
         <section class="flex flex-col gap-4">
@@ -50,10 +58,11 @@ useEscapeKey(() => emit('close'))
 </template>
 
 <style scoped>
+.modal-scroll { scrollbar-gutter: stable; }
 .modal-scroll::-webkit-scrollbar { width: 4px; }
 .modal-scroll::-webkit-scrollbar-track { background: transparent; }
 .modal-scroll::-webkit-scrollbar-thumb {
   background: var(--c-line-2);
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 </style>

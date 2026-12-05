@@ -4,6 +4,7 @@ import {ChevronDown, ChevronRight, Download, FileSpreadsheet, Users} from '@luci
 import {Workbook} from 'exceljs'
 import {save} from '@tauri-apps/plugin-dialog'
 import BaseModal from './BaseModal.vue'
+import UiCheck from './ui/UiCheck.vue'
 import {useFileStore} from '../stores/file.js'
 import {useStudentStore} from '../stores/student.js'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
@@ -272,9 +273,9 @@ async function processFile(file) {
       @close="emit('close')"
   >
     <!-- ── 리스트 뷰 바디 ─────────────────────────────────── -->
-    <div v-if="currentView === 'list'" class="flex-1 overflow-y-auto py-3">
+    <div v-if="currentView === 'list'" class="flex-1 overflow-y-auto py-3 [scrollbar-gutter:stable]">
       <div v-if="excelStatus"
-           class="flex flex-wrap items-center gap-1.5 mx-5 mb-1 px-3 py-2 bg-green/[8%] border border-green/20 rounded-lg text-base">
+           class="flex flex-wrap items-center gap-1.5 mx-6 mb-1 px-3 py-2 bg-green/[0.08] rounded-btn text-base">
         <span class="text-green font-semibold">{{ excelStatus.selected }}명 선택됨</span>
         <span v-if="excelStatus.newlyAdded > 0" class="text-blue-2">
           · {{ excelStatus.newlyAdded }}명 신규 추가됨
@@ -284,59 +285,60 @@ async function processFile(file) {
         </span>
       </div>
       <div v-if="excelStatus && excelStatus.skipped > 0"
-           class="mx-5 mb-1 px-3 py-2 bg-amber/[8%] border border-amber/20 rounded-lg text-base text-amber">
+           class="mx-6 mb-1 px-3 py-2 bg-amber/[0.08] rounded-btn text-base text-amber">
         학년·반·번호·이름을 읽을 수 없어 {{ excelStatus.skipped }}행을 제외했습니다. 파일을 확인해 주세요.
       </div>
 
-      <p v-if="allStudents.length === 0" class="text-base text-ink-5 leading-[1.7] px-6 py-6 m-0">
+      <p v-if="allStudents.length === 0" class="text-base text-ink-5 leading-relaxed px-6 py-6 m-0">
         등록된 학생이 없습니다.<br>학생 관리에서 먼저 추가하세요.
       </p>
 
       <div v-else class="flex flex-col">
         <div v-for="g in groups" :key="groupKey(g)" class="border-b border-line last:border-b-0">
-          <div
-              class="flex items-center justify-between px-5 py-3 cursor-pointer transition-colors select-none hover:bg-blue/[5%]"
-              @click="toggleGroup(groupKey(g))"
-          >
-            <div class="flex items-center gap-2.5">
-              <input
-                  type="checkbox"
-                  class="w-4 h-4 cursor-pointer accent-blue shrink-0"
-                  :checked="isGroupAllSelected(g)"
-                  :indeterminate="isGroupPartialSelected(g)"
-                  @change.stop="toggleGroupAll(g)"
-                  @click.stop
-              />
-              <span class="text-base font-semibold text-ink-2">{{ g.grade }}학년 {{ g.classNum }}반</span>
-              <span class="text-base text-ink-4">{{ g.students.length }}명</span>
-              <span v-if="isGroupPartialSelected(g) || isGroupAllSelected(g)"
-                    class="text-base text-blue-2 bg-blue/[12%] rounded px-1.5 py-px">
-                {{ g.students.filter(s => selectedIds.has(s.id)).length }}명 선택
+          <!-- 그룹 행: 체크(전체 선택)와 펼치기 단추를 나란히 둔다 — 단추 안에 체크를 넣지 않는다 -->
+          <div class="flex items-center gap-2.5 pl-6 transition-colors hover:bg-glass-hover">
+            <UiCheck
+                :model-value="isGroupAllSelected(g)"
+                :indeterminate="isGroupPartialSelected(g)"
+                :label="`${g.grade}학년 ${g.classNum}반 전체 선택`"
+                @update:model-value="toggleGroupAll(g)"
+            />
+            <button
+                type="button"
+                class="flex flex-1 items-center justify-between gap-2.5 py-3 pr-6 bg-transparent border-none text-left cursor-pointer select-none"
+                :aria-expanded="isGroupExpanded(groupKey(g))"
+                @click="toggleGroup(groupKey(g))"
+            >
+              <span class="flex items-center gap-2.5">
+                <span class="text-base font-semibold text-ink-2">{{ g.grade }}학년 {{ g.classNum }}반</span>
+                <span class="text-base text-ink-4">{{ g.students.length }}명</span>
+                <span v-if="isGroupPartialSelected(g) || isGroupAllSelected(g)"
+                      class="badge badge--blue">
+                  {{ g.students.filter(s => selectedIds.has(s.id)).length }}명 선택
+                </span>
               </span>
-            </div>
-            <ChevronDown v-if="isGroupExpanded(groupKey(g))" :size="16" class="text-ink-4 shrink-0"/>
-            <ChevronRight v-else :size="16" class="text-ink-4 shrink-0"/>
+              <ChevronDown v-if="isGroupExpanded(groupKey(g))" :size="16" class="text-ink-4 shrink-0"/>
+              <ChevronRight v-else :size="16" class="text-ink-4 shrink-0"/>
+            </button>
           </div>
 
-          <div v-if="isGroupExpanded(groupKey(g))" class="flex flex-col py-1 pb-2 ml-5 pl-4 border-l-2 border-line-2 bg-[color-mix(in_oklab,var(--c-base)_40%,transparent)]">
-            <label v-for="s in g.students" :key="s.id"
-                   class="flex items-center gap-2.5 py-2 pr-5 cursor-pointer transition-colors hover:bg-blue/[4%]">
-              <input
-                  type="checkbox"
-                  class="w-[15px] h-[15px] cursor-pointer accent-blue shrink-0"
-                  :checked="selectedIds.has(s.id)"
-                  @change="toggleStudent(s.id)"
-              />
-              <span class="text-base text-ink-4 w-9 shrink-0">{{ s.number }}번</span>
-              <span class="text-base text-ink-2">{{ s.name }}</span>
-            </label>
+          <div v-if="isGroupExpanded(groupKey(g))" class="flex flex-col py-1 pb-2 ml-5 pl-4 border-l border-line-2 bg-[color-mix(in_oklab,var(--c-base)_40%,transparent)]">
+            <div v-for="s in g.students" :key="s.id" class="py-2 pr-6 transition-colors hover:bg-glass-hover">
+              <UiCheck
+                  :model-value="selectedIds.has(s.id)"
+                  @update:model-value="toggleStudent(s.id)"
+              >
+                <span class="text-base text-ink-4 inline-block w-9 shrink-0 tabular-nums">{{ s.number }}번</span>
+                <span class="text-base text-ink-2">{{ s.name }}</span>
+              </UiCheck>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <!-- ── 엑셀 뷰 바디 ──────────────────────────────────── -->
-    <div v-else class="flex-1 overflow-y-auto pt-5 px-6 pb-2 flex flex-col gap-4">
+    <div v-else class="flex-1 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable] flex flex-col gap-4">
       <input
           ref="fileInputRef"
           type="file"
@@ -350,27 +352,29 @@ async function processFile(file) {
           <p class="m-0">학생 명단이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.</p>
           <p class="m-0">파일에 <strong class="text-ink-2">학년, 반, 번호, 이름</strong> 열이 포함되어야 합니다.</p>
         </div>
-        <button
-            class="flex items-center gap-1.5 py-[7px] px-3 rounded-lg border border-blue/30 bg-blue/[8%] text-blue-2 text-base cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:bg-blue/15"
+        <button type="button"
+            class="btn-secondary"
             @click="downloadSample"
         >
-          <Download :size="14"/>
+          <Download :size="16"/>
           샘플 파일 다운로드
         </button>
       </div>
 
-      <div class="text-base text-ink-5 bg-blue/[6%] border border-blue/20 rounded-lg px-3.5 py-2.5 leading-[1.7]">
+      <div class="text-base text-ink-5 bg-base border border-line rounded-btn px-4 py-3 leading-relaxed">
         엑셀 파일에 담긴 학생을 <strong class="text-ink-2">{{ area.name }}</strong> 영역에 일괄 배정합니다.
         <span class="text-amber">엑셀 파일 명단에 없는 학생은 이 영역에서 배정 취소됩니다.</span>
       </div>
 
-      <div
-          class="border-2 border-dashed rounded-[14px] py-[52px] px-6 flex flex-col items-center gap-2.5 transition-colors"
+      <button
+          type="button"
+          :disabled="parsing"
+          class="w-full bg-transparent text-center border border-dashed rounded-card py-12 px-6 flex flex-col items-center gap-2 transition-colors"
           :class="parsing
             ? 'cursor-default border-green/30 bg-green/[3%]'
             : dragging
               ? 'border-blue/50 bg-blue/[4%] cursor-pointer'
-              : 'border-line cursor-pointer hover:border-blue/50 hover:bg-blue/[4%]'"
+              : 'border-line cursor-pointer hover:border-blue/50 hover:bg-glass-hover'"
           @dragover="onDragOver"
           @dragleave="onDragLeave"
           @drop="onDrop"
@@ -378,17 +382,17 @@ async function processFile(file) {
       >
         <FileSpreadsheet v-if="!parsing" :size="36" class="text-ink-5"/>
         <Users v-else :size="36" class="text-green opacity-70"/>
-        <p class="text-base text-ink-5 m-0">
+        <span class="block text-base text-ink-5 m-0">
           <template v-if="parsing">학생 명단을 분석하는 중...</template>
           <template v-else>
             파일을 여기에 드래그하거나 <span class="text-blue-2 underline">파일 선택</span>
           </template>
-        </p>
-        <p v-if="!parsing" class="text-base text-ink-5 m-0">CSV, XLSX 지원</p>
-      </div>
+        </span>
+        <span v-if="!parsing" class="block text-base text-ink-5 m-0">CSV, XLSX 지원</span>
+      </button>
 
       <div v-if="excelError"
-           class="text-base text-red/80 bg-red/[8%] border border-red/20 rounded-lg px-3.5 py-2.5 leading-relaxed">
+           class="text-base msg-error leading-relaxed">
         {{ excelError }}
       </div>
     </div>
@@ -399,15 +403,15 @@ async function processFile(file) {
       <div class="flex gap-2 items-center">
         <template v-if="currentView === 'list'">
           <p v-if="serverError" class="text-base text-red m-0 mr-3">{{ serverError }}</p>
-          <button class="btn-secondary flex items-center gap-1.5" @click="openExcelView">
-            <FileSpreadsheet :size="14"/>
+          <button type="button" class="btn-secondary flex items-center gap-1.5" @click="openExcelView">
+            <FileSpreadsheet :size="16"/>
             엑셀로 일괄배정
           </button>
-          <button class="btn-secondary" @click="emit('close')">취소</button>
-          <button class="btn-primary" @click="submit">저장</button>
+          <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+          <button type="button" class="btn-primary" @click="submit">저장</button>
         </template>
         <template v-else>
-          <button class="btn-secondary" :disabled="parsing" @click="backToList">
+          <button type="button" class="btn-secondary" :disabled="parsing" @click="backToList">
             돌아가기
           </button>
         </template>

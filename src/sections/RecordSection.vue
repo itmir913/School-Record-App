@@ -1,19 +1,22 @@
 ﻿<script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
-import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Circle, CircleAlert, ChevronsRight, Eye, EyeOff, Maximize2, Minimize2, Moon, Pin, PinOff, Search, Sun} from '@lucide/vue'
+import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
 import {byteLength} from '../services/recordText'
 import CellHistoryModal from '../components/CellHistoryModal.vue'
 import QuickReplaceModal from '../components/QuickReplaceModal.vue'
+import UiStepper from '../components/ui/UiStepper.vue'
+import UiToggleButton from '../components/ui/UiToggleButton.vue'
 
 const areaStore = useAreaStore()
 const recordStore = useRecordStore()
 const configStore = useConfigStore()
 
-const selectedAreaId = ref(null)
+// 선택값·전환 상태·되돌리기는 areaStore가 맡는다. 이 화면은 전환 처리기만 등록한다.
+const selectedAreaId = computed(() => areaStore.selectedAreaId)
 const loadError = ref('')
 const rootEl = ref(null)
 
@@ -42,18 +45,12 @@ async function setToolbarOption(name, value) {
   }
 }
 
+// 표시값이 곧 실제 셀 글자 크기(px)다.
+// 저장값은 예전 형식(표시 크기 - 2)을 그대로 둔다. 이미 저장한 사용자의 화면 크기가
+// 바뀌지 않게 하고, 스테퍼에는 실제로 그려지는 크기를 보여 준다.
 const FONT_SIZE_MIN = 10
 const FONT_SIZE_MAX = 28
-
-// setTheme은 저장 실패 시 되돌리고 던진다. 토글 버튼에서 이를 알린다.
-async function toggleTheme() {
-  settingError.value = ''
-  try {
-    await configStore.setTheme(configStore.theme === 'dark' ? 'light' : 'dark')
-  } catch (e) {
-    settingError.value = `설정을 저장하지 못했습니다: ${e}`
-  }
-}
+const CELL_FS_OFFSET = 2
 
 async function changeFontSize(delta) {
   const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, configStore.recordCellFontSize + delta))
@@ -180,6 +177,8 @@ onBeforeUnmount(() => {
         `화면을 옮기기 전 저장하지 못한 내용이 있습니다: ${String(e)}`
   })
   stopObservingResize()
+  areaStore.resetSelection()
+  recordStore.resetGrid()
 })
 
 // 영역 id로 최신 여부를 판별하면 A→B→A 전환에서 구멍이 난다. id가 같아 통과해버려,
@@ -204,32 +203,7 @@ async function reloadGrid(id) {
   await resyncHeights()
 }
 
-// 전환 실패로 선택을 되돌릴 때 watch가 다시 도는 것을 막는다.
-// 되돌린 값으로 reloadGrid가 돌면 cellContent가 새로 실리며 미저장 내용이 사라진다.
-//
-// 불리언 가드는 빠른 전환 중 실패와 성공이 겹치면 고착돼, 이후의 정상 전환을
-// 조용히 삼킨다. 되돌릴 대상 값을 담아두되 **매 호출에서 무조건 소비**해 고착을 막고,
-// 값이 실제로 바뀔 때만 표시를 남겨(안 바뀌면 watch가 안 돌아 표시가 떠돈다) 정상
-// 전환을 잘못 삼키지 않게 한다.
-// 전환이 끝나기 전에 또 바꾸면 두 호출이 겹쳐, 선택은 C인데 그리드는 A인 상태가
-// 남을 수 있다(QuickReplace가 미리보기와 다른 영역에 적용될 수 있다).
-const switchingArea = ref(false)
-
-const NO_REVERT = Symbol('no-revert')
-let revertTarget = NO_REVERT
-
-watch(selectedAreaId, async (id, prevId) => {
-  const isRevert = id === revertTarget
-  revertTarget = NO_REVERT
-  if (isRevert) return
-
-  switchingArea.value = true
-  try {
-    await switchArea(id, prevId)
-  } finally {
-    switchingArea.value = false
-  }
-})
+areaStore.setSwitchHandler(switchArea)
 
 async function switchArea(id, prevId) {
   // 영역을 바꾸기 전에 미저장 셀을 먼저 저장한다. 실패하면 전환을 되돌린다 —
@@ -241,27 +215,23 @@ async function switchArea(id, prevId) {
     // 그리드를 지우는 loadError가 아니라 배너(saveError)로 알린다.
     // loadError는 그리드를 통째로 대체해, 저장 못 한 내용을 복사할 수도 없게 만든다.
     saveError.value = `이전 영역의 미저장 내용을 저장하지 못했습니다: ${String(e)}`
-    const back = prevId ?? null
-    // 값이 그대로면 watch가 다시 돌지 않으므로 표시를 남기면 안 된다.
-    if (selectedAreaId.value !== back) {
-      revertTarget = back
-      selectedAreaId.value = back
-    }
-    return
+    // 선택 되돌리기는 store가 한다(false = 되돌림).
+    return false
   }
   loadError.value = ''
   if (!id) {
     recordStore.gridData = null
-    return
+    return true
   }
   try {
     await reloadGrid(id)
-    if (selectedAreaId.value !== id) return
+    if (selectedAreaId.value !== id) return true
     collapsedActivities.value = new Set()
   } catch (e) {
-    if (selectedAreaId.value !== id) return
+    if (selectedAreaId.value !== id) return true
     loadError.value = String(e)
   }
+  return true
 }
 
 // 디바운스 대기 중인 셀을 즉시 DB에 저장한다.
@@ -689,116 +659,83 @@ function isNewGroup(students, index) {
 </script>
 
 <template>
-  <div ref="rootEl" class="h-full" :style="{ '--cell-fs': configStore.recordCellFontSize + 'px' }">
+  <div ref="rootEl" class="h-full" :style="{ '--cell-fs': (configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px' }">
     <div
         class="flex flex-col box-border"
         :class="freezeColumns ? 'h-full overflow-hidden' : ''"
     >
 
       <!-- 툴바 -->
-      <div class="flex flex-wrap items-center px-6 py-2 border-b border-line-2 shrink-0 gap-2 bg-base min-h-15">
-        <!-- 너비 상한을 걸지 않는다(CLAUDE.md). 영역 이름은 끝에 구분 정보가 오는
-             경우가 많아 자르면 정작 구분할 부분이 사라진다. 이름이 길어 툴바가 두
-             줄로 접히는 것은 flex-wrap이 받아내는 의도된 폴백이다. -->
-        <div class="flex items-center gap-2 min-w-0">
-          <select
-              v-model="selectedAreaId"
-              :disabled="switchingArea"
-              class="py-2.5 px-3.5 rounded-btn border border-line bg-base text-ink text-base cursor-pointer outline-none min-w-[180px] focus:border-blue/50 disabled:cursor-wait disabled:opacity-60"
-          >
-            <option :value="null" disabled>영역(Area) 선택</option>
-            <option v-for="area in areaStore.areas" :key="area.id" :value="area.id">{{ area.name }}</option>
-          </select>
-        </div>
-
+      <div class="flex flex-wrap items-center px-6 py-2 border-b border-glass-edge shrink-0 gap-2 glass-soft relative z-10 min-h-13">
         <div class="flex items-center flex-wrap justify-end gap-2 ml-auto">
           <!-- 글자 크기 -->
-          <div class="flex items-center gap-1 py-2 px-3.5 rounded-lg border border-blue/30 bg-blue/[0.08] text-blue-2" title="셀 글자 크기">
-            <ALargeSmall :size="15" class="shrink-0 mr-0.5 opacity-70"/>
-            <button
-                class="flex items-center justify-center w-[22px] h-[22px] rounded-[5px] border-none bg-transparent text-base text-ink-3 leading-none cursor-pointer transition-[background-color,color] shrink-0 enabled:hover:bg-blue/20 enabled:hover:text-ink-2 disabled:opacity-30 disabled:cursor-default"
-                :disabled="configStore.recordCellFontSize <= FONT_SIZE_MIN"
-                @click="changeFontSize(-1)"
-            >−</button>
-            <span class="text-base font-semibold text-blue-2 min-w-8 text-center">{{ configStore.recordCellFontSize }}px</span>
-            <button
-                class="flex items-center justify-center w-[22px] h-[22px] rounded-[5px] border-none bg-transparent text-base text-ink-3 leading-none cursor-pointer transition-[background-color,color] shrink-0 enabled:hover:bg-blue/20 enabled:hover:text-ink-2 disabled:opacity-30 disabled:cursor-default"
-                :disabled="configStore.recordCellFontSize >= FONT_SIZE_MAX"
-                @click="changeFontSize(+1)"
-            >+</button>
+          <div class="flex items-center gap-2 text-ink-3">
+            <ALargeSmall :size="16" class="shrink-0" aria-hidden="true"/>
+            <UiStepper
+                :model-value="configStore.recordCellFontSize + CELL_FS_OFFSET"
+                :min="FONT_SIZE_MIN + CELL_FS_OFFSET"
+                :max="FONT_SIZE_MAX + CELL_FS_OFFSET"
+                suffix="px"
+                label="셀 글자 크기"
+                @update:model-value="(v) => changeFontSize(v - CELL_FS_OFFSET - configStore.recordCellFontSize)"
+            />
           </div>
 
-          <button
-              class="toolbar-btn"
-              :class="freezeColumns ? 'text-blue-2 border-blue/30 bg-blue/[0.08]' : 'text-ink-3 border-line'"
+          <UiToggleButton
+              :model-value="freezeColumns"
+              label="틀고정"
+              :icon="PinOff"
+              :icon-on="Pin"
               title="틀고정 켜기/끄기"
-              @click="setToolbarOption('freezeColumns', !freezeColumns)"
-          >
-            <Pin v-if="freezeColumns" :size="15"/>
-            <PinOff v-else :size="15"/>
-            틀고정
-          </button>
+              @update:model-value="(v) => setToolbarOption('freezeColumns', v)"
+          />
 
-          <button
-              class="toolbar-btn"
-              :class="smartScroll ? 'text-blue-2 border-blue/30 bg-blue/[0.08]' : 'text-ink-3 border-line'"
+          <UiToggleButton
+              :model-value="smartScroll"
+              label="스마트스크롤"
+              :icon="ArrowUpDown"
+              :icon-on="ArrowLeftRight"
               title="스마트 스크롤: 활동 영역에서 휠 → 좌우 스크롤"
-              @click="setToolbarOption('smartScroll', !smartScroll)"
-          >
-            <ArrowLeftRight v-if="smartScroll" :size="15"/>
-            <ArrowUpDown v-else :size="15"/>
-            스마트스크롤
-          </button>
+              @update:model-value="(v) => setToolbarOption('smartScroll', v)"
+          />
 
-          <button
-              class="toolbar-btn"
-              :class="compactCell ? 'text-blue-2 border-blue/30 bg-blue/[0.08]' : 'text-ink-3 border-line'"
+          <!-- 라벨은 고정(상태에 따라 글자가 바뀌면 도구줄이 흔들린다). 켜짐 = 고정, 꺼짐 = 자동 -->
+          <UiToggleButton
+              :model-value="compactCell"
+              label="셀 높이 고정"
+              :icon="Maximize2"
+              :icon-on="Minimize2"
               title="셀 높이: 고정(ON) / 자동(OFF)"
-              @click="toggleCompactCell"
-          >
-            <Minimize2 v-if="compactCell" :size="15"/>
-            <Maximize2 v-else :size="15"/>
-            {{ compactCell ? '셀높이 고정' : '셀높이 자동' }}
-          </button>
+              @update:model-value="() => toggleCompactCell()"
+          />
 
-          <button
-              class="toolbar-btn"
-              :class="highlightEmpty ? 'text-amber border-amber/30 bg-amber/[0.08]' : 'text-ink-3 border-line'"
+          <UiToggleButton
+              :model-value="highlightEmpty"
+              label="빈 학생"
+              :icon="Circle"
+              :icon-on="CircleAlert"
               title="기록이 없는 학생 행 강조 켜기/끄기"
-              @click="setToolbarOption('highlightEmpty', !highlightEmpty)"
-          >
-            <CircleAlert v-if="highlightEmpty" :size="15"/>
-            <Circle v-else :size="15"/>
-            빈 학생
-          </button>
+              @update:model-value="(v) => setToolbarOption('highlightEmpty', v)"
+          />
 
-          <button
-              class="toolbar-btn"
-              :class="showPreview ? 'text-blue-2 border-blue/30 bg-blue/[0.08]' : 'text-ink-3 border-line'"
+          <UiToggleButton
+              :model-value="showPreview"
+              label="미리보기"
+              :icon="EyeOff"
+              :icon-on="Eye"
               title="미리보기 열 켜기/끄기"
-              @click="togglePreview"
-          >
-            <Eye v-if="showPreview" :size="15"/>
-            <EyeOff v-else :size="15"/>
-            미리보기
-          </button>
+              @update:model-value="() => togglePreview()"
+          />
 
           <button
-              class="flex items-center justify-center py-2.5 px-3.5 rounded-lg border bg-transparent cursor-pointer transition-[background-color,color,border-color] text-ink-3 border-line hover:bg-line hover:text-ink-2 disabled:opacity-40 disabled:cursor-not-allowed"
+              type="button"
+              class="btn-icon"
+              aria-label="빠른 텍스트 교체"
               :disabled="!selectedAreaId || !recordStore.gridData"
               title="빠른 텍스트 교체"
               @click="showQuickReplace = true"
           >
-            <Search :size="15"/>
-          </button>
-
-          <button
-              class="flex items-center justify-center py-2.5 px-3.5 rounded-lg border bg-transparent cursor-pointer transition-[background-color,color,border-color] text-ink-3 border-line hover:bg-line hover:text-ink-2"
-              :title="configStore.theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'"
-              @click="toggleTheme"
-          >
-            <Sun v-if="configStore.theme === 'dark'" :size="15"/>
-            <Moon v-else :size="15"/>
+            <Search :size="16"/>
           </button>
         </div>
       </div>
@@ -821,24 +758,24 @@ function isNewGroup(students, index) {
       </div>
 
       <!-- 빈 상태: 영역 미선택 -->
-      <div v-if="!selectedAreaId" class="flex items-center justify-center flex-1 min-h-[300px] p-12">
-        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">상단 드롭다운 메뉴에서 영역(Area)을 선택하세요.</p>
+      <div v-if="!selectedAreaId" class="flex items-center justify-center flex-1 min-h-75 p-12">
+        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">제목 표시줄의 영역 선택에서 영역(Area)을 고르세요.</p>
       </div>
 
       <!-- 로딩 -->
-      <div v-else-if="recordStore.loading" class="flex items-center justify-center flex-1 min-h-[300px] p-12">
+      <div v-else-if="recordStore.loading" class="flex items-center justify-center flex-1 min-h-75 p-12">
         <p class="text-base text-ink-3 m-0 text-center leading-relaxed">불러오는 중...</p>
       </div>
 
       <!-- 에러 -->
-      <div v-else-if="loadError" class="flex items-center justify-center flex-1 min-h-[300px] p-12">
+      <div v-else-if="loadError" class="flex items-center justify-center flex-1 min-h-75 p-12">
         <p class="text-base text-red m-0 text-center leading-relaxed">{{ loadError }}</p>
       </div>
 
       <!-- 그리드 없음 -->
       <div
           v-else-if="!recordStore.gridData || recordStore.gridData.students.length === 0 || recordStore.gridData.activities.length === 0"
-          class="flex items-center justify-center flex-1 min-h-[300px] p-12"
+          class="flex items-center justify-center flex-1 min-h-75 p-12"
       >
         <p class="text-base text-ink-3 m-0 text-center leading-relaxed">
           <template v-if="recordStore.gridData && recordStore.gridData.students.length === 0">이 영역에 배정된 학생이 없습니다. 영역(Area) 관리에서 <strong><u>학생 배정</u></strong> 버튼을 눌러 학생을 배정하세요.</template>
@@ -850,7 +787,7 @@ function isNewGroup(students, index) {
       <!-- 그리드 -->
       <div
           v-else
-          :class="freezeColumns ? 'flex-1 overflow-auto' : 'overflow-x-auto'"
+          :class="freezeColumns ? 'flex-1 overflow-auto bg-surface' : 'overflow-x-auto bg-surface'"
           @wheel="onGridWheel"
       >
         <table class="record-table border-separate border-spacing-0 min-w-full">
@@ -858,64 +795,71 @@ function isNewGroup(students, index) {
           <tr>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-[5px] border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-12 min-w-12 max-w-12 left-0 cursor-pointer select-none underline hover:bg-surface"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-0"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-                title="클릭하여 학년·반·번호 숨기기"
-                @click="setToolbarOption('collapsePersonalInfo', true)"
-            >학년</th>
+            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="학년 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">학년</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-[5px] border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-12 min-w-12 max-w-12 left-48px cursor-pointer select-none underline hover:bg-surface"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-48px"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-                title="클릭하여 학년·반·번호 숨기기"
-                @click="setToolbarOption('collapsePersonalInfo', true)"
-            >반</th>
+            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="반 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">반</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-[5px] border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-12 min-w-12 max-w-12 left-96px cursor-pointer select-none underline hover:bg-surface"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-96px"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-                title="클릭하여 학년·반·번호 숨기기"
-                @click="setToolbarOption('collapsePersonalInfo', true)"
-            >번호</th>
+            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="번호 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">번호</button></th>
             <th
-                class="th-fixed text-[13px] font-semibold bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-[100px] min-w-[100px] max-w-[100px]"
+                class="th-fixed text-base font-semibold bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[5]' : '',
                   nameColLeft,
                   collapsePersonalInfo
-                    ? 'text-amber border-l-2 border-l-amber/50 cursor-pointer select-none underline'
+                    ? 'text-amber border-l-2 border-l-amber/50'
                     : 'text-ink-2'
                 ]"
-                :title="collapsePersonalInfo ? '학년·반·번호 숨김 — 클릭하여 복원' : ''"
-                @click="setToolbarOption('collapsePersonalInfo', false)"
             >
-              <span class="flex items-center justify-center gap-1">
-                <ChevronsRight v-if="collapsePersonalInfo" :size="13" class="shrink-0"/>
+              <button
+                  v-if="collapsePersonalInfo"
+                  type="button"
+                  class="flex w-full items-center justify-center gap-1 cursor-pointer select-none"
+                  title="학년·반·번호 숨김 — 클릭하여 복원"
+                  aria-expanded="false"
+                  aria-label="이름 — 학년·반·번호 다시 보이기"
+                  @click="setToolbarOption('collapsePersonalInfo', false)"
+              >
+                <ChevronsRight :size="13" class="shrink-0" aria-hidden="true"/>
                 이름
-              </span>
+              </button>
+              <span v-else>이름</span>
             </th>
             <th
                 v-if="showPreview"
-                class="th-fixed text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-[360px] min-w-[360px] max-w-[360px]"
+                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[360px] min-w-[360px] max-w-[360px]"
                 :class="[freezeColumns ? 'sticky top-0 z-[5]' : '', previewColLeft]"
             >미리보기</th>
             <th
-                class="th-fixed text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center tracking-[0.03em] w-[90px] min-w-[90px] max-w-[90px]"
+                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[90px] min-w-[90px] max-w-[90px]"
                 :class="[freezeColumns ? 'sticky top-0 z-[5] freeze-border-right' : '', byteColLeft]"
             >바이트</th>
             <th
                 v-for="act in recordStore.gridData.activities"
                 :key="act.id"
-                class="text-[13px] font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line text-center tracking-[0.03em] w-[320px] min-w-[280px] cursor-pointer select-none underline hover:text-ink-2 hover:bg-surface"
+                class="text-meta font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line text-center w-[320px] min-w-[280px] hover:bg-surface"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[3]' : '',
                   showPreview ? getActivityColorClass(act.id) : '',
                   collapsedActivities.has(act.id)
-                    ? 'act-col-collapsed whitespace-nowrap overflow-hidden text-ellipsis !py-2.5 !px-2 text-blue-2'
+                    ? 'act-col-collapsed whitespace-nowrap overflow-hidden text-ellipsis text-ink-3'
                     : 'whitespace-normal break-keep'
                 ]"
+            ><button
+                type="button"
+                class="w-full h-full py-2.5 cursor-pointer select-none"
+                :class="collapsedActivities.has(act.id) ? 'px-2 overflow-hidden text-ellipsis' : 'px-2.5'"
+                :aria-expanded="!collapsedActivities.has(act.id)"
+                :aria-label="`${act.name} — ${collapsedActivities.has(act.id) ? '펼치기' : '접기'}`"
                 @click="toggleActivity(act.id)"
-            >{{ collapsedActivities.has(act.id) ? truncateName(act.name) : act.name }}</th>
+            >{{ collapsedActivities.has(act.id) ? truncateName(act.name) : act.name }}</button></th>
           </tr>
           </thead>
           <tbody>
@@ -927,24 +871,24 @@ function isNewGroup(students, index) {
             <!-- 학년 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-0"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-0"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.grade }}</td>
             <!-- 반 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-48px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-48px"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.class_num }}</td>
             <!-- 번호 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-96px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-96px"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.number }}</td>
             <!-- 이름 -->
             <td
-                class="td-fixed text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-2 border-r border-line-2 align-top text-center w-[100px] min-w-[100px] max-w-[100px] break-all"
+                class="td-fixed text-base text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-2 border-r border-line-2 align-top text-center w-[100px] min-w-[100px] max-w-[100px] break-all"
                 :class="[
                   freezeColumns ? 'sticky z-[2]' : '',
                   nameColLeft,
@@ -962,12 +906,14 @@ function isNewGroup(students, index) {
               <div class="preview-inner">
                 <template v-for="(seg, i) in studentPreviewSpans(student.id)" :key="seg.act.id">
                   <span v-if="i > 0" class="whitespace-pre-wrap">{{ configStore.exportCSeparator ?? ' ' }}</span>
-                  <span
-                      class="act-hl-base cursor-pointer hover:opacity-75 transition-opacity duration-100"
+                  <button
+                      type="button"
+                      class="act-hl-base inline text-left whitespace-pre-wrap cursor-pointer hover:opacity-75 transition-opacity duration-100"
                       :class="getActivityColorClass(seg.act.id)"
                       :title="seg.act.name"
+                      :aria-label="`${seg.act.name} 셀로 이동`"
                       @click="focusActivityCell(seg.act.id, student.id)"
-                  >{{ seg.content }}</span>
+                  >{{ seg.content }}</button>
                 </template>
               </div>
             </td>
@@ -978,13 +924,18 @@ function isNewGroup(students, index) {
             >
               <span
                   v-if="byteLimit"
-                  class="text-[12px] block leading-tight"
-                  :class="isStudentOverLimit(student.id) ? 'text-red font-bold' : (highlightEmpty && isStudentEmpty(student.id) ? 'text-amber' : 'text-ink-3')"
+                  class="text-meta tabular-nums block leading-tight"
+                  :class="isStudentOverLimit(student.id) ? 'text-red' : (highlightEmpty && isStudentEmpty(student.id) ? 'text-amber' : 'text-ink-3')"
               >{{ studentTotalBytes(student.id) }} / {{ byteLimit }} Bytes</span>
-              <button
-                  class="bg-transparent border-none px-4 py-2 text-[11px] text-blue-2/70 cursor-pointer leading-none hover:text-blue-2 hover:underline block mx-auto"
+              <button type="button"
+                  class="btn-ghost-sm mx-auto mt-1 flex"
+                  :title="copiedStudents.has(student.id) ? '복사됨' : '복사'"
+                  :aria-label="copiedStudents.has(student.id) ? '복사됨' : '복사'"
                   @click.stop="copyStudentRecord(student.id)"
-              >{{ copiedStudents.has(student.id) ? 'Copied!' : 'Copy' }}</button>
+              >
+                <Check v-if="copiedStudents.has(student.id)" :size="16" class="text-green"/>
+                <Copy v-else :size="16"/>
+              </button>
             </td>
             <!-- 활동 셀 -->
             <td
@@ -992,33 +943,41 @@ function isNewGroup(students, index) {
                 :key="act.id"
                 class="text-ink-2 py-1.5 px-2 border-b border-line-2 border-r border-line-2 align-top relative transition-[background-color] duration-500 w-[600px] min-w-[480px]"
                 :class="[
-                  collapsedActivities.has(act.id) ? 'act-col-collapsed !p-0 !bg-blue/[0.04]' : getCellBgClass(act.id, student.id)
+                  collapsedActivities.has(act.id) ? 'act-col-collapsed !p-0 !bg-line-2' : getCellBgClass(act.id, student.id)
                 ]"
             >
               <template v-if="!collapsedActivities.has(act.id)">
                 <textarea
-                    class="cell-input w-full box-border py-1.5 px-2 leading-[1.5] bg-transparent border rounded-[6px] text-ink resize-none outline-none transition-[border-color,background-color] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
+                    class="cell-input w-full box-border py-1.5 px-2 leading-normal bg-transparent border rounded-btn text-ink resize-none outline-none transition-[background-color,box-shadow] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
                     :class="compactCell ? 'max-h-[60px] overflow-y-auto' : ''"
                     :data-cell-key="cellKey(act.id, student.id)"
+                    :aria-label="`${student.name} · ${act.name}`"
                     :value="getCellContent(act.id, student.id)"
                     @input="onCellInput(act.id, student.id, $event)"
                     rows="1"
                 />
                 <div
-                    class="text-[11px] text-right pt-0.5 flex items-center justify-end gap-[5px]"
+                    class="text-caption tabular-nums text-right pt-1 flex items-center justify-end gap-1"
                     :class="isOverLimit(act.id, student.id) ? 'text-red' : 'text-ink-5'"
                 >
-                  {{ byteLength(getCellContent(act.id, student.id) || '') }} Bytes
-                  <span class="text-ink-5 select-none">|</span>
-                  <button
-                      class="bg-transparent border-none p-0 text-[11px] text-blue-2/70 cursor-pointer leading-none hover:text-blue-2 hover:underline"
+                  <span class="mr-1">{{ byteLength(getCellContent(act.id, student.id) || '') }} Bytes</span>
+                  <button type="button"
+                      class="btn-ghost-sm"
+                      :title="copiedCells.has(cellKey(act.id, student.id)) ? '복사됨' : '복사'"
+                      :aria-label="copiedCells.has(cellKey(act.id, student.id)) ? '복사됨' : '복사'"
                       @click.stop="copyCell(act.id, student.id)"
-                  >{{ copiedCells.has(cellKey(act.id, student.id)) ? 'Copied!' : 'Copy' }}</button>
-                  <span class="text-ink-5 select-none">|</span>
-                  <button
-                      class="bg-transparent border-none p-0 text-[11px] text-blue-2/70 cursor-pointer leading-none hover:text-blue-2 hover:underline"
+                  >
+                    <Check v-if="copiedCells.has(cellKey(act.id, student.id))" :size="16" class="text-green"/>
+                    <Copy v-else :size="16"/>
+                  </button>
+                  <button type="button"
+                      class="btn-ghost-sm"
+                      title="변경 기록"
+                      aria-label="변경 기록"
                       @click.stop="openHistory(act, student)"
-                  >History</button>
+                  >
+                    <History :size="16"/>
+                  </button>
                 </div>
               </template>
             </td>
@@ -1053,23 +1012,27 @@ function isNewGroup(students, index) {
 </template>
 
 <style scoped>
-.record-table { font-size: var(--cell-fs, 14px); }
+.record-table { font-size: var(--cell-fs, 16px); }
 
 /* 반 구분선 — 자식 td 선택자 */
 .row-group-start td {
-  border-top: 1px solid color-mix(in srgb, var(--c-blue) 30%, transparent);
+  border-top: 1px solid var(--c-line-2);
 }
 
+/* 입력란은 테두리를 그리지 않는다 — 표의 격자가 이미 칸을 나누므로, 칸 안에 또 테두리를
+ * 두면 선이 이중으로 겹친다. 테두리 자리(1px)는 투명하게 남겨 상태가 바뀌어도 글자가
+ * 움직이지 않는다. 입력 가능함은 hover의 옅은 잉크로, 편집 중은 면색과 안쪽 링으로 알린다
+ * (box-shadow라 레이아웃을 건드리지 않는다). */
 .cell-input {
-  font-size: calc(var(--cell-fs, 14px) + 2px);
-  border-color: var(--c-cell-border);
+  font-size: var(--cell-fs, 16px);
+  border-color: transparent;
 }
 .cell-input:hover {
-  border-color: var(--c-line-2);
+  background-color: var(--c-glass-hover);
 }
 .cell-input:focus {
-  border-color: color-mix(in srgb, var(--c-blue) 70%, transparent);
   background-color: var(--c-cell-focus);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c-blue) 55%, transparent);
 }
 
 /* sticky 셀 행 강조 — 불투명 (반투명 bg는 스크롤 시 뒤 내용이 비침) */
