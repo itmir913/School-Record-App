@@ -274,12 +274,7 @@ async function doExport() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">체크리스트 내보내기(Checklist Export)</h2>
-        <!-- 무엇이 나오는지(O/X)는 화면 설명에 둔다. 전에는 Step 1 안내 상자에 있었는데,
-             영역을 고르는 단계와 상관이 없어 떠 보였다. -->
-        <p class="page-desc">
-          학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.
-          기재 내용이 있으면 O(참여함), 없으면 X(참여하지 않음)로 표시됩니다.
-        </p>
+        <p class="page-desc">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
       </div>
     </div>
 
@@ -325,7 +320,9 @@ async function doExport() {
             <label class="flex items-center justify-between gap-4 cursor-pointer">
               <span class="flex flex-col gap-1">
                 <span class="text-base font-medium text-ink">한 줄 미리보기</span>
-                <span class="text-base text-ink-5 leading-relaxed">O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
+                <!-- O/X가 무엇인지와 그 중 어디서 주제를 뽑는지는 이어지는 한 문장이다.
+                     앞 문장만 화면 설명에 따로 두었더니 둘이 떨어져 읽혔다. -->
+                <span class="text-base text-ink-5 leading-relaxed">기재 내용이 있으면 O(참여함), 없으면 X(참여하지 않음)로 표시됩니다. O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
               </span>
               <UiSwitch v-model="previewEnabled" class="flex-shrink-0"/>
             </label>
