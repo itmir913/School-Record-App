@@ -368,9 +368,9 @@ onMounted(async () => {
             <p v-if="addError" role="alert" class="text-red text-base m-0 mt-1 w-full">{{ addError }}</p>
           </div>
 
-          <p v-if="ruleStore.error" role="alert" class="msg-error m-0 mt-2">{{ ruleStore.error }}</p>
-          <p v-if="loadError" role="alert" class="msg-error m-0 mt-2">{{ loadError }}</p>
-          <p v-if="operationError" role="alert" class="msg-error m-0 mt-2">{{ operationError }}</p>
+          <p v-if="ruleStore.error" role="alert" class="msg-error m-0 my-2">{{ ruleStore.error }}</p>
+          <p v-if="loadError" role="alert" class="msg-error m-0 my-2">{{ loadError }}</p>
+          <p v-if="operationError" role="alert" class="msg-error m-0 my-2">{{ operationError }}</p>
 
           <!-- 규칙 테이블 -->
           <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="text-ink-4 text-base py-3 text-center">

@@ -27,6 +27,161 @@ pub fn validate_existing_path(path: &str, not_found_message: &str) -> Result<(),
     Ok(())
 }
 
+/// 기존 파일을 절대 덮지 않고 새 파일을 만든다(#55).
+///
+/// **존재 여부를 먼저 보고 쓰는 방식(check-then-write)을 쓰지 않는다.** 그 사이에 다른
+/// 프로세스나 사용자가 파일을 만들면 그대로 덮어쓴다. `create_new`는 "없을 때만 만든다"를
+/// 운영체제의 한 번의 호출로 처리하므로 그 틈이 없다.
+///
+/// 저장 대화상자에서 사용자가 덮어쓰기를 확인했더라도 여기서 막는다 — 그 확인은 OS가
+/// 받은 것이고, 이 앱은 기존 파일을 지우지 않는다는 약속이 더 위다.
+/// 실패 원인을 사용자가 할 수 있는 일로 번역한다. 원문 오류는 Windows에서
+/// "액세스가 거부되었습니다 (os error 5)"처럼 나와, 무엇을 해야 할지 알려 주지 못한다.
+///
+/// 메시지는 한 줄이다 — `.msg-error`에 `white-space: pre-line`이 없어 개행은 화면에서
+/// 공백으로 접힌다.
+pub fn create_file_exclusive(path: &Path) -> Result<std::fs::File, String> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => exists_message(path),
+            // 같은 이름의 **폴더**가 있을 때 Windows는 AlreadyExists가 아니라 이쪽을 준다.
+            std::io::ErrorKind::PermissionDenied if path.is_dir() => folder_message(path),
+            std::io::ErrorKind::PermissionDenied => format!(
+                "이 위치에 저장할 권한이 없습니다: {}. 다른 위치를 선택해 주세요.",
+                path.display()
+            ),
+            std::io::ErrorKind::NotFound => format!(
+                "저장 위치를 찾을 수 없습니다: {}. 폴더가 지워졌거나 드라이브가 분리되었는지 확인해 주세요.",
+                path.display()
+            ),
+            _ => format!("파일을 만들지 못했습니다: {e}"),
+        })
+}
+
+/// 이미 그 이름이 있다는 신호. 부르는 쪽이 다음 후보로 넘어갈지 판단하는 데 쓴다.
+///
+/// **오류를 문자열로 판별하는 유일한 자리다.** 문구와 판별을 한 곳에 두므로, 문구를
+/// 바꾸면 `백업_이름_선점_오류는_재시도_신호로_인식된다` 테스트가 먼저 깨진다.
+const NAME_TAKEN: &str = "같은 이름의 파일이 이미 있습니다";
+
+pub fn is_name_taken(err: &str) -> bool {
+    err.contains(NAME_TAKEN)
+}
+
+/// 완성 전 이름. 같은 초에 같은 대상을 노리는 다른 인스턴스와 부딪히지 않게 PID를 넣는다.
+pub fn part_path(dest: &Path) -> PathBuf {
+    let mut name = dest.as_os_str().to_os_string();
+    name.push(format!(".{}.part", std::process::id()));
+    PathBuf::from(name)
+}
+
+/// 완성된 임시 파일을 최종 이름으로 옮긴다. **기존 파일은 어떤 경우에도 덮지 않는다(#55).**
+///
+/// `rename`은 대상이 있으면 덮어쓴다(Windows `MoveFileEx` 동작). 그래서 먼저 `hard_link`를
+/// 쓴다 — 대상이 있으면 `AlreadyExists`로 거절하는 한 번의 호출이라, 확인과 쓰기 사이의
+/// 틈이 없다. 링크가 걸린 뒤 임시 이름을 지우면 결과는 rename과 같다.
+///
+/// **하드링크는 파일 시스템 기능이다.** exFAT·FAT32(USB 메모리·SD카드)나 동기화 폴더에서는
+/// 지원되지 않는다. 교사가 생기부 파일을 USB에 두는 것은 흔하고, 백업 실패는 배너로 끝나지
+/// 않는다 — 암호화 켜기·끄기·비밀번호 변경이 그 실패로 중단된다. 그래서 링크를 못 걸면
+/// 존재를 확인하고 `rename`으로 옮긴다.
+///
+/// 폴백에는 확인과 옮김 사이의 틈이 남는다. **그 틈은 `AlreadyExists`가 아닌 모든 링크
+/// 실패에서 열린다** — 파일 시스템 미지원만이 아니라 백신·동기화 클라이언트의 일시적 공유
+/// 위반, 링크 수 한도 같은 것도 여기로 온다. 실제 피해는 그 마이크로초 사이에 다른 쓰기가
+/// 같은 이름을 만들어야 생기므로 사실상 없지만, "미지원 파일 시스템에서만"이라고 적으면
+/// 다음 사람이 틈의 범위를 잘못 안다. 틈을 아주 없애려면 플랫폼의 원자적 no-replace
+/// rename(Windows `MoveFileExW`)이 필요하고, 그것은 별도 작업이다.
+///
+/// 실패하면 임시 파일을 치운다. 지우는 것은 언제나 **자기가 만든 것**뿐이다.
+pub fn place_no_overwrite(temp: &Path, dest: &Path) -> Result<(), String> {
+    place_with_linker(temp, dest, |t, d| std::fs::hard_link(t, d))
+}
+
+/// 링크 시도를 주입받는 본체. **폴백 경로를 테스트하기 위해 나눠 두었다** — 하드링크가
+/// 되는 파일 시스템(NTFS·ext4)에서는 1단이 늘 성공해서 폴백이 한 번도 실행되지 않고,
+/// 그러면 "기존 파일을 덮지 않는다"는 약속이 그 경로에서는 검증되지 않은 채 남는다.
+pub(crate) fn place_with_linker<F>(temp: &Path, dest: &Path, link: F) -> Result<(), String>
+where
+    F: Fn(&Path, &Path) -> std::io::Result<()>,
+{
+    let taken = || format!("{NAME_TAKEN}: {}", dest.display());
+
+    match link(temp, dest) {
+        Ok(()) => {
+            std::fs::remove_file(temp).ok();
+            return Ok(());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            std::fs::remove_file(temp).ok();
+            return Err(taken());
+        }
+        Err(_) => {
+            if dest.exists() {
+                std::fs::remove_file(temp).ok();
+                return Err(taken());
+            }
+        }
+    }
+
+    std::fs::rename(temp, dest).map_err(|e| {
+        std::fs::remove_file(temp).ok();
+        format!("파일 이름을 바꾸지 못했습니다: {e}")
+    })
+}
+
+/// 바이트를 새 파일로 쓴다. **완성된 내용만 최종 이름으로 나타난다(#55).**
+///
+/// 최종 이름에 바로 쓰면, 쓰는 도중 프로세스가 죽었을 때 잘린 파일이 정상 이름으로
+/// 남는다. 사용자는 그것을 완성된 내보내기로 믿고 열어 봐야 깨진 것을 안다. 앱이 자기
+/// 백업에만 이 조심을 적용하고 사용자의 내보내기에는 적용하지 않을 이유가 없다.
+///
+/// 임시 이름으로 쓰고 `sync_all`로 내용을 디스크에 내린 뒤 옮긴다.
+pub fn write_new_file(dest: &Path, bytes: &[u8]) -> Result<(), String> {
+    // 최종 이름을 먼저 확인한다. 임시 파일을 다 쓰고 나서 "이미 있다"고 돌려보내면
+    // 큰 파일에서 헛일이 된다. 틈이 있어도 place_no_overwrite가 최종 판정을 한다.
+    if dest.is_dir() {
+        return Err(folder_message(dest));
+    }
+    if dest.exists() {
+        return Err(exists_message(dest));
+    }
+
+    let temp = part_path(dest);
+    // 임시 이름은 앱 내부 사정이다. 사용자에게는 자기가 고른 이름으로 알린다.
+    let mut file = create_file_exclusive(&temp).map_err(|e| e.replace(
+        temp.display().to_string().as_str(),
+        dest.display().to_string().as_str(),
+    ))?;
+    use std::io::Write;
+    if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        std::fs::remove_file(&temp).ok();
+        return Err(format!("파일을 저장하지 못했습니다: {e}"));
+    }
+    drop(file);
+
+    place_no_overwrite(&temp, dest)
+}
+
+/// 같은 이름이 이미 있을 때의 안내. `is_name_taken`이 알아볼 수 있는 문구여야 한다.
+fn folder_message(path: &Path) -> String {
+    format!(
+        "같은 이름의 폴더가 있습니다: {}. 다른 이름으로 저장해 주세요.",
+        path.display()
+    )
+}
+
+fn exists_message(path: &Path) -> String {
+    format!(
+        "{NAME_TAKEN}: {}. 기존 파일을 덮어쓰지 않으니 다른 이름으로 저장해 주세요.",
+        path.display()
+    )
+}
+
 /// 아직 존재하지 않는 백업 파일 경로를 만든다.
 ///
 /// 예전에는 파일명이 분 단위(`%y%m%d-%H%M`)였고 `fs::copy`가 기존 파일을 덮어썼다.

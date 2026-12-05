@@ -375,6 +375,10 @@ pub(crate) fn unlock_encryption_impl(
 /// 않는다. enable/disable/change 세 경로 모두 트랜잭션을 열기 전에 호출한다.
 /// DbState 락은 커맨드 래퍼가 이미 잡고 있으므로(conn을 넘겨받는다) 여기서는
 /// DbPathState만 잡아 DbState → DbPathState 순서를 유지한다.
+// 이름 선점 판별은 engine이 가진다 — 쓰기 원시 연산과 같은 자리에 둬야 문구와 판별이
+// 갈리지 않는다. 기존 호출부·테스트가 crypto 경유로 쓰므로 여기서 다시 내보낸다.
+pub(crate) use crate::engine::is_name_taken;
+
 /// `VACUUM INTO`로 사본을 만든다. **완성 전 이름(.part)으로 쓰고 성공해야 옮긴다.**
 ///
 /// 바로 최종 이름으로 쓰면, 도중에 프로세스가 죽었을 때 크기만 작을 뿐 이름도
@@ -387,13 +391,11 @@ pub(crate) fn unlock_encryption_impl(
 /// 넣는다 — 넣지 않으면 같은 초에 같은 파일을 연 두 인스턴스가 같은 `.part`를
 /// 노리고, 한쪽의 실패 정리가 **다른 쪽이 쓰는 중인 파일을 지운다.**
 ///
-/// 다만 최종 이름으로의 `rename`은 대상이 있으면 덮어쓴다(Windows의 `MoveFileEx`
-/// 동작이다). `unique_backup_path`가 없는 이름을 골라 주므로 남의 백업을 덮는 일은
-/// 사실상 없고, 설령 같은 초에 겹치더라도 두 사본의 원본이 같은 DB라 내용이 같다.
+/// 옮기는 일은 `engine::place_no_overwrite`가 맡는다 — 기존 파일을 덮지 않는 배치는
+/// 내보내기와 같은 원시 연산을 쓴다(하드링크 → 못 걸면 확인 후 rename).
 pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), String> {
-    let mut part = dest.as_os_str().to_os_string();
-    part.push(format!(".{}.part", std::process::id()));
-    let part = PathBuf::from(part);
+    // 임시 이름 규칙은 engine이 가진다 — 양쪽이 따로 만들면 조용히 갈린다.
+    let part = crate::engine::part_path(dest);
     let part_str = part
         .to_str()
         .ok_or("백업 경로를 문자열로 변환하지 못했습니다.")?;
@@ -403,10 +405,9 @@ pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), S
         std::fs::remove_file(&part).ok();
         return Err(format!("백업 생성 실패: {e}"));
     }
-    std::fs::rename(&part, dest).map_err(|e| {
-        std::fs::remove_file(&part).ok();
-        format!("백업 파일 이름을 바꾸지 못했습니다: {e}")
-    })
+
+    crate::engine::place_no_overwrite(&part, dest)
+        .map_err(|e| format!("백업 파일 이름을 바꾸지 못했습니다: {e}"))
 }
 
 pub(crate) fn backup_db_file(
@@ -416,9 +417,32 @@ pub(crate) fn backup_db_file(
 ) -> Result<PathBuf, String> {
     let guard = db_path_state.0.lock().map_err(|e| e.to_string())?;
     let src = guard.as_ref().ok_or("열린 프로젝트가 없습니다.")?;
-    let dest = crate::engine::unique_backup_path(src, suffix)?;
-    vacuum_into_backup(conn, &dest)?;
-    Ok(dest)
+    backup_to_unique_path(conn, src, suffix)
+}
+
+/// 이름이 이미 잡혔으면 다음 후보로 넘어간다.
+///
+/// `unique_backup_path`가 고른 이름은 **고른 시점에** 비어 있을 뿐이다. 같은 초에 같은
+/// 파일을 연 다른 인스턴스가 먼저 잡으면 `hard_link`가 거절한다. 그때 사용자에게
+/// 오류를 보일 일이 아니다 — 백업 이름은 앱이 정하고 사용자는 그 이름을 본 적도 없다.
+/// 그냥 다음 일련번호로 넘어간다.
+pub(crate) fn backup_to_unique_path(
+    conn: &Connection,
+    src: &Path,
+    suffix: &str,
+) -> Result<PathBuf, String> {
+    let mut last = String::new();
+    for _ in 0..5 {
+        let dest = crate::engine::unique_backup_path(src, suffix)?;
+        match vacuum_into_backup(conn, &dest) {
+            Ok(()) => return Ok(dest),
+            Err(e) if is_name_taken(&e) => last = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(format!(
+        "백업 파일을 만들지 못했습니다. 같은 이름이 계속 선점됩니다: {last}"
+    ))
 }
 
 /// 마무리 작업들을 모두 시도하고 오류를 합친다.

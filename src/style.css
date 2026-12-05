@@ -505,6 +505,9 @@ input[type="password"]::-ms-clear {
 .badge--amber { color: var(--c-amber);  background-color: color-mix(in srgb, var(--c-amber) 14%, transparent); }
 
 /* ── Messages ─────────────────────────────────────── */
+/* 알림 띠. 바깥 여백은 띠가 갖지 않는다 — 부모가 gap을 가진 곳(대부분의 목록·단계)에서
+   margin까지 있으면 간격이 두 번 더해진다. **부모에 gap이 없으면 쓰는 쪽에서 `my-3`을
+   준다.** `mt-3`만 주면 바로 아래 단추에 띠가 붙는다(내보내기·체크리스트에서 그랬다). */
 .msg-error {
   @apply px-4 py-3 rounded-btn text-red text-base;
   background-color: color-mix(in srgb, var(--c-red)  8%, transparent);
