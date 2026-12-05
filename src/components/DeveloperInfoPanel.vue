@@ -5,7 +5,9 @@ import {Code, Copy, ExternalLink, ShieldCheck} from '@lucide/vue'
 
 const HOMEPAGE = 'https://luminousky.com/teacher-utility-kit/neis-editor/'
 const REPOSITORY = 'https://github.com/itmir913/School-Record-App'
-const LICENSE_URL = 'https://polyformproject.org/licenses/noncommercial/1.0.0'
+// 저장소의 LICENSE.md를 가리킨다. 라이선스 원문(PolyForm Noncommercial)으로 바로 보내면
+// 이 앱에 어떻게 적용되는지는 알 수 없다 — 저장소 문서가 그 설명까지 담는다.
+const LICENSE_URL = 'https://github.com/itmir913/School-Record-App/blob/master/LICENSE.md'
 const PRIVACY_URL = 'https://github.com/itmir913/School-Record-App/blob/master/PRIVACY.md'
 const CONTACT_EMAIL = 'hello@luminousky.com'
 
@@ -89,7 +91,7 @@ async function copyEmail() {
           @click="open(LICENSE_URL)"
       >
         <ExternalLink :size="15"/>
-        라이선스 전문
+        라이선스
       </button>
     </div>
 
