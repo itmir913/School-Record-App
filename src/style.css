@@ -545,6 +545,12 @@ input[type="password"]::-ms-clear {
    하한이 220px이던 때는 카드 바닥줄(학생 기록 칩 153px + 편집 단추)이 들어가지 못해
    '편집'이 세로로 찌그러졌다. 칩은 nowrap에 수축하지 않으므로 줄어드는 쪽은 단추뿐이다. */
 .grid-quad-card  { grid-template-columns: repeat(auto-fill, minmax(max(250px, calc((100% - 48px) / 4)), 1fr)); }
+/* 체크리스트 미리보기 표. 학생 머리 행은 그 아래 활동 행들과 확실히 갈려야 한다 —
+   bg-base(라이트 #f4f5f7)는 흰 표 위에서 거의 구별되지 않았다. 잉크를 덮어 단을 만든다.
+   활동 행은 hover로 짚이게 한다(어느 줄을 고치는지 보이도록). */
+.chk-student-row { background-color: color-mix(in srgb, var(--c-ink) 16%, transparent); }
+.chk-row:hover   { background-color: var(--c-glass-hover); }
+
 .grid-mapper     { grid-template-columns: 1fr 32px 1fr; }
 .grid-replace    { grid-template-columns: 104px 1fr 36px 1fr 64px 76px; }
 
