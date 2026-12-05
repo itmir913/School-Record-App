@@ -110,6 +110,9 @@ function handleDelete() {
 
         <div class="flex flex-col gap-1.5">
           <label for="area-byte-limit" class="text-base font-semibold text-ink-3">바이트 수 제한 <span class="text-red">*</span></label>
+          <!-- 설명은 제목 바로 아래 왼쪽에 붙인다. 입력란 아래 오른쪽에 두면 무엇을 설명하는
+               말인지 눈이 한 번 더 찾아야 한다. -->
+          <p class="text-base text-ink-5 m-0">나이스 기준 최대 입력 가능한 바이트 수</p>
           <div class="flex items-center gap-2">
             <input
                 id="area-byte-limit"
@@ -122,7 +125,6 @@ function handleDelete() {
             />
             <span class="text-base text-ink-5 whitespace-nowrap">Bytes</span>
           </div>
-          <p class="text-base text-ink-5 m-0 text-right">나이스 기준 최대 입력 가능한 바이트 수</p>
         </div>
 
         <!-- 삭제 경고 (편집 + 확인 단계) -->
@@ -162,7 +164,10 @@ function handleDelete() {
         </p>
         <!-- 다중 선택: 긴 목록이므로 구분선 있는 목록형 체크 -->
         <div class="card p-0 flex-1 min-h-0 overflow-y-auto divide-y divide-line">
-          <div v-for="act in sortedActivities" :key="act.id" class="px-4 py-2">
+          <!-- 한 줄 전체에 hover를 준다. 어느 활동을 켜고 끄는 중인지 보이게 하려는 것이라
+               체크 글자만이 아니라 줄 전체가 밝아져야 한다. -->
+          <div v-for="act in sortedActivities" :key="act.id"
+               class="px-4 py-2 transition-colors hover:bg-glass-hover">
             <UiCheck
                 :model-value="selectedIds.has(act.id)"
                 @update:model-value="toggleActivity(act.id)"
