@@ -394,9 +394,8 @@ pub(crate) use crate::engine::is_name_taken;
 /// 옮기는 일은 `engine::place_no_overwrite`가 맡는다 — 기존 파일을 덮지 않는 배치는
 /// 내보내기와 같은 원시 연산을 쓴다(하드링크 → 못 걸면 확인 후 rename).
 pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), String> {
-    let mut part = dest.as_os_str().to_os_string();
-    part.push(format!(".{}.part", std::process::id()));
-    let part = PathBuf::from(part);
+    // 임시 이름 규칙은 engine이 가진다 — 양쪽이 따로 만들면 조용히 갈린다.
+    let part = crate::engine::part_path(dest);
     let part_str = part
         .to_str()
         .ok_or("백업 경로를 문자열로 변환하지 못했습니다.")?;

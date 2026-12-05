@@ -306,3 +306,89 @@ fn place_no_overwrite는_빈_자리로는_옮기고_임시를_지운다() {
     assert!(!temp.exists(), "옮긴 뒤 임시 이름은 남지 않아야 한다");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn 이름이_아주_긴_파일도_내보내진다() {
+    // write_new_file은 최종 이름에 ".<pid>.part"를 덧붙인 임시 이름을 쓴다. 그만큼
+    // 경로가 길어지므로, 긴 이름에서 임시 파일 생성이 막히면 내보내기 자체가 실패한다
+    // (이전 구현에는 없던 실패 모드다). 파일 이름 상한(255자)에 가까운 이름으로 확인한다.
+    let dir = temp_dir("long-name");
+    let stem = "가".repeat(100); // UTF-8로 300바이트, 문자 수로는 100자
+    let path = dir.join(format!("{stem}.xlsx"));
+
+    let data = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode("내용")
+    };
+    let result = write_bytes_file(path.to_string_lossy().into_owned(), data);
+
+    assert!(result.is_ok(), "긴 이름에서 실패했다: {:?}", result.err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "내용");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// 하드링크를 못 거는 파일 시스템(exFAT USB·동기화 폴더)을 시늉한다.
+///
+/// NTFS·ext4에서는 1단 하드링크가 늘 성공해 폴백이 한 번도 실행되지 않는다. 그 경로가
+/// 바로 '백업이 아예 안 되던' 블로커를 고친 부분이므로, 링크 시도를 주입해 CI에서도
+/// 돌게 한다 — 지원되지 않는다는 오류를 돌려주면 폴백이 탄다.
+fn 링크_미지원() -> impl Fn(&std::path::Path, &std::path::Path) -> std::io::Result<()> {
+    |_, _| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "이 파일 시스템은 하드링크를 지원하지 않는다(시늉)",
+        ))
+    }
+}
+
+#[test]
+fn 폴백도_기존_파일을_덮지_않는다() {
+    use crate::engine::{is_name_taken, place_with_linker};
+
+    let dir = temp_dir("fallback-guard");
+    let dest = dir.join("최종.bin");
+    let temp = dir.join("최종.bin.tmp");
+    write_existing(&dest);
+    std::fs::write(&temp, "새 내용").unwrap();
+
+    let err = place_with_linker(&temp, &dest, 링크_미지원())
+        .expect_err("폴백에서도 기존 파일이 있으면 거절해야 한다");
+
+    assert!(is_name_taken(&err), "재시도 신호로 인식되지 않는다: {err}");
+    assert_untouched(&dest);
+    assert!(!temp.exists(), "실패하면 자기가 만든 임시 파일은 치워야 한다");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 폴백은_링크를_못_걸어도_빈_자리로는_옮긴다() {
+    use crate::engine::place_with_linker;
+
+    let dir = temp_dir("fallback-ok");
+    let dest = dir.join("최종.bin");
+    let temp = dir.join("최종.bin.tmp");
+    std::fs::write(&temp, "내용").unwrap();
+
+    place_with_linker(&temp, &dest, 링크_미지원()).expect("폴백으로라도 옮겨져야 한다");
+
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "내용");
+    assert!(!temp.exists(), "옮긴 뒤 임시 이름은 남지 않아야 한다");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 저장_실패_메시지에_임시_경로가_새지_않는다() {
+    // 사용자는 .part라는 이름을 모른다. 자기가 고른 이름으로 알려야 한다.
+    let dir = temp_dir("no-temp-leak");
+    let path = dir.join("이름이겹치는폴더");
+    std::fs::create_dir(&path).unwrap();
+
+    let data = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode("내용")
+    };
+    let err = write_bytes_file(path.to_string_lossy().into_owned(), data).expect_err("실패해야 한다");
+
+    assert!(!err.contains(".part"), "임시 경로가 메시지에 샜다: {err}");
+    std::fs::remove_dir_all(&dir).ok();
+}

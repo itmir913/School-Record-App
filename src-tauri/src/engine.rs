@@ -72,7 +72,7 @@ pub fn is_name_taken(err: &str) -> bool {
 }
 
 /// 완성 전 이름. 같은 초에 같은 대상을 노리는 다른 인스턴스와 부딪히지 않게 PID를 넣는다.
-fn part_path(dest: &Path) -> PathBuf {
+pub fn part_path(dest: &Path) -> PathBuf {
     let mut name = dest.as_os_str().to_os_string();
     name.push(format!(".{}.part", std::process::id()));
     PathBuf::from(name)
@@ -85,17 +85,32 @@ fn part_path(dest: &Path) -> PathBuf {
 /// 틈이 없다. 링크가 걸린 뒤 임시 이름을 지우면 결과는 rename과 같다.
 ///
 /// **하드링크는 파일 시스템 기능이다.** exFAT·FAT32(USB 메모리·SD카드)나 동기화 폴더에서는
-/// 지원되지 않아 `AlreadyExists`가 아닌 오류로 떨어진다. 교사가 생기부 파일을 USB에 두는
-/// 것은 흔하고, 백업 실패는 배너로 끝나지 않는다 — 암호화 켜기·끄기·비밀번호 변경이 그
-/// 실패로 중단된다. 그래서 그 경우에는 존재를 확인하고 `rename`으로 옮긴다. 그 경로에는
-/// 확인과 옮김 사이의 틈이 남지만, **그 틈은 하드링크를 못 거는 파일 시스템에서만** 열리고
-/// 대안은 "그 환경에서는 백업도 암호화도 못 쓴다"이다.
+/// 지원되지 않는다. 교사가 생기부 파일을 USB에 두는 것은 흔하고, 백업 실패는 배너로 끝나지
+/// 않는다 — 암호화 켜기·끄기·비밀번호 변경이 그 실패로 중단된다. 그래서 링크를 못 걸면
+/// 존재를 확인하고 `rename`으로 옮긴다.
+///
+/// 폴백에는 확인과 옮김 사이의 틈이 남는다. **그 틈은 `AlreadyExists`가 아닌 모든 링크
+/// 실패에서 열린다** — 파일 시스템 미지원만이 아니라 백신·동기화 클라이언트의 일시적 공유
+/// 위반, 링크 수 한도 같은 것도 여기로 온다. 실제 피해는 그 마이크로초 사이에 다른 쓰기가
+/// 같은 이름을 만들어야 생기므로 사실상 없지만, "미지원 파일 시스템에서만"이라고 적으면
+/// 다음 사람이 틈의 범위를 잘못 안다. 틈을 아주 없애려면 플랫폼의 원자적 no-replace
+/// rename(Windows `MoveFileExW`)이 필요하고, 그것은 별도 작업이다.
 ///
 /// 실패하면 임시 파일을 치운다. 지우는 것은 언제나 **자기가 만든 것**뿐이다.
 pub fn place_no_overwrite(temp: &Path, dest: &Path) -> Result<(), String> {
+    place_with_linker(temp, dest, |t, d| std::fs::hard_link(t, d))
+}
+
+/// 링크 시도를 주입받는 본체. **폴백 경로를 테스트하기 위해 나눠 두었다** — 하드링크가
+/// 되는 파일 시스템(NTFS·ext4)에서는 1단이 늘 성공해서 폴백이 한 번도 실행되지 않고,
+/// 그러면 "기존 파일을 덮지 않는다"는 약속이 그 경로에서는 검증되지 않은 채 남는다.
+pub(crate) fn place_with_linker<F>(temp: &Path, dest: &Path, link: F) -> Result<(), String>
+where
+    F: Fn(&Path, &Path) -> std::io::Result<()>,
+{
     let taken = || format!("{NAME_TAKEN}: {}", dest.display());
 
-    match std::fs::hard_link(temp, dest) {
+    match link(temp, dest) {
         Ok(()) => {
             std::fs::remove_file(temp).ok();
             return Ok(());
@@ -136,7 +151,11 @@ pub fn write_new_file(dest: &Path, bytes: &[u8]) -> Result<(), String> {
     }
 
     let temp = part_path(dest);
-    let mut file = create_file_exclusive(&temp)?;
+    // 임시 이름은 앱 내부 사정이다. 사용자에게는 자기가 고른 이름으로 알린다.
+    let mut file = create_file_exclusive(&temp).map_err(|e| e.replace(
+        temp.display().to_string().as_str(),
+        dest.display().to_string().as_str(),
+    ))?;
     use std::io::Write;
     if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
         drop(file);
