@@ -134,6 +134,11 @@ export const useConfigStore = defineStore('config', () => {
         }
     }
 
+    /* 저장해 둔 테마를 화면에 입힌다. ref만 세워 두면 파일을 열기 전까지(loadPreferences가
+       돌기 전까지) DOM에 표식이 없어 라이트를 쓰던 사람도 다크로 보인다. theme-boot.js가
+       첫 페인트 전에 같은 일을 하지만, 그쪽이 막힌 환경에서도 여기서 다시 맞춘다. */
+    applyThemeToDom(theme.value)
+
     function applyThemeToDom(mode) {
         if (mode === 'light') {
             document.documentElement.dataset.theme = 'light'

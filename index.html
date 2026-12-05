@@ -5,10 +5,27 @@
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>All-in-One 학교생활기록부 에디터</title>
+    <!-- 번들보다 먼저 돌아 <html>에 테마 표식을 남긴다. 아래 색들이 그 표식을 본다. -->
+    <script src="/theme-boot.js"></script>
     <style>
+      /* 로딩 화면 색. 앱이 뜨기 전이라 style.css의 토큰을 쓸 수 없어 여기 다시 적는다 —
+         값은 --c-base / --c-ink / --c-surface / --c-ink-5 의 두 테마 값과 같다. */
+      :root {
+        --boot-bg: #111318;
+        --boot-ink: #e8eaee;
+        --boot-ring: #1a2035;
+        --boot-dim: #6b8ab5;
+      }
+      :root[data-theme="light"] {
+        --boot-bg: #f4f5f7;
+        --boot-ink: #14161a;
+        --boot-ring: #dcdfe5;
+        --boot-dim: #8a93a3;
+      }
+
       body {
-        background-color: #111318;
-        color: #e8eaee;
+        background-color: var(--boot-bg);
+        color: var(--boot-ink);
         font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
       }
 
@@ -20,7 +37,7 @@
         align-items: center;
         justify-content: center;
         gap: 20px;
-        background: #111318;
+        background: var(--boot-bg);
         z-index: 9999;
         transition: opacity 0.3s ease;
       }
@@ -42,7 +59,7 @@
       .loading-spinner {
         width: 20px;
         height: 20px;
-        border: 2px solid #1a2035;
+        border: 2px solid var(--boot-ring);
         border-top-color: #fbbf24;
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
@@ -50,7 +67,7 @@
 
       .loading-text {
         font-size: 18px;
-        color: #6b8ab5;
+        color: var(--boot-dim);
         letter-spacing: 0.05em;
       }
 
