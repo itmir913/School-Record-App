@@ -328,8 +328,13 @@ async function processFile(file) {
                   :model-value="selectedIds.has(s.id)"
                   @update:model-value="toggleStudent(s.id)"
               >
-                <span class="text-base text-ink-4 inline-block w-9 shrink-0 tabular-nums">{{ s.number }}번</span>
-                <span class="text-base text-ink-2">{{ s.name }}</span>
+                <!-- 번호 칸은 세 자리(100번)까지 들어가는 고정 폭에 오른쪽 맞춤이다. w-9(36px)
+                     였을 때는 두 자리에서 이름과 2px까지 붙었고 세 자리는 칸을 넘쳤다.
+                     오른쪽 맞춤이라 '번'의 위치가 줄마다 같고, 간격은 gap-2가 보장한다. -->
+                <span class="flex min-w-0 items-baseline gap-2">
+                  <span class="text-base text-ink-4 w-12 shrink-0 tabular-nums text-right">{{ s.number }}번</span>
+                  <span class="text-base text-ink-2 truncate">{{ s.name }}</span>
+                </span>
               </UiCheck>
             </div>
           </div>
