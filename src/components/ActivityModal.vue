@@ -133,7 +133,9 @@ function handleDelete() {
         </p>
         <!-- 다중 선택: 영역 이름이 길 수 있어 구분선 있는 목록형 체크 -->
         <div v-else class="card p-0 flex-1 min-h-0 overflow-y-auto divide-y divide-line">
-          <div v-for="area in sortedAreas" :key="area.id" class="px-4 py-2">
+          <!-- 줄 전체에 hover를 준다(영역 모달의 활동 목록과 같은 규칙). -->
+          <div v-for="area in sortedAreas" :key="area.id"
+               class="px-4 py-2 transition-colors hover:bg-glass-hover">
             <UiCheck
                 :model-value="selectedAreaIds.has(area.id)"
                 @update:model-value="toggleArea(area.id)"
