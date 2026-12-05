@@ -7,7 +7,7 @@
 //! 존재 확인을 먼저 하고 쓰는 방식은 그 사이에 파일이 생기면 덮어쓰므로, 구현이
 //! `create_new`를 쓰는지까지 함께 본다 — 여기서는 "실패했고 내용이 그대로"로 확인한다.
 
-use crate::commands::crypto::vacuum_into_backup;
+use crate::commands::crypto::{backup_to_unique_path, is_name_taken, vacuum_into_backup};
 use crate::commands::file::write_bytes_file;
 use crate::commands::project::new_project_impl;
 use crate::state::{CryptoState, CryptoStateHandle, DbPathState, DbState, ReplaceCache, ReplaceCacheState};
@@ -169,6 +169,11 @@ fn 같은_이름의_폴더가_있으면_폴더라고_알린다() {
     let err = write_bytes_file(path.to_string_lossy().into_owned(), data)
         .expect_err("폴더 자리에는 저장할 수 없어야 한다");
 
+    // Windows는 이 경우 PermissionDenied를 주므로 '폴더'라고 말해야 한다. '|| 이미
+    // 있습니다'로 느슨하게 두면 폴더 분기를 통째로 지워도 테스트가 통과한다.
+    #[cfg(windows)]
+    assert!(err.contains("폴더"), "폴더라고 알려야 한다: {err}");
+    #[cfg(not(windows))]
     assert!(
         err.contains("폴더") || err.contains("이미 있습니다"),
         "사용자가 이해할 수 있는 메시지여야 한다: {err}"
@@ -196,5 +201,52 @@ fn new_project_실패하면_상태를_하나도_건드리지_않는다() {
     assert!(crypto.lock().unwrap().key.is_none(), "CryptoState가 바뀌었다");
     assert_eq!(cache.lock().unwrap().ruleset_version, 7, "캐시가 비워졌다");
     assert_untouched(&path);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 백업_이름_선점_오류는_재시도_신호로_인식된다() {
+    // vacuum_into_backup이 내는 '이미 있다' 오류와 backup_to_unique_path의 재시도 판별이
+    // 같은 문구에 묶여 있다. 한쪽만 고치면 재시도가 조용히 멈추므로 여기서 결속한다.
+    let dir = temp_dir("name-taken-signal");
+    let dest = dir.join("선점된.db.backup");
+    write_existing(&dest);
+
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE t (a INTEGER);").unwrap();
+
+    let err = vacuum_into_backup(&conn, &dest).expect_err("이미 있으면 실패해야 한다");
+    assert!(is_name_taken(&err), "재시도 신호로 인식되지 않는다: {err}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 백업을_연달아_두_번_하면_이름이_갈리고_둘_다_남는다() {
+    // 같은 초에 두 번이면 unique_backup_path가 -2를 붙인다. 앱이 정하는 이름이므로
+    // 사용자에게 오류를 보일 일이 아니다 — 둘 다 성공해야 한다.
+    let dir = temp_dir("backup-twice");
+    let src = dir.join("프로젝트.db");
+    let conn = Connection::open(&src).unwrap();
+    conn.execute_batch("CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1);")
+        .unwrap();
+
+    let first = backup_to_unique_path(&conn, &src, "").expect("첫 백업");
+    let second = backup_to_unique_path(&conn, &src, "").expect("둘째 백업도 성공해야 한다");
+
+    assert_ne!(first, second, "같은 이름을 두 번 쓰면 하나가 덮인다");
+    assert!(first.exists() && second.exists(), "둘 다 남아야 한다");
+    assert!(std::fs::metadata(&first).unwrap().len() > 0);
+    assert!(std::fs::metadata(&second).unwrap().len() > 0);
+
+    // 임시 파일이 남지 않아야 한다.
+    let parts: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".part"))
+        .collect();
+    assert!(parts.is_empty(), "임시 파일이 남았다: {parts:?}");
+
+    drop(conn);
     std::fs::remove_dir_all(&dir).ok();
 }
