@@ -271,7 +271,10 @@ const navGroups = [
 
 <style scoped>
 .sb-item {
-  display: flex; align-items: center; gap: 0.75rem; width: 100%; height: 2.25rem; padding: 0 0.75rem;
+  /* 높이를 34px로 줄이고 위아래 1px씩 띄운다. 한 칸의 간격(36px)은 그대로라 빽빽함은
+     유지되지만, hover·선택 면이 서로 맞닿아 한 덩어리로 보이던 것이 떨어진다. */
+  display: flex; align-items: center; gap: 0.75rem; width: 100%; height: 2.125rem; padding: 0 0.75rem;
+  margin-block: 1px;
   flex-shrink: 0; border: none; border-radius: var(--radius-btn); background: transparent; cursor: pointer;
   font-size: 1rem; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden;
   color: var(--c-ink-3); transition: background-color 150ms ease-out, color 150ms ease-out;

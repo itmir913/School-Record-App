@@ -540,7 +540,10 @@ input[type="password"]::-ms-clear {
 .grid-cards-200  { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .grid-detail-160 { grid-template-columns: 160px 1fr; }
 .grid-detail-140 { grid-template-columns: 140px 1fr; }
-.grid-duo-card   { grid-template-columns: repeat(auto-fit, minmax(max(340px, calc(50% - 8px)), 1fr)); }
+/* 2열 예시 카드. 한 장이 400px보다 좁아지면 1열로 내려간다(gap-4 = 16px 기준이라
+   컨테이너 ~808px가 경계다). 340px이던 것을 한 단계 올렸다 — 그 아래에서는 카드 안의
+   활동 목록이 두 줄로 접혀 2열이 오히려 읽기 나빴다. */
+.grid-duo-card   { grid-template-columns: repeat(auto-fit, minmax(max(400px, calc(50% - 8px)), 1fr)); }
 /* 카드는 최대 3열. 한 장이 280px보다 좁아지면 2열·1열로 내려간다(간격 gap-4 = 16px 기준). */
 .grid-trio-card  { grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 32px) / 3)), 1fr)); }
 /* 활동 카드는 최대 4열. 영역 카드보다 담긴 것이 적어 더 좁아도 된다. */

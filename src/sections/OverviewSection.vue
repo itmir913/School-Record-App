@@ -75,8 +75,8 @@ const subjectExamples = [
     ],
   },
   {
-    name: '인공지능 기초 세부능력 및 특기사항',
-    short: '인공지능 기초 세특 영역',
+    name: '인공지능기초 세부능력 및 특기사항',
+    short: '인공지능기초 세특 영역',
     activities: [
       {name: '수행평가 1', desc: '인공지능의 사회적 영향력 논술하기'},
       {name: '수행평가 2', desc: '기계학습 프로젝트'},
@@ -214,7 +214,8 @@ const subjectExamples = [
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-4">
+        <!-- 3열 아니면 1열. 2열 단계를 두지 않는다 — 영역이 셋이라 2열은 한 장만 남는 줄이 생긴다. -->
+        <div class="grid gap-4 grid-cols-1 lg:grid-cols-3">
           <div v-for="area in homeroomAreas" :key="area.name"
                class="card flex flex-col gap-3">
             <div class="flex items-center gap-2">
@@ -270,7 +271,6 @@ const subjectExamples = [
           <div class="flex items-center gap-2">
             <!-- badge: Area 소형 뱃지 --><span class="badge hue-area hue-chip shrink-0">Area</span>
             <span class="text-lg font-semibold text-ink min-w-0">{{ ex.name }}</span>
-            <!-- badge: byte 제한 라벨 --><span class="badge ml-auto shrink-0 tabular-nums">최대 1,500 byte</span>
           </div>
           <div class="flex flex-col gap-2 flex-1">
             <div v-for="act in ex.activities" :key="act.name" class="flex items-start gap-2">
