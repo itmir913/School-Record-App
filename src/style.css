@@ -738,6 +738,9 @@ input[type="password"]::-ms-clear {
  * 예외 하나 — 개요 카드 안의 보조 버튼(이동하기)은 카드의 대상 색을 따른다. 카드 전체가 그 대상으로 가는 입구라서다. */
 /* 개체가 아닌 단계(내보내기): 색 없이 잉크 */
 .hue-neutral  { --hue: var(--c-ink-3); }
+/* 도메인 색이 없는 자리의 조작용 색조. 카드는 중립으로 두고 단추만 파랑을 띠게 할 때 쓴다
+   — 개요 5번(내보내기)이 그렇다. 칠한 파랑 단추는 그 카드만 튀어 보였다. */
+.hue-blue     { --hue: var(--c-blue); }
 .hue-neutral .hue-num { background-color: var(--c-glass-hover); border-color: var(--c-line); }
 .hue-text { color: var(--hue); }
 .hue-tile {

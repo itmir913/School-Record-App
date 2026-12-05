@@ -123,7 +123,7 @@ const subjectExamples = [
               type="button"
               tabindex="-1"
               aria-hidden="true"
-              :class="['relative z-10 self-start mt-1', step.hue === 'hue-neutral' ? 'btn-primary' : 'btn-secondary hue-chip hue-chip--follow']"
+              :class="['relative z-10 self-start mt-1 btn-secondary hue-chip hue-chip--follow', step.hue === 'hue-neutral' && 'hue-blue']"
               @click="emit('navigate', step.section)"
           >
             이동하기
