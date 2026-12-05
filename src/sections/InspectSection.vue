@@ -279,10 +279,8 @@ const exportError = ref('')
 const exportResult = ref(null)
 
 async function exportToExcel() {
-  if (inspectResults.value.length === 0) {
-    alert('내보낼 검사 결과가 없습니다.')
-    return
-  }
+  // 결과가 없으면 내보내기 단추가 감춰지고 비활성화된다. 여기 닿지 않지만 방어로 둔다.
+  if (inspectResults.value.length === 0) return
 
   const now = new Date()
   const pad = (n) => String(n).padStart(2, '0')
@@ -382,7 +380,7 @@ onMounted(() => {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">유의어 점검(Inspect)</h2>
-        <p class="page-desc truncate">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
+        <p class="page-desc">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
     </div>
 
@@ -425,8 +423,11 @@ onMounted(() => {
 
               <!-- 그룹 헤더 -->
               <div class="flex items-center gap-3">
-                <span class="text-base font-semibold text-ink flex-1">{{ group.name }}</span>
-                <!-- badge: 유의어 수 뱃지 --><span class="badge">{{ group.items.length }}개</span>
+                <!-- 개수는 제목에 붙인다 — 단추 옆에 두면 높이가 달라 어긋나 보인다. -->
+                <span class="flex flex-1 min-w-0 items-center gap-2">
+                  <span class="text-base font-semibold text-ink truncate" :title="group.name">{{ group.name }}</span>
+                  <!-- badge: 유의어 수 뱃지 --><span class="badge shrink-0 tabular-nums">{{ group.items.length }}개</span>
+                </span>
                 <template v-if="confirmingGroupId === group.id">
                   <span class="text-base text-ink-3">포함된 단어도 모두 삭제됩니다.</span>
                   <button type="button" class="btn-secondary" @click="confirmingGroupId = null">취소</button>
@@ -622,7 +623,7 @@ onMounted(() => {
         <!-- 개별 영역 (특정 영역일 때만 선택 가능) -->
         <section class="flex flex-col gap-3">
           <h4 class="text-base font-semibold text-ink-2 m-0">점검할 영역 선택</h4>
-          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-4 m-0">등록된 영역이 없습니다.</p>
+          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
           <div v-else class="grid grid-cards-220 gap-3">
             <UiChoiceCard
                 v-for="area in areaStore.areas"
@@ -675,7 +676,7 @@ onMounted(() => {
           </div>
           <button type="button" v-if="inspectResults.length > 0"
                   class="btn-primary shrink-0"
-                  :disabled="exporting"
+                  :disabled="exporting || inspectResults.length === 0"
                   @click="exportToExcel"
           >
             <Loader2 v-if="exporting" :size="15" class="animate-spin"/>

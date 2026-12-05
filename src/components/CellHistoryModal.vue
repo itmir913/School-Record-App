@@ -136,15 +136,15 @@ useModalFocus(dialogRef)
 
       <!-- 헤더 -->
       <div class="modal-hdr">
-        <div id="cellhistorymodal-title" class="flex items-center gap-1.5 text-base text-ink">
+        <h2 id="cellhistorymodal-title" class="modal-title flex items-center gap-1.5 min-w-0">
           <span class="font-semibold">{{ studentName }}</span>
           <span class="text-ink-5">/</span>
           <span class="text-ink">{{ activityName }}</span>
           <span class="text-ink-3 ml-1">히스토리</span>
-        </div>
+        </h2>
         <button
             type="button"
-            class="btn-icon border-transparent" title="닫기" aria-label="닫기"
+            class="modal-close" title="닫기" aria-label="닫기"
             @click="emit('close')"
         ><X :size="18"/></button>
       </div>

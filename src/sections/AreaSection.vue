@@ -112,12 +112,11 @@ async function handleStudentSaved(studentIds) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
-    <div class="flex flex-col h-full overflow-hidden box-border">
+  <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
       <div class="page-hdr">
-        <div>
+        <div class="min-w-0">
           <h2 class="page-title">영역(Area) 관리</h2>
           <p class="page-desc">자율활동, 진로활동, 동아리활동, 세부능력특기사항 등 생기부 대분류 영역을 설정합니다.</p>
         </div>
@@ -156,7 +155,7 @@ async function handleStudentSaved(studentIds) {
         </div>
 
         <!-- 카드 그리드 -->
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+        <div v-else class="grid grid-trio-card gap-4">
           <AreaCard
               v-for="area in sortedAreas"
               :key="area.id"
@@ -166,7 +165,6 @@ async function handleStudentSaved(studentIds) {
           />
         </div>
       </div>
-    </div>
 
     <!-- 영역 편집 모달 -->
     <transition name="modal">

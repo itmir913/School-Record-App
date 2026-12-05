@@ -36,6 +36,7 @@ const hiddenCount = computed(() =>
           v-for="act in visibleActivities"
           :key="act.id"
           class="badge hue-activity hue-chip"
+          :title="act.name"
         >{{ act.name }}</span>
         <!-- badge: 숨겨진 활동 수 칩 -->
         <span

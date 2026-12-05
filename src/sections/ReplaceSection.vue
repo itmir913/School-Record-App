@@ -288,7 +288,7 @@ onMounted(async () => {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">텍스트 치환(Replace)</h2>
-        <p class="page-desc truncate">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
+        <p class="page-desc">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
       </div>
     </div>
 
@@ -368,9 +368,9 @@ onMounted(async () => {
             <p v-if="addError" role="alert" class="text-red text-base m-0 mt-1 w-full">{{ addError }}</p>
           </div>
 
-          <p v-if="ruleStore.error" role="alert" class="text-red text-base m-0 mt-2">{{ ruleStore.error }}</p>
-          <p v-if="loadError" role="alert" class="text-red text-base m-0 mt-2">{{ loadError }}</p>
-          <p v-if="operationError" role="alert" class="text-red text-base m-0 mt-2">{{ operationError }}</p>
+          <p v-if="ruleStore.error" role="alert" class="msg-error m-0 mt-2">{{ ruleStore.error }}</p>
+          <p v-if="loadError" role="alert" class="msg-error m-0 mt-2">{{ loadError }}</p>
+          <p v-if="operationError" role="alert" class="msg-error m-0 mt-2">{{ operationError }}</p>
 
           <!-- 규칙 테이블 -->
           <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="text-ink-4 text-base py-3 text-center">

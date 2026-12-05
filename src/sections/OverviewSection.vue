@@ -64,10 +64,25 @@ const homeroomAreas = [
   {name: '진로활동', activities: ['진로상담 프로그램', '직업인 특강', '전공탐색 캠프']},
 ]
 
-const subjectActivities = [
-  {name: '수행평가 1', desc: '탐구 보고서 작성'},
-  {name: '수행평가 2', desc: '수학 프로젝트 발표'},
-  {name: '수업 태도 및 참여도', desc: '모둠 토론 · 질문 참여'},
+const subjectExamples = [
+  {
+    name: '수학 세부능력 및 특기사항',
+    short: '수학 세특 영역',
+    activities: [
+      {name: '수행평가 1', desc: '탐구 보고서 작성'},
+      {name: '수행평가 2', desc: '수학 프로젝트 발표'},
+      {name: '수업 태도 및 참여도', desc: '모둠 토론 · 질문 참여'},
+    ],
+  },
+  {
+    name: '인공지능 기초 세부능력 및 특기사항',
+    short: '인공지능 기초 세특 영역',
+    activities: [
+      {name: '수행평가 1', desc: '인공지능의 사회적 영향력 논술하기'},
+      {name: '수행평가 2', desc: '기계학습 프로젝트'},
+      {name: '수업 태도 및 참여도', desc: '실습 협업 · 윤리 쟁점 토의'},
+    ],
+  },
 ]
 </script>
 
@@ -249,14 +264,16 @@ const subjectActivities = [
           </div>
         </div>
 
-        <div class="card flex flex-col gap-3">
+        <!-- 예시는 2열, 폭이 좁으면 1열 -->
+        <div class="grid gap-4 grid-duo-card">
+        <div v-for="ex in subjectExamples" :key="ex.name" class="card flex flex-col gap-3">
           <div class="flex items-center gap-2">
             <!-- badge: Area 소형 뱃지 --><span class="badge hue-area hue-chip shrink-0">Area</span>
-            <span class="text-lg font-semibold text-ink">수학 세부능력 및 특기사항</span>
-            <!-- badge: byte 제한 라벨 --><span class="badge ml-auto tabular-nums">최대 1,500 byte</span>
+            <span class="text-lg font-semibold text-ink min-w-0">{{ ex.name }}</span>
+            <!-- badge: byte 제한 라벨 --><span class="badge ml-auto shrink-0 tabular-nums">최대 1,500 byte</span>
           </div>
-          <div class="flex flex-col gap-2">
-            <div v-for="act in subjectActivities" :key="act.name" class="flex items-start gap-2">
+          <div class="flex flex-col gap-2 flex-1">
+            <div v-for="act in ex.activities" :key="act.name" class="flex items-start gap-2">
               <span class="w-2 h-2 rounded-full bg-ink-5 shrink-0 mt-2"/>
               <div>
                 <div class="text-base font-medium text-ink-2 leading-normal">{{ act.name }}</div>
@@ -265,8 +282,9 @@ const subjectActivities = [
             </div>
           </div>
           <div class="text-base text-ink-4 pt-3 border-t border-line leading-relaxed">
-            세 활동의 문장을 합치면 <strong class="text-ink-2 font-semibold">수학 세특 영역</strong>이 완성됩니다.
+            세 활동의 문장을 합치면 <strong class="text-ink-2 font-semibold">{{ ex.short }}</strong>이 완성됩니다.
           </div>
+        </div>
         </div>
 
         <div class="text-base text-ink-3 bg-base rounded-btn px-4 py-3 leading-relaxed border border-line">

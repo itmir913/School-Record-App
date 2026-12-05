@@ -93,15 +93,15 @@ async function handleDeleted() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
-    <div class="flex flex-col h-full overflow-hidden box-border">
+  <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
       <div class="page-hdr">
-        <div>
+        <div class="min-w-0">
           <h2 class="page-title">활동(Activity) 관리</h2>
           <div>
             <p class="page-desc">생기부 각 활동을 설정하고 해당 영역에 연결합니다.</p>
+            <p class="page-desc">예: '학생자치회', '교내캠페인', '안전교육' 활동 생성 → '자율활동' 영역으로 연결</p>
           </div>
         </div>
         <button
@@ -114,7 +114,6 @@ async function handleDeleted() {
       </div>
 
       <div class="page-body">
-        <p class="text-base text-ink-4 mt-0 mb-4">예: '학생자치회', '교내캠페인', '안전교육' 활동 생성 → '자율활동' 영역으로 연결</p>
         <!-- 로딩 -->
         <div v-if="activityStore.loading" class="state-box">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
@@ -140,7 +139,7 @@ async function handleDeleted() {
         </div>
 
         <!-- 카드 그리드 -->
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+        <div v-else class="grid grid-quad-card gap-4">
           <ActivityCard
               v-for="activity in sortedActivities"
               :key="activity.id"
@@ -150,7 +149,6 @@ async function handleDeleted() {
           />
         </div>
       </div>
-    </div>
 
     <!-- 편집 모달 -->
     <transition name="modal">

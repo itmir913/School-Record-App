@@ -624,7 +624,7 @@ function resetWizard() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">데이터 가져오기(Import)</h2>
-        <p class="page-desc truncate">다양한 형식의 학교생활기록부 기재 문장을 본 프로그램으로 가져옵니다.</p>
+        <p class="page-desc">다양한 형식의 학교생활기록부 기재 문장을 본 프로그램으로 가져옵니다.</p>
       </div>
     </div>
 
@@ -735,7 +735,7 @@ function resetWizard() {
           <span class="text-base text-ink-4">CSV, XLSX 지원</span>
         </button>
 
-        <p v-if="parseError" role="alert" class="text-base text-red my-3 mb-6">{{ parseError }}</p>
+        <p v-if="parseError" role="alert" class="msg-error mt-3 mb-6">{{ parseError }}</p>
 
         <div v-if="rawHeaders.length > 0">
           <div class="mb-3 pb-3 border-b border-line"></div>
@@ -945,7 +945,7 @@ function resetWizard() {
         <p class="text-base text-ink-4 m-0 mb-6">기존 데이터와 비교하여 변경될 항목을 확인하고 업데이트할 항목을 선택하세요.</p>
 
         <div v-if="previewLoading" class="py-12 text-center text-ink-5 text-base">기존 데이터와 비교 중...</div>
-        <p v-if="previewError" role="alert" class="text-base text-red my-3 mb-6">
+        <p v-if="previewError" role="alert" class="msg-error mt-3 mb-6">
           {{ previewError }}<br>
           <span class="text-base text-ink-5">미리보기 오류가 있어도 다음 단계로 진행하면 모든 항목이 가져와집니다.</span><!-- caption: 오류 안내 서브노트 -->
         </p>
@@ -1071,7 +1071,7 @@ function resetWizard() {
             </div>
           </div>
 
-          <p v-if="importError" role="alert" class="text-base text-red my-3 mb-6">{{ importError }}</p>
+          <p v-if="importError" role="alert" class="msg-error mt-3 mb-6">{{ importError }}</p>
 
           <button type="button"
               class="btn-primary"
@@ -1102,7 +1102,7 @@ function resetWizard() {
           </div>
         </div>
         <button type="button"
-            class="btn-secondary mt-2 "
+            class="btn-secondary mt-2"
             @click="resetWizard"
         >새로 가져오기</button>
       </div>

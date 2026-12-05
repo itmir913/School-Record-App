@@ -68,8 +68,8 @@ const estimatedRows = computed(() => {
 })
 
 const typeLabel = computed(() => {
-  if (exportType.value === 'A') return 'A타입 — 행 단위 활동 형식'
-  if (exportType.value === 'B') return 'B타입 — 열 단위 활동 형식'
+  if (exportType.value === 'A') return 'A타입 — 행 단위 활동 유형'
+  if (exportType.value === 'B') return 'B타입 — 열 단위 활동 유형'
   if (exportType.value === 'C') return 'C타입 — 나이스(NEIS) 문장 형식'
   return ''
 })
@@ -237,7 +237,7 @@ async function doExport() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">데이터 내보내기(Export)</h2>
-        <p class="page-desc truncate">완성된 학교생활기록부를 다양한 형식으로 내보냅니다.</p>
+        <p class="page-desc">완성된 학교생활기록부를 다양한 유형으로 내보냅니다.</p>
       </div>
     </div>
 
@@ -253,10 +253,11 @@ async function doExport() {
 
       <!-- Step 1: 내보내기 유형 선택 -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 내보내기(Export) 형식 선택</h3>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 내보내기(Export) 유형 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 엑셀 파일의 유형을 선택하세요.</p>
 
-        <div role="radiogroup" aria-label="내보내기 형식" class="grid gap-4 grid-duo-card">
+        <h4 id="export-type-title" class="text-base font-semibold text-ink-2 m-0 mb-3">유형</h4>
+        <div role="radiogroup" aria-labelledby="export-type-title" class="grid gap-4 grid-duo-card">
 
           <!-- C 타입 (전 너비, 추천) -->
           <UiChoiceCard
@@ -333,7 +334,7 @@ async function doExport() {
           >
             <span class="flex items-center gap-3 mb-3">
               <!-- badge: 내보내기 타입 뱃지 --><span class="badge">A 타입</span>
-              <span class="text-base font-semibold text-ink">행 단위 활동 형식</span>
+              <span class="text-base font-semibold text-ink">행 단위 활동 유형</span>
             </span>
             <span class="block text-base text-ink-5 mb-3 leading-relaxed">한 행에 학생 1명의 활동 1개를 기재합니다.<br>학생 1명의 활동은 여러 행에 걸쳐 기록됩니다(학생 1명 = 여러 행).</span>
             <template #extra>
@@ -388,9 +389,9 @@ async function doExport() {
           >
             <span class="flex items-center gap-3 mb-3">
               <!-- badge: 내보내기 타입 뱃지 --><span class="badge">B 타입</span>
-              <span class="text-base font-semibold text-ink">열 단위 활동 형식</span>
+              <span class="text-base font-semibold text-ink">열 단위 활동 유형</span>
             </span>
-            <span class="block text-base text-ink-5 mb-3 leading-relaxed">활동이 열(헤더)로 구분된 형식입니다.<br>학생 1명의 모든 활동이 한 행에 기록됩니다(학생 1명 = 1행).</span>
+            <span class="block text-base text-ink-5 mb-3 leading-relaxed">활동이 열(헤더)로 구분된 유형입니다.<br>학생 1명의 모든 활동이 한 행에 기록됩니다(학생 1명 = 1행).</span>
             <template #extra>
               <div class="overflow-x-auto border border-line rounded-chip">
                 <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-base">
@@ -436,14 +437,15 @@ async function doExport() {
           </UiChoiceCard>
 
         </div>
-        <!-- 옵션: C 타입일 때만 -->
-        <section v-if="exportType === 'C'" class="flex flex-col gap-3 mt-8">
+        <!-- 옵션: 자리는 늘 두고 C 타입일 때만 켠다 — 형식을 바꿀 때 화면이 출렁이지 않게. -->
+        <section class="flex flex-col gap-3 mt-8" :aria-disabled="exportType !== 'C'">
           <h4 class="text-base font-semibold text-ink-2 m-0">옵션</h4>
           <div class="card">
             <label class="flex items-center justify-between gap-4">
-              <span class="text-base font-medium text-ink">활동 구분자</span>
+              <span class="text-base font-medium" :class="exportType === 'C' ? 'text-ink' : 'text-ink-5'">활동 구분자</span>
               <select
-                  class="ui-input w-auto shrink-0 cursor-pointer"
+                  class="ui-input w-auto shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  :disabled="exportType !== 'C'"
                   :value="configStore.exportCSeparatorKey"
                   @change="changeSeparator($event.target.value)"
               >
@@ -461,7 +463,7 @@ async function doExport() {
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 영역(Area) 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 영역을 선택하세요.</p>
 
-        <p v-if="exportError" role="alert" class="text-base text-red mt-3">{{ exportError }}</p>
+        <p v-if="exportError" role="alert" class="msg-error m-0 mt-3">{{ exportError }}</p>
         <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
 
         <div v-else role="radiogroup" aria-label="내보낼 영역" class="grid grid-cards-220 gap-3">
@@ -519,7 +521,7 @@ async function doExport() {
             </div>
           </div>
 
-          <p v-if="exportError" role="alert" class="text-base text-red mt-3">{{ exportError }}</p>
+          <p v-if="exportError" role="alert" class="msg-error m-0 mt-3">{{ exportError }}</p>
 
           <button type="button"
               class="btn-primary"

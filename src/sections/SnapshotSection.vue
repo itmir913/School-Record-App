@@ -93,7 +93,7 @@ onMounted(loadSnapshots)
 <template>
   <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
-      <div>
+      <div class="min-w-0">
         <h2 class="page-title">스냅샷(Snapshot)</h2>
         <p class="page-desc">현재 기록 상태를 저장해 두고, 필요할 때 그 시점으로 되돌립니다.</p>
       </div>
@@ -102,7 +102,7 @@ onMounted(loadSnapshots)
     <div class="page-body flex flex-col gap-8">
       <!-- 지금 저장 -->
       <section class="card flex flex-col gap-3">
-        <h3 class="text-lg font-semibold m-0">지금 저장</h3>
+        <h3 class="text-lg font-semibold text-ink m-0">지금 저장</h3>
         <form class="flex items-center gap-2" @submit.prevent="handleCreate">
           <label class="flex-1 flex flex-col gap-2">
             <span class="sr-only">메모 (선택)</span>
@@ -122,7 +122,7 @@ onMounted(loadSnapshots)
 
       <!-- 목록 -->
       <section class="flex flex-col gap-3">
-        <h3 class="text-lg font-semibold m-0">저장된 스냅샷</h3>
+        <h3 class="text-lg font-semibold text-ink m-0">저장된 스냅샷</h3>
         <p v-if="restoreDone" class="msg-success m-0" role="status">스냅샷 시점으로 복원했습니다.</p>
 
         <div v-if="loading" class="state-box">불러오는 중...</div>

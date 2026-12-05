@@ -25,8 +25,8 @@ const update = useUpdateStore()
 
       <!-- 업데이트 -->
       <section class="flex flex-col gap-4">
-        <div>
-          <h3 class="text-lg font-semibold text-ink m-0 mb-1">업데이트</h3>
+        <div class="flex flex-col gap-1">
+          <h3 class="text-lg font-semibold text-ink m-0">업데이트</h3>
           <p class="text-base text-ink-4 m-0">
             현재 버전 v{{ update.currentVersion }} · 버튼을 누르셨을 때만 조회하며, 프로그램을 켤 때 자동으로 확인하지 않습니다.
           </p>
@@ -36,8 +36,8 @@ const update = useUpdateStore()
 
       <!-- 개발자 정보 -->
       <section class="flex flex-col gap-4">
-        <div>
-          <h3 class="text-lg font-semibold text-ink m-0 mb-1">개발자 정보</h3>
+        <div class="flex flex-col gap-1">
+          <h3 class="text-lg font-semibold text-ink m-0">개발자 정보</h3>
           <p class="text-base text-ink-4 m-0">문의나 제안은 아래로 보내주시면 됩니다.</p>
         </div>
         <DeveloperInfoPanel/>
@@ -45,9 +45,8 @@ const update = useUpdateStore()
 
       <!-- 릴리즈 노트 (최신이 위) -->
       <section class="flex flex-col gap-4">
-        <div>
-          <h3 class="text-lg font-semibold text-ink m-0 mb-1">업데이트 기록</h3>
-          <p class="text-base text-ink-4 m-0">최신 버전이 위에 옵니다.</p>
+        <div class="flex flex-col gap-1">
+          <h3 class="text-lg font-semibold text-ink m-0">업데이트 기록</h3>
         </div>
         <ReleaseNoteList :notes="RELEASE_NOTES"/>
       </section>

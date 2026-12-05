@@ -38,6 +38,7 @@ const recordCountEmpty = computed(() => (props.activity.record_count ?? 0) === 0
       <span
         class="badge self-start"
         :class="areaBadgeClass"
+        :title="areaBadgeText"
       >{{ areaBadgeText }}</span>
       <h3 class="text-lg font-semibold text-ink m-0 leading-snug">
         <button type="button" class="text-left cursor-pointer bg-transparent border-0 p-0 after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue focus-visible:after:outline-offset-2" @click="emit('edit', activity)">{{ activity.name }}</button>

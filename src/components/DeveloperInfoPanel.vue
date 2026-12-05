@@ -30,7 +30,7 @@ async function copyEmail() {
     await navigator.clipboard.writeText(CONTACT_EMAIL)
     copyState.value = '복사했습니다.'
   } catch {
-    copyState.value = '복사하지 못했습니다. 위 주소를 직접 드래그해 복사해 주세요.'
+    copyState.value = '복사하지 못했습니다. 주소를 직접 드래그해 복사해 주세요.'
   }
 }
 </script>
@@ -41,16 +41,19 @@ async function copyEmail() {
       <dt class="text-ink-4 m-0">개발자</dt>
       <dd class="text-ink-2 m-0">luminousky</dd>
 
-      <dt class="text-ink-4 m-0">문의</dt>
+      <!-- 복사 단추 때문에 이 행만 높다. 이름을 가운데로 맞춰 값과 같은 줄에 놓는다. -->
+      <dt class="text-ink-4 m-0 self-center">문의</dt>
       <dd class="text-ink-2 m-0 flex items-center gap-2.5 flex-wrap">
         <span class="select-text break-all">{{ CONTACT_EMAIL }}</span>
-        <button
+        <button type="button"
             class="flex items-center gap-1.5 h-control px-3 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
             @click="copyEmail"
         >
           <Copy :size="14"/>
           복사
         </button>
+        <!-- 결과는 단추 오른쪽에 둔다 — 아래에 띄우면 그 아래 내용이 밀려 출렁인다. -->
+        <span v-if="copyState" role="status" class="text-base text-ink-4">{{ copyState }}</span>
       </dd>
 
       <dt class="text-ink-4 m-0">라이선스</dt>
@@ -59,31 +62,29 @@ async function copyEmail() {
       </dd>
     </dl>
 
-    <p v-if="copyState" class="text-base text-ink-4 m-0">{{ copyState }}</p>
-
     <div class="flex gap-2.5 flex-wrap">
-      <button
+      <button type="button"
           class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(HOMEPAGE)"
       >
         <ExternalLink :size="15"/>
         공식 페이지
       </button>
-      <button
+      <button type="button"
           class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(REPOSITORY)"
       >
         <Code :size="15"/>
         GitHub
       </button>
-      <button
+      <button type="button"
           class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(PRIVACY_URL)"
       >
         <ShieldCheck :size="15"/>
         개인정보처리방침
       </button>
-      <button
+      <button type="button"
           class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(LICENSE_URL)"
       >
