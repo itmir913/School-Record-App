@@ -322,7 +322,7 @@ async function doExport() {
                 <span class="text-base font-medium text-ink">한 줄 미리보기</span>
                 <!-- O/X가 무엇인지와 그 중 어디서 주제를 뽑는지는 이어지는 한 문장이다.
                      앞 문장만 화면 설명에 따로 두었더니 둘이 떨어져 읽혔다. -->
-                <span class="text-base text-ink-5 leading-relaxed">기재 내용이 있으면 O(참여함), 없으면 X(참여하지 않음)로 표시됩니다. O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
+                <span class="text-base text-ink-5 leading-relaxed">기재 내용이 있으면 O(참여함), 없으면 X(참여하지 않음)로 표시됩니다. O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시하며, 추출된 문장은 다음 단계에서 직접 고칠 수 있습니다.</span>
               </span>
               <UiSwitch v-model="previewEnabled" class="flex-shrink-0"/>
             </label>
