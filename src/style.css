@@ -546,8 +546,10 @@ input[type="password"]::-ms-clear {
 .grid-duo-card   { grid-template-columns: repeat(auto-fit, minmax(max(400px, calc(50% - 8px)), 1fr)); }
 /* 카드는 최대 3열. 한 장이 280px보다 좁아지면 2열·1열로 내려간다(간격 gap-4 = 16px 기준). */
 .grid-trio-card  { grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 32px) / 3)), 1fr)); }
-/* 활동 카드는 최대 4열. 영역 카드보다 담긴 것이 적어 더 좁아도 된다. */
-.grid-quad-card  { grid-template-columns: repeat(auto-fill, minmax(max(220px, calc((100% - 48px) / 4)), 1fr)); }
+/* 활동 카드는 최대 4열. 한 장이 250px보다 좁아지면 3열·2열·1열로 내려간다.
+   하한이 220px이던 때는 카드 바닥줄(학생 기록 칩 153px + 편집 단추)이 들어가지 못해
+   '편집'이 세로로 찌그러졌다. 칩은 nowrap에 수축하지 않으므로 줄어드는 쪽은 단추뿐이다. */
+.grid-quad-card  { grid-template-columns: repeat(auto-fill, minmax(max(250px, calc((100% - 48px) / 4)), 1fr)); }
 .grid-mapper     { grid-template-columns: 1fr 32px 1fr; }
 .grid-replace    { grid-template-columns: 104px 1fr 36px 1fr 64px 76px; }
 

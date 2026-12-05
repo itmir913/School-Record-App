@@ -31,8 +31,11 @@ const model = computed({
 </script>
 
 <template>
+  <!-- 높이는 공용 조작부 값(h-control = 40px)을 그대로 쓴다. 전에는 h-8(32px)로 낮춰 두어
+       바로 아래 도구줄의 단추들과 8px 어긋나 보였다. 제목 표시줄 52px 안에 위아래 6px씩
+       남기고 들어간다. -->
   <div
-      class="relative inline-flex items-center gap-1 ui-input h-8 w-auto min-w-45 max-w-[clamp(220px,28vw,420px)] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-blue/60"
+      class="relative inline-flex items-center gap-1 ui-input w-auto min-w-45 max-w-[clamp(220px,28vw,420px)] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-blue/60"
       :class="areaStore.switching ? 'opacity-60 cursor-wait' : ''"
       :title="selectedName || '영역(Area) 선택'"
   >
