@@ -35,6 +35,11 @@ pub fn validate_existing_path(path: &str, not_found_message: &str) -> Result<(),
 ///
 /// 저장 대화상자에서 사용자가 덮어쓰기를 확인했더라도 여기서 막는다 — 그 확인은 OS가
 /// 받은 것이고, 이 앱은 기존 파일을 지우지 않는다는 약속이 더 위다.
+/// 실패 원인을 사용자가 할 수 있는 일로 번역한다. 원문 오류는 Windows에서
+/// "액세스가 거부되었습니다 (os error 5)"처럼 나와, 무엇을 해야 할지 알려 주지 못한다.
+///
+/// 메시지는 한 줄이다 — `.msg-error`에 `white-space: pre-line`이 없어 개행은 화면에서
+/// 공백으로 접힌다.
 pub fn create_file_exclusive(path: &Path) -> Result<std::fs::File, String> {
     std::fs::OpenOptions::new()
         .write(true)
@@ -42,8 +47,20 @@ pub fn create_file_exclusive(path: &Path) -> Result<std::fs::File, String> {
         .open(path)
         .map_err(|e| match e.kind() {
             std::io::ErrorKind::AlreadyExists => format!(
-                "같은 이름의 파일이 이미 있습니다: {}
-기존 파일을 덮어쓰지 않습니다. 다른 이름으로 저장해 주세요.",
+                "같은 이름의 파일이 이미 있습니다: {}. 기존 파일을 덮어쓰지 않으니 다른 이름으로 저장해 주세요.",
+                path.display()
+            ),
+            // 같은 이름의 **폴더**가 있을 때 Windows는 AlreadyExists가 아니라 이쪽을 준다.
+            std::io::ErrorKind::PermissionDenied if path.is_dir() => format!(
+                "같은 이름의 폴더가 있습니다: {}. 다른 이름으로 저장해 주세요.",
+                path.display()
+            ),
+            std::io::ErrorKind::PermissionDenied => format!(
+                "이 위치에 저장할 권한이 없습니다: {}. 다른 위치를 선택해 주세요.",
+                path.display()
+            ),
+            std::io::ErrorKind::NotFound => format!(
+                "저장 위치를 찾을 수 없습니다: {}. 폴더가 지워졌거나 드라이브가 분리되었는지 확인해 주세요.",
                 path.display()
             ),
             _ => format!("파일을 만들지 못했습니다: {e}"),

@@ -22,13 +22,25 @@ pub(crate) fn new_project_impl(
     // 빈 파일을 만들어 두면 `create_new`가 그 자리를 잡고, SQLite는 0바이트 파일을
     // 새 DB로 초기화한다.
     drop(crate::engine::create_file_exclusive(p)?);
-    let conn = crate::db::create_new(p).map_err(|e| {
-        // 우리가 만든 자리다. 스키마를 못 세웠으면 빈 파일을 남기지 않는다 —
-        // 남기면 다음 시도가 "이미 있다"로 막힌다.
-        std::fs::remove_file(p).ok();
-        e.to_string()
-    })?;
-    set_config_impl(&conn, "app_version", current_version)?;
+    // 여기부터 파일이 쓸 만해질 때까지의 실패는 **우리가 만든 자리를 치우고** 돌아간다.
+    // 남기면 다음 시도가 "이미 있습니다 / 다른 이름으로 저장해 주세요"로 막히는데, 정작
+    // 그 파일은 앱이 만들다 만 반제품이라 사용자가 영문을 알 수 없다.
+    // SQLite가 함께 남길 수 있는 사이드카(-journal/-wal/-shm)도 같이 치운다.
+    let cleanup = |e: String| -> String {
+        for ext in ["", "-journal", "-wal", "-shm"] {
+            let mut name = p.as_os_str().to_os_string();
+            name.push(ext);
+            std::fs::remove_file(std::path::PathBuf::from(name)).ok();
+        }
+        e
+    };
+
+    let conn = crate::db::create_new(p).map_err(|e| cleanup(e.to_string()))?;
+    if let Err(e) = set_config_impl(&conn, "app_version", current_version) {
+        // 연결을 먼저 닫아야 Windows에서 파일을 지울 수 있다.
+        drop(conn);
+        return Err(cleanup(e));
+    }
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);
     *db_path_state.0.lock().map_err(|e| e.to_string())? = Some(p.to_path_buf());
@@ -101,8 +113,9 @@ pub(crate) fn backup_project_impl(
 
     let path_guard = db_path_state.0.lock().map_err(|e| e.to_string())?;
     let src = path_guard.as_ref().ok_or("DB path not set")?;
-    let dest = crate::engine::unique_backup_path(src, "")?;
-    crate::commands::crypto::vacuum_into_backup(conn, &dest)
+    // 이름이 선점되면 다음 후보로 넘어간다 — 백업 이름은 앱이 정하므로 사용자에게
+    // 보일 오류가 아니다.
+    crate::commands::crypto::backup_to_unique_path(conn, src, "").map(|_| ())
 }
 
 #[tauri::command]

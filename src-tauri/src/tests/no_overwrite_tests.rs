@@ -129,3 +129,72 @@ fn 백업은_빈_자리에는_만들어지고_실패하면_빈_파일을_남기�
     assert!(std::fs::metadata(&dest).unwrap().len() > 0);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn 백업이_실패하면_최종_이름의_빈_파일을_남기지_않는다() {
+    // VACUUM을 실패시키려고 상위 디렉토리가 없는 경로를 준다. 실패한 뒤 그 디렉토리에
+    // 백업처럼 보이는 파일이 하나도 없어야 한다 — 최종 이름을 미리 잡아 두는 구현이면
+    // 0바이트 파일이 남아 정상 백업과 구별되지 않는다.
+    let dir = temp_dir("backup-no-stub");
+    let missing = dir.join("없는폴더");
+    let dest = missing.join("백업.db.backup");
+
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE t (a INTEGER);").unwrap();
+
+    vacuum_into_backup(&conn, &dest).expect_err("쓸 수 없는 경로면 실패해야 한다");
+    assert!(!missing.exists(), "없던 폴더가 생겼다");
+
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(left.is_empty(), "실패했는데 남은 파일이 있다: {left:?}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 같은_이름의_폴더가_있으면_폴더라고_알린다() {
+    // Windows는 이 경우 AlreadyExists가 아니라 PermissionDenied를 준다. 원문 그대로
+    // 내보내면 "액세스가 거부되었습니다"가 되어 무엇을 해야 할지 알 수 없다.
+    let dir = temp_dir("dir-in-the-way");
+    let path = dir.join("이름이겹치는대상");
+    std::fs::create_dir(&path).unwrap();
+
+    let data = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode("내용")
+    };
+    let err = write_bytes_file(path.to_string_lossy().into_owned(), data)
+        .expect_err("폴더 자리에는 저장할 수 없어야 한다");
+
+    assert!(
+        err.contains("폴더") || err.contains("이미 있습니다"),
+        "사용자가 이해할 수 있는 메시지여야 한다: {err}"
+    );
+    assert!(path.is_dir(), "폴더가 사라졌다");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn new_project_실패하면_상태를_하나도_건드리지_않는다() {
+    let dir = temp_dir("new-project-state");
+    let path = dir.join("기존2.db");
+    write_existing(&path);
+
+    let db = DbState(Mutex::new(None));
+    let db_path = DbPathState(Mutex::new(None));
+    let crypto: CryptoStateHandle = Mutex::new(CryptoState { key: None });
+    let cache: ReplaceCacheState = Mutex::new(ReplaceCache { ruleset_version: 7, entries: HashMap::new() });
+
+    new_project_impl(&path.to_string_lossy(), "0.0.0", &db, &db_path, &crypto, &cache)
+        .expect_err("기존 파일 자리에는 만들 수 없어야 한다");
+
+    assert!(db.0.lock().unwrap().is_none(), "DbState가 바뀌었다");
+    assert!(db_path.0.lock().unwrap().is_none(), "DbPathState가 바뀌었다");
+    assert!(crypto.lock().unwrap().key.is_none(), "CryptoState가 바뀌었다");
+    assert_eq!(cache.lock().unwrap().ruleset_version, 7, "캐시가 비워졌다");
+    assert_untouched(&path);
+    std::fs::remove_dir_all(&dir).ok();
+}
