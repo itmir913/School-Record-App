@@ -1,0 +1,157 @@
+name: "build"
+
+# **설치 파일을 굽는 정의는 여기 하나다.** 두 곳이 부른다.
+# - 수동 실행(workflow_dispatch): 아무 브랜치에서나 눌러 설치 파일을 Actions 아티팩트로만
+#   받는다. 릴리스·태그·초안을 만들지 않으므로 지울 것이 없고, 아티팩트는 보존 기간이
+#   지나면 GitHub이 지운다. 로컬 빌드가 오래 걸려 시험판을 받으려고 둔 길이다.
+# - `publish.yml`(workflow_call): 태그에서 이 파일을 부른 뒤, 같은 실행의 아티팩트를
+#   받아 릴리스를 만든다.
+#
+# **빌드 단계를 `publish.yml`에 다시 적지 마라.** 정의가 둘이면 하나만 고쳐지고, 시험판과
+# 배포판이 서로 다른 단계를 지나 나간다. 둘 다 초록이라 아무 신호도 없다.
+#
+# **관문을 먼저 지난다.** 수동 실행이라도 관문이 빨간 바이트는 굽지 않는다. 관문의
+# 정의는 `gate.yml` 하나다.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  gate:
+    name: Gate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gate.yml
+
+  build:
+    needs: gate
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 번들 경로·확장자·업로드 이름은 플랫폼마다 다르므로 단계 안에 적지 않고
+        # 매트릭스 항목의 값으로 둔다. 단계에 직접 적으면 타깃을 바꿀 때 조용히 어긋난다.
+        #
+        # **`--target`을 주면 산출물이 `src-tauri/target/<target>/release/...`로 옮겨 간다**
+        # (안 주면 `src-tauri/target/release/...`). macOS는 universal 타깃을 주므로 경로에
+        # `universal-apple-darwin`이 들어가고, Windows는 타깃을 주지 않으므로 들어가지 않는다.
+        include:
+          - platform: "macos-latest"
+            build_args: "--target universal-apple-darwin --bundles dmg"
+            rust_target: "aarch64-apple-darwin,x86_64-apple-darwin"
+            bundle_path: "src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+            artifact_name: "macos"
+            artifact_ext: "dmg"
+          - platform: "windows-latest"
+            build_args: "--bundles nsis"
+            rust_target: ""
+            bundle_path: "src-tauri/target/release/bundle/nsis"
+            artifact_name: "windows-x64"
+            artifact_ext: "exe"
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: setup node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: install frontend dependencies
+        # **관문과 같은 명령이다.** npm install은 package.json의 범위를 러너에서 다시
+        # 해석하고 package-lock.json을 고치는데, 그 수정은 러너와 함께 버려진다 —
+        # 그러면 관문은 락파일의 버전으로 테스트하고 나가는 설치 파일은 그날
+        # 레지스트리에 있던 버전으로 빌드된다. 둘 다 초록이라 아무 신호도 없다.
+        # audit은 Dependabot이 맡으므로 릴리스 결과와 묶지 않는다.
+        run: npm ci --no-audit
+
+      - name: build
+        run: npm run build -- ${{ matrix.build_args }}
+
+      # **`--no-bundle` 포터블은 `bundle/` 밑에 없다.** 번들 과정을 건너뛰므로
+      # `src-tauri/target/release/`(타깃을 주지 않은 기본 경로) 바로 밑에 실행 파일이 떨어진다.
+      - name: build portable (Windows only)
+        if: matrix.platform == 'windows-latest'
+        run: npm run build -- --no-bundle
+
+      - name: get version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+
+      # 경로가 어긋났을 때 로그만 보고 알도록 번들 디렉터리를 먼저 찍는다.
+      # 매트릭스 잡의 끝에서 깨지는 단계라 되돌아오는 데 오래 걸린다.
+      - name: list bundle directory
+        shell: bash
+        run: ls -la "${{ matrix.bundle_path }}"
+
+      - name: rename installer artifact
+        shell: bash
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          SRC=$(ls "${{ matrix.bundle_path }}"/*.${{ matrix.artifact_ext }} | head -1)
+          cp "$SRC" "school-record-app-${VERSION}-${{ matrix.artifact_name }}-setup.${{ matrix.artifact_ext }}"
+
+      - name: rename portable artifact (Windows only)
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          cp "src-tauri/target/release/school-record-app.exe" \
+             "school-record-app-${VERSION}-windows-x64-portable.exe"
+
+      # 서명하지 않은 Windows 실행 파일은 그대로 올리면 내려받는 쪽에 보안 경고가 뜬다.
+      # 압축은 `shell: pwsh` + `Compress-Archive`로 한다 — windows-latest의 bash에는 `zip`이 없다.
+      - name: zip installer artifact (Windows only)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $VERSION = "${{ steps.version.outputs.VERSION }}"
+          $FILENAME = "school-record-app-${VERSION}-${{ matrix.artifact_name }}-setup.exe"
+          Compress-Archive -Path $FILENAME -DestinationPath ($FILENAME -replace '\.exe$', '.zip')
+
+      - name: zip portable artifact (Windows only)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $VERSION = "${{ steps.version.outputs.VERSION }}"
+          $FILENAME = "school-record-app-${VERSION}-windows-x64-portable.exe"
+          Compress-Archive -Path $FILENAME -DestinationPath ($FILENAME -replace '\.exe$', '.zip')
+
+      - name: upload installer artifact (macOS)
+        if: matrix.platform == 'macos-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: ${{ matrix.artifact_name }}-setup
+          path: school-record-app-${{ steps.version.outputs.VERSION }}-${{ matrix.artifact_name }}-setup.dmg
+
+      - name: upload installer artifact (Windows)
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: ${{ matrix.artifact_name }}-setup
+          path: school-record-app-${{ steps.version.outputs.VERSION }}-${{ matrix.artifact_name }}-setup.zip
+
+      - name: upload portable artifact (Windows only)
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: windows-x64-portable
+          path: school-record-app-${{ steps.version.outputs.VERSION }}-windows-x64-portable.zip

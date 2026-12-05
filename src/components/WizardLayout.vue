@@ -21,26 +21,24 @@ watch(() => props.currentStep, () => {
 
 <template>
   <div class="flex-1 overflow-hidden flex flex-col">
-    <div class="flex items-center justify-end gap-2 px-10 py-2.5 border-b border-line shrink-0">
-      <!-- badge: 스텝 번호 원형 뱃지 -->
+    <div class="wizard-band flex items-center justify-end gap-2 px-10 py-3 border-b border-glass-edge shrink-0">
+      <!-- 스텝 번호. 테두리는 항상 1px이고 색만 바뀐다(현재=파랑, 완료=체크, 예정=흐림). 테두리 색 클래스를 기본값과 함께 두면 Tailwind 출력 순서상 기본값이 이겨 현재 단계가 구분되지 않으므로 상태별로 하나만 붙인다. -->
       <div
           v-for="n in stepCount"
           :key="n"
-          class="flex items-center justify-center w-7 h-7 rounded-full text-sm font-semibold border border-line text-ink-5 bg-transparent transition-all duration-200"
-          :class="[
-            currentStep === n ? 'border-blue/80 text-ink-3 bg-blue/12' : '',
-            currentStep > n  ? 'border-green/50 text-green bg-green/8' : '',
-          ]"
+          class="flex items-center justify-center size-8 shrink-0 rounded-full border bg-surface text-caption font-semibold tabular-nums transition-colors duration-200"
+          :class="currentStep === n ? 'border-blue text-blue' : currentStep > n ? 'border-line-2 text-ink' : 'border-line text-ink-5'"
+          :aria-current="currentStep === n ? 'step' : undefined"
       >
         {{ currentStep > n ? '✓' : n }}
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-10 py-8" ref="bodyRef">
+    <div class="flex-1 overflow-y-auto px-10 py-8 [scrollbar-gutter:stable]" ref="bodyRef">
       <slot/>
     </div>
 
-    <div v-if="showFooter" class="flex items-center justify-between px-10 py-4 border-t border-line shrink-0">
+    <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
       <button class="btn-secondary" :disabled="currentStep === 1" @click="emit('prev')">
         <ArrowLeft :size="15"/>
         이전
@@ -57,3 +55,12 @@ watch(() => props.currentStep, () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 스텝 띠·하단 바는 상주하는 띠라 섹션 머리(.page-hdr)와 같은 유리 계열이다. */
+.wizard-band {
+  background-color: var(--c-glass-soft);
+  backdrop-filter: var(--c-glass-blur);
+  -webkit-backdrop-filter: var(--c-glass-blur);
+}
+</style>

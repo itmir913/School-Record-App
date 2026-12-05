@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import {computed, onMounted, ref} from 'vue'
 import {Pencil, Plus, TableProperties, Users} from '@lucide/vue'
 import {useStudentStore} from '../stores/student'
@@ -84,24 +84,23 @@ async function handleDeleted() {
     <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
-      <div class="flex items-start justify-between px-10 py-9 border-b border-line flex-shrink-0 gap-4">
+      <div class="page-hdr">
         <div>
-          <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">학생(Students) 관리</h2>
-          <div class="text-base text-ink-3">
-            <p>학교생활기록부 작성을 위한 학생 명단을 설정합니다.</p>
-            <p>학생 정보를 등록하신 후, '영역(Area)' 탭에서 각 학생을 배정해 주세요.</p>
+          <h2 class="page-title">학생(Students) 관리</h2>
+          <div>
+            <p class="page-desc">학교생활기록부 작성을 위한 학생 명단을 설정합니다.</p>
           </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
           <button
-              class="flex items-center gap-[7px] px-[18px] py-2.5 rounded-xl bg-blue/10 border border-blue/30 text-blue-2 text-base font-semibold cursor-pointer whitespace-nowrap transition-colors enabled:hover:bg-blue/[0.18]"
+              class="btn-secondary"
               @click="bulkModalVisible = true"
           >
             <TableProperties :size="16"/>
             일괄 추가
           </button>
           <button
-              class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue border-0 text-white text-base font-semibold cursor-pointer whitespace-nowrap flex-shrink-0 transition-colors shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)] hover:bg-blue-2"
+              class="btn-primary"
               @click="openAddModal"
           >
             <Plus :size="18"/>
@@ -110,7 +109,8 @@ async function handleDeleted() {
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto px-10 py-8 pb-12">
+      <div class="page-body">
+        <p class="text-base text-ink-4 mt-0 mb-4">학생 정보를 등록하신 후, '영역(Area)' 탭에서 각 학생을 배정해 주세요.</p>
 
         <!-- 로딩 -->
         <div v-if="studentStore.loading">
@@ -124,12 +124,12 @@ async function handleDeleted() {
 
         <!-- 빈 상태 -->
         <div v-else-if="studentStore.students.length === 0"
-             class="flex flex-col items-center justify-center gap-3 px-10 py-20 border border-dashed border-line rounded-[20px]">
+             class="flex flex-col items-center justify-center gap-3 px-10 py-20 border border-dashed border-line rounded-modal">
           <Users :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 학생이 없습니다</p>
           <p class="text-base text-ink-5 m-0 mb-2">학생을 추가한 후 영역에 배정하세요.</p>
           <button
-              class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue border-0 text-white text-base font-semibold cursor-pointer whitespace-nowrap flex-shrink-0 transition-colors shadow-[0_4px_16px_color-mix(in_srgb,var(--c-blue)_20%,transparent)] hover:bg-blue-2"
+              class="btn-primary"
               @click="openAddModal"
           >
             <Plus :size="18"/>
@@ -138,23 +138,23 @@ async function handleDeleted() {
         </div>
 
         <!-- 학생 테이블 -->
-        <div v-else class="border border-line rounded-2xl overflow-hidden">
+        <div v-else class="bg-surface border border-line rounded-card overflow-hidden">
           <table class="w-full border-collapse student-table">
             <thead>
             <tr>
-              <th class="text-base font-semibold text-ink-5 text-left px-4 py-3 bg-base border-b border-line tracking-[0.04em] uppercase">학년</th>
-              <th class="text-base font-semibold text-ink-5 text-left px-4 py-3 bg-base border-b border-line tracking-[0.04em] uppercase">반</th>
-              <th class="text-base font-semibold text-ink-5 text-left px-4 py-3 bg-base border-b border-line tracking-[0.04em] uppercase">번호</th>
-              <th class="text-base font-semibold text-ink-5 text-left px-4 py-3 bg-base border-b border-line tracking-[0.04em] uppercase">이름</th>
-              <th class="text-base font-semibold text-ink-5 text-left px-4 py-3 bg-base border-b border-line tracking-[0.04em] uppercase"></th>
+              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">학년</th>
+              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">반</th>
+              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">번호</th>
+              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">이름</th>
+              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line"></th>
             </tr>
             </thead>
             <tbody>
             <template v-for="group in groupedStudents" :key="`${group.grade}-${group.classNum}`">
               <tr>
-                <td colspan="5" class="text-base font-semibold text-blue-2 px-4 py-2.5 bg-blue/[0.05] border-t border-line border-b border-line">
+                <td colspan="5" class="text-base font-semibold text-ink-2 px-4 py-2.5 bg-base border-t border-line border-b border-line">
                   {{ group.grade }}학년 {{ group.classNum }}반
-                  <span class="text-base font-normal text-ink-5 ml-2">{{ group.students.length }}명</span>
+                  <span class="text-base font-normal text-ink-5 ml-2 tabular-nums">{{ group.students.length }}명</span>
                 </td>
               </tr>
               <tr
@@ -162,16 +162,18 @@ async function handleDeleted() {
                   :key="student.id"
                   class="group student-row"
               >
-                <td class="text-base text-ink-2 px-4 py-[11px] border-b border-line/60 group-hover:bg-blue/[0.04]">{{ student.grade }}</td>
-                <td class="text-base text-ink-2 px-4 py-[11px] border-b border-line/60 group-hover:bg-blue/[0.04]">{{ student.class_num }}</td>
-                <td class="text-base text-ink-2 px-4 py-[11px] border-b border-line/60 group-hover:bg-blue/[0.04]">{{ student.number }}</td>
-                <td class="text-base text-ink-2 px-4 py-[11px] border-b border-line/60 group-hover:bg-blue/[0.04]">{{ student.name }}</td>
-                <td class="text-right w-12 px-4 py-[11px] border-b border-line/60 group-hover:bg-blue/[0.04]">
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
+                <td class="text-right w-12 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">
                   <button
-                      class="inline-flex items-center justify-center w-[30px] h-[30px] rounded-md border-0 bg-transparent text-ink-5 cursor-pointer transition-[background-color,color] hover:bg-line hover:text-ink-3"
+                      type="button"
+                      class="btn-ghost-sm"
+                      :aria-label="`${student.name} 학생 정보 수정`"
                       @click="openEditModal(student)"
                   >
-                    <Pencil :size="14"/>
+                    <Pencil :size="16" aria-hidden="true"/>
                   </button>
                 </td>
               </tr>

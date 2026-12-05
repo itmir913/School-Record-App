@@ -39,6 +39,21 @@ describe('fetchAreaGrid — 늦게 도착한 응답 처리', () => {
     expect(store.gridData.area).toBe('B')
   })
 
+  it('resetGrid 뒤에 도착한 응답은 gridData를 채우지 않는다', async () => {
+    // 기록 화면을 떠난 뒤(그리고 다시 들어와 아직 영역을 고르기 전) 옛 요청이 끝나는 상황.
+    const a = deferred()
+    invokeMock.mockReturnValueOnce(a.promise)
+
+    const store = useRecordStore()
+    const callA = store.fetchAreaGrid(1)
+    store.resetGrid()
+    a.resolve({ students: [], activities: [], records: [], area: 'A' })
+    await callA
+
+    expect(store.gridData).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
   it('늦게 도착한 응답도 호출자에게는 자기 데이터를 돌려준다', async () => {
     const a = deferred()
     const b = deferred()

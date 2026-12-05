@@ -8,6 +8,7 @@ import {useConfigStore} from '../stores/configStore.js'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import WizardLayout from '../components/WizardLayout.vue'
+import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -233,10 +234,10 @@ async function doExport() {
   <div class="flex flex-col h-full overflow-hidden box-border">
 
     <!-- 헤더 -->
-    <div class="flex items-center justify-between px-10 pt-9 pb-6 border-b border-line shrink-0">
-      <div class="flex flex-col">
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">데이터 내보내기(Export)</h2>
-        <p class="text-base text-ink-3 m-0">완성된 학교생활기록부를 다양한 형식으로 내보냅니다.</p>
+    <div class="page-hdr">
+      <div class="flex flex-col min-w-0">
+        <h2 class="page-title">데이터 내보내기(Export)</h2>
+        <p class="page-desc truncate">완성된 학교생활기록부를 다양한 형식으로 내보냅니다.</p>
       </div>
     </div>
 
@@ -252,25 +253,197 @@ async function doExport() {
 
       <!-- Step 1: 내보내기 유형 선택 -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 1. 내보내기(Export) 형식 선택</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">내보낼 엑셀 파일의 유형을 선택하세요.</p>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 내보내기(Export) 형식 선택</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">내보낼 엑셀 파일의 유형을 선택하세요.</p>
 
-        <div class="grid gap-4 grid-duo-card">
+        <div role="radiogroup" aria-label="내보내기 형식" class="grid gap-4 grid-duo-card">
 
           <!-- C 타입 (전 너비, 추천) -->
-          <div
-              class="col-span-full border-2 rounded-xl p-5 cursor-pointer transition-[border-color,background-color] duration-200"
-              :class="exportType === 'C' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="exportType = 'C'"
+          <UiChoiceCard
+              v-model="exportType"
+              value="C"
+              name="export-type"
+              class="col-span-full"
           >
-            <div class="flex items-center gap-2.5 mb-2.5">
-              <!-- badge: 내보내기 타입 뱃지 --><span class="text-xs font-bold rounded-[6px] py-0.5 px-2 text-green bg-green/[0.12] border border-green/30 whitespace-nowrap">C 타입</span>
+            <span class="flex items-center gap-3 mb-3">
+              <!-- badge: 내보내기 타입 뱃지 --><span class="badge">C 타입</span>
               <span class="text-base font-semibold text-ink">최종 나이스(NEIS) 문장 형식 (추천)</span>
-            </div>
-            <div class="flex items-center gap-3 mb-2.5" @click.stop>
-              <span class="text-base text-ink-4 whitespace-nowrap">활동 구분자</span>
+            </span>
+            <span class="block text-base text-ink-5 mb-3 leading-relaxed">학생의 모든 활동 기록을 하나의 문장으로 결합해 내보냅니다.<br>
+              나이스(NEIS) 입력용 최종 문장 생성에 사용합니다.</span>
+            <template #extra>
+              <div class="overflow-x-auto border border-line rounded-chip">
+                <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-base">
+                  <thead>
+                  <tr>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학년</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">반</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">번호</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">이름</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">영역명</th>
+                  </tr>
+                  </thead>
+                  <tbody>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방... 회의에 적극 참여... 학교 행사 기획에 참여... 경기와 응원에 적극 참여...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">다양한 종목에 참여...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생C</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">도서를 바탕으로 자신의 생각... 실험 전 안전 점검을 철저히...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">5</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생E</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급 행사 준비 과정에서...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">7</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생G</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">현장 경험을 통해 배운 내용을 바탕으로... 안전 수칙을 준수하며...</td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </UiChoiceCard>
+
+          <!-- A 타입 -->
+          <UiChoiceCard
+              v-model="exportType"
+              value="A"
+              name="export-type"
+          >
+            <span class="flex items-center gap-3 mb-3">
+              <!-- badge: 내보내기 타입 뱃지 --><span class="badge">A 타입</span>
+              <span class="text-base font-semibold text-ink">행 단위 활동 형식</span>
+            </span>
+            <span class="block text-base text-ink-5 mb-3 leading-relaxed">한 행에 학생 1명의 활동 1개를 기재합니다.<br>학생 1명의 활동은 여러 행에 걸쳐 기록됩니다(학생 1명 = 여러 행).</span>
+            <template #extra>
+              <div class="overflow-x-auto border border-line rounded-chip">
+                <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-base">
+                  <thead>
+                  <tr>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학년</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">반</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">번호</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">이름</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">활동명</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">활동내용</th>
+                  </tr>
+                  </thead>
+                  <tbody>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">현장체험학습</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급자치회</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극 참여...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">2</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생B</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">체육대회</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">다양한 종목에 참여...</td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </UiChoiceCard>
+
+          <!-- B 타입 -->
+          <UiChoiceCard
+              v-model="exportType"
+              value="B"
+              name="export-type"
+          >
+            <span class="flex items-center gap-3 mb-3">
+              <!-- badge: 내보내기 타입 뱃지 --><span class="badge">B 타입</span>
+              <span class="text-base font-semibold text-ink">열 단위 활동 형식</span>
+            </span>
+            <span class="block text-base text-ink-5 mb-3 leading-relaxed">활동이 열(헤더)로 구분된 형식입니다.<br>학생 1명의 모든 활동이 한 행에 기록됩니다(학생 1명 = 1행).</span>
+            <template #extra>
+              <div class="overflow-x-auto border border-line rounded-chip">
+                <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-base">
+                  <thead>
+                  <tr>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학년</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">반</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">번호</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">이름</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">현장체험학습</th>
+                    <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학급자치회</th>
+                  </tr>
+                  </thead>
+                  <tbody>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극...</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">5</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생E</td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap"></td>
+                    <td class="py-1 px-2 text-ink-3 whitespace-nowrap">학급 행사 준비...</td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </UiChoiceCard>
+
+        </div>
+        <!-- 옵션: C 타입일 때만 -->
+        <section v-if="exportType === 'C'" class="flex flex-col gap-3 mt-8">
+          <h4 class="text-base font-semibold text-ink-2 m-0">옵션</h4>
+          <div class="card">
+            <label class="flex items-center justify-between gap-4">
+              <span class="text-base font-medium text-ink">활동 구분자</span>
               <select
-                  class="text-base text-ink-2 bg-base border border-line rounded-md px-2 py-1 cursor-pointer hover:border-blue/50 focus:outline-none focus:border-blue/60"
+                  class="ui-input w-auto shrink-0 cursor-pointer"
                   :value="configStore.exportCSeparatorKey"
                   @change="changeSeparator($event.target.value)"
               >
@@ -278,224 +451,64 @@ async function doExport() {
                 <option value="newline">줄바꿈 (↵)</option>
                 <option value="double_newline">빈 줄 (↵↵)</option>
               </select>
-            </div>
-            <p class="text-base text-ink-5 m-0 mb-3.5 leading-relaxed">학생의 모든 활동 기록을 하나의 문장으로 결합해 내보냅니다.<br>
-              나이스(NEIS) 입력용 최종 문장 생성에 사용합니다.</p>
-            <div class="overflow-x-auto border border-line rounded-[6px]">
-              <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-xs">
-                <thead>
-                <tr>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">학년</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">반</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">번호</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">이름</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">영역명</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방... 회의에 적극 참여... 학교 행사 기획에 참여... 경기와 응원에 적극 참여...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">다양한 종목에 참여...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생C</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">도서를 바탕으로 자신의 생각... 실험 전 안전 점검을 철저히...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">5</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생E</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급 행사 준비 과정에서...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">7</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">학생G</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">현장 경험을 통해 배운 내용을 바탕으로... 안전 수칙을 준수하며...</td>
-                </tr>
-                </tbody>
-              </table>
-            </div>
+            </label>
           </div>
-
-          <!-- A 타입 -->
-          <div
-              class="border-2 rounded-xl p-5 cursor-pointer transition-[border-color,background-color] duration-200"
-              :class="exportType === 'A' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="exportType = 'A'"
-          >
-            <div class="flex items-center gap-2.5 mb-2.5">
-              <!-- badge: 내보내기 타입 뱃지 --><span class="text-xs font-bold rounded-[6px] py-0.5 px-2 text-red bg-red/[0.12] border border-red/35 whitespace-nowrap">A 타입</span>
-              <span class="text-base font-semibold text-ink">행 단위 활동 형식</span>
-            </div>
-            <p class="text-base text-ink-5 m-0 mb-3.5 leading-relaxed">한 행에 학생 1명의 활동 1개를 기재합니다.<br>학생 1명의 활동은 여러 행에 걸쳐 기록됩니다(학생 1명 = 여러 행).</p>
-            <div class="overflow-x-auto border border-line rounded-[6px]">
-              <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-xs">
-                <thead>
-                <tr>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">학년</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">반</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">번호</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">이름</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">활동명</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">활동내용</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">현장체험학습</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급자치회</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극 참여...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">2</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">학생B</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">체육대회</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">다양한 종목에 참여...</td>
-                </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- B 타입 -->
-          <div
-              class="border-2 rounded-xl p-5 cursor-pointer transition-[border-color,background-color] duration-200"
-              :class="exportType === 'B' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="exportType = 'B'"
-          >
-            <div class="flex items-center gap-2.5 mb-2.5">
-              <!-- badge: 내보내기 타입 뱃지 --><span class="text-xs font-bold rounded-[6px] py-0.5 px-2 text-amber bg-amber/[0.15] border border-amber/40 whitespace-nowrap">B 타입</span>
-              <span class="text-base font-semibold text-ink">열 단위 활동 형식</span>
-            </div>
-            <p class="text-base text-ink-5 m-0 mb-3.5 leading-relaxed">활동이 열(헤더)로 구분된 형식입니다.<br>학생 1명의 모든 활동이 한 행에 기록됩니다(학생 1명 = 1행).</p>
-            <div class="overflow-x-auto border border-line rounded-[6px]">
-              <!-- table cell preview: 형식 미리보기 --><table class="border-collapse w-full text-xs">
-                <thead>
-                <tr>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">학년</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">반</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">번호</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">이름</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">현장체험학습</th>
-                  <th class="py-1.5 px-2 bg-base text-ink-5 font-semibold text-left border-b border-line whitespace-nowrap">학급자치회</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을...</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극...</td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td>
-                  <td class="py-[5px] px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td>
-                </tr>
-                <tr>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">3</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">1</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">5</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">학생E</td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap"></td>
-                  <td class="py-[5px] px-2 text-ink-3 whitespace-nowrap">학급 행사 준비...</td>
-                </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-        </div>
+        </section>
       </div>
 
       <!-- Step 2: 영역 선택 -->
       <div v-else-if="step === 2">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 2. 영역(Area) 선택</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">내보낼 영역을 선택하세요.</p>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 영역(Area) 선택</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">내보낼 영역을 선택하세요.</p>
 
-        <p v-if="exportError" class="text-base text-red mt-3">{{ exportError }}</p>
+        <p v-if="exportError" role="alert" class="text-base text-red mt-3">{{ exportError }}</p>
         <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
 
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-          <div
+        <div v-else role="radiogroup" aria-label="내보낼 영역" class="grid grid-cards-220 gap-3">
+          <UiChoiceCard
               v-for="area in areaStore.areas"
               :key="area.id"
-              class="border-2 rounded-[10px] px-5 py-4 cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col gap-1.5"
-              :class="selectedAreaId === area.id ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="selectedAreaId = area.id"
-          >
-            <span class="text-base font-semibold text-ink">{{ area.name }}</span>
-            <span class="text-base text-ink-5">활동 {{ area.activities.length }}개</span>
-          </div>
+              v-model="selectedAreaId"
+              :value="area.id"
+              name="export-area"
+              :title="area.name"
+              :desc="`활동 ${area.activities.length}개`"
+          />
         </div>
       </div>
 
       <!-- Step 3: 확인 및 내보내기 -->
       <div v-else-if="step === 3">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 3. 내보내기 실행</h3>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 내보내기 실행</h3>
 
         <div v-if="!exportResult">
           <!-- 요약 -->
-          <div class="border border-line rounded-[10px] overflow-hidden mb-6">
-            <div class="grid border-b border-line/70 py-[11px] px-4 last:border-b-0 grid-detail-140">
+          <div class="border border-line rounded-btn overflow-hidden mb-6">
+            <div class="grid border-b border-line/70 py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">유형</span>
               <span class="text-base text-ink-2">{{ typeLabel }}</span>
             </div>
-            <div class="grid border-b border-line/70 py-[11px] px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line/70 py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">영역</span>
               <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
             </div>
-            <div class="grid border-b border-line/70 py-[11px] px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line/70 py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">학생 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}명</span>
             </div>
-            <div class="grid border-b border-line/70 py-[11px] px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line/70 py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">활동 수</span>
               <span class="text-base text-ink-2">{{ gridData?.activities.length ?? 0 }}개</span>
             </div>
-            <div class="grid py-[11px] px-4 grid-detail-140">
+            <div class="grid py-3 px-4 grid-detail-140">
               <span class="text-base text-ink-5">예상 행 수</span>
               <span class="text-base text-ink-2">{{ estimatedRows }}행 (헤더 제외)</span>
             </div>
           </div>
 
           <!-- 면책 안내문 -->
-          <div class="flex gap-2.5 items-start mt-3.5 mb-6 px-3.5 py-3 border border-amber/30 bg-amber/[0.08] rounded-lg">
-            <!-- badge: 안내 아이콘 뱃지 --><span class="text-amber shrink-0 mt-[3px] text-sm inline-flex items-center justify-center w-[22px] h-[22px] border border-amber/30 rounded-full">ℹ</span>
+          <div class="flex gap-3 items-start mt-3 mb-6 px-3 py-3 border border-amber/30 bg-amber/[0.08] rounded-btn">
+            <!-- badge: 안내 아이콘 뱃지 --><span class="text-amber shrink-0 mt-0.5 text-base inline-flex items-center justify-center w-[22px] h-[22px] border border-amber/30 rounded-full">ℹ</span>
             <div class="flex flex-col gap-1.5">
               <p class="m-0 text-base leading-relaxed text-ink-2">
                 이 파일은 학교생활기록부 작성을 돕기 위한 <strong>참고용 자료</strong>입니다.<br>
@@ -506,10 +519,10 @@ async function doExport() {
             </div>
           </div>
 
-          <p v-if="exportError" class="text-base text-red mt-3">{{ exportError }}</p>
+          <p v-if="exportError" role="alert" class="text-base text-red mt-3">{{ exportError }}</p>
 
-          <button
-              class="py-2.5 px-7 bg-blue/[0.15] border border-blue/40 rounded-lg text-blue-2 text-base font-semibold cursor-pointer transition-colors enabled:hover:bg-blue/25 disabled:opacity-40 disabled:cursor-not-allowed"
+          <button type="button"
+              class="btn-primary"
               :disabled="exporting"
               @click="doExport"
           >
@@ -521,21 +534,21 @@ async function doExport() {
       <!-- 완료 화면 -->
       <div v-else-if="step===4" class="flex flex-col items-center gap-4 py-12">
         <div class="text-[40px] text-green">✓</div>
-        <p class="text-xl font-bold text-ink m-0">내보내기 완료</p>
+        <p class="text-xl font-semibold text-ink m-0">내보내기 완료</p>
         <div class="flex gap-8">
           <div class="flex flex-col items-center gap-1">
-            <span class="text-[28px] font-bold text-blue-2">{{ exportResult.rowCount }}</span>
+            <span class="text-[28px] font-semibold text-ink">{{ exportResult.rowCount }}</span>
             <span class="text-base text-ink-5">행 저장됨</span>
           </div>
         </div>
-        <p class="text-base text-ink-5 m-0">{{ exportResult.fileName }}</p>
-        <div class="flex gap-2.5 mt-2">
-          <button
-              class="py-[9px] px-6 bg-blue/[0.12] border border-blue/35 rounded-lg text-blue-2 text-base cursor-pointer transition-colors hover:bg-blue/[0.22] hover:text-ink-2"
+        <p class="text-base text-ink-4 m-0">{{ exportResult.fileName }}</p>
+        <div class="flex gap-3 mt-2">
+          <button type="button"
+              class="btn-secondary"
               @click="revealItemInDir(exportResult.filePath)"
           >파일 확인</button>
-          <button
-              class="py-[9px] px-6 bg-transparent border border-line rounded-lg text-ink-5 text-base cursor-pointer transition-colors hover:bg-line hover:text-ink-3"
+          <button type="button"
+              class="btn-secondary"
               @click="resetWizard"
           >새로 내보내기</button>
         </div>

@@ -8,6 +8,9 @@ import {extractTopic} from '../services/recordText'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import WizardLayout from '../components/WizardLayout.vue'
+import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import {Info} from '@lucide/vue'
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -268,10 +271,10 @@ async function doExport() {
   <div class="flex flex-col h-full overflow-hidden box-border">
 
     <!-- 헤더 -->
-    <div class="flex items-center justify-between px-10 pt-9 pb-6 border-b border-line flex-shrink-0">
-      <div class="flex flex-col">
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">체크리스트 내보내기(Checklist Export)</h2>
-        <p class="text-base text-ink-3 m-0">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
+    <div class="page-hdr">
+      <div class="flex flex-col min-w-0">
+        <h2 class="page-title">체크리스트 내보내기(Checklist Export)</h2>
+        <p class="page-desc truncate">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
       </div>
     </div>
 
@@ -286,55 +289,58 @@ async function doExport() {
     >
 
       <!-- Step 1: 영역 선택 -->
-      <div v-if="step === 1">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 1. 영역(Area) 선택</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">체크리스트를 만들 영역을 선택하세요.</p>
-
-        <p v-if="exportError && areaStore.areas.length === 0" class="text-base text-red mt-3 m-0">{{ exportError }}</p>
-        <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0 mb-6">등록된 영역이 없습니다.</p>
-
-        <div v-else class="grid gap-3 mb-6 grid-cards-220">
-          <div
-              v-for="area in areaStore.areas"
-              :key="area.id"
-              :class="[
-                'border-2 rounded-btn px-5 py-4 cursor-pointer transition-[border-color,background-color] flex flex-col gap-1.5',
-                selectedAreaId === area.id
-                  ? 'border-blue/70 bg-blue/[0.06]'
-                  : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'
-              ]"
-              @click="selectedAreaId = area.id"
-          >
-            <span class="text-base font-semibold text-ink">{{ area.name }}</span>
-            <span class="text-base text-ink-5">활동 {{ area.activities.length }}개</span>
-          </div>
+      <div v-if="step === 1" class="flex flex-col gap-8">
+        <div>
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 영역(Area) 선택</h3>
+          <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 선택하세요.</p>
         </div>
 
-        <!-- 한 줄 미리보기 토글 -->
-        <div
-            class="flex items-center justify-between gap-4 border border-line rounded-btn px-4.5 py-3.5 mb-4 cursor-pointer transition-[border-color,background-color] hover:border-blue/40 hover:bg-blue/[0.03]"
-            @click="previewEnabled = !previewEnabled"
-        >
-          <div class="flex flex-col gap-1">
-            <span class="text-base font-semibold text-ink">한 줄 미리보기</span>
-            <span class="text-base text-ink-5 leading-relaxed">O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
+        <!-- 영역 -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">영역</h4>
+          <p role="alert" v-if="exportError && areaStore.areas.length === 0" class="text-base text-red m-0">{{ exportError }}</p>
+          <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
+          <div v-else class="grid grid-cards-220 gap-3">
+            <UiChoiceCard
+                v-for="area in areaStore.areas"
+                :key="area.id"
+                v-model="selectedAreaId"
+                :value="area.id"
+                name="checklist-area"
+                :title="area.name"
+                :desc="`활동 ${area.activities.length}개`"
+            />
           </div>
-          <div :class="['flex-shrink-0 w-[42px] h-6 rounded-full relative transition-colors border', previewEnabled ? 'bg-blue/60 border-blue/80' : 'bg-line border-line-2']">
-            <div :class="['absolute top-[3px] w-4 h-4 rounded-full transition-all duration-200', previewEnabled ? 'left-[21px] bg-blue-2' : 'left-[3px] bg-ink-4']"/>
+        </section>
+
+        <!-- 옵션 -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">옵션</h4>
+          <div class="card">
+            <label class="flex items-center justify-between gap-4 cursor-pointer">
+              <span class="flex flex-col gap-1">
+                <span class="text-base font-medium text-ink">한 줄 미리보기</span>
+                <span class="text-base text-ink-5 leading-relaxed">O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
+              </span>
+              <UiSwitch v-model="previewEnabled" class="flex-shrink-0"/>
+            </label>
           </div>
-        </div>
+        </section>
 
         <!-- 안내 박스 -->
-        <div class="border border-green/20 rounded-btn bg-green/[0.04] px-4.5 py-3.5 flex flex-col gap-1.5">
-          <p class="text-base text-green/75 m-0 leading-relaxed">기재 내용이 있으면 <strong class="text-green">O(참여함)</strong>, 없으면 <strong class="text-green">X(참여하지 않음)</strong>으로 표시됩니다.</p>
-          <p class="text-base text-green/75 m-0 leading-relaxed">학생 1명당 1페이지(A4 세로)로 페이지 나누기가 설정됩니다.</p>
+        <div class="flex gap-3 items-start bg-glass-hover text-ink-3 rounded-btn px-4 py-3">
+          <Info :size="18" class="text-ink-4 shrink-0 mt-0.5" aria-hidden="true"/>
+          <div class="flex flex-col gap-1.5">
+          <p class="text-base m-0 leading-relaxed">기재 내용이 있으면 <strong class="font-semibold text-ink-2">O(참여함)</strong>, 없으면 <strong class="font-semibold text-ink-2">X(참여하지 않음)</strong>으로 표시됩니다.</p>
+          <p class="text-base m-0 leading-relaxed">학생 1명당 1페이지(A4 세로)로 페이지 나누기가 설정됩니다.</p>
+          </div>
         </div>
       </div>
 
       <!-- Step 2: 미리보기 & 편집 -->
       <div v-else-if="step === 2">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 2. 미리보기 &amp; 편집</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 미리보기 &amp; 편집</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">
           활동 참여 여부를 확인하고
           <template v-if="previewEnabled">추출된 활동주제를 직접 수정한 뒤</template>
           내보내기 단계로 이동하세요.
@@ -344,31 +350,32 @@ async function doExport() {
           <table class="w-full border-collapse text-base">
             <thead>
             <tr>
-              <th class="px-3.5 py-2.5 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">활동명</th>
-              <th class="px-3.5 py-2.5 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">참여여부</th>
-              <th v-if="previewEnabled" class="px-3.5 py-2.5 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">활동주제</th>
+              <th class="px-3 py-3 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">활동명</th>
+              <th class="px-3 py-3 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">참여여부</th>
+              <th v-if="previewEnabled" class="px-3 py-3 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">활동주제</th>
             </tr>
             </thead>
             <tbody>
             <template v-for="group in previewGroups" :key="group.studentId">
-              <tr class="bg-blue/[0.07]">
-                <td :colspan="previewEnabled ? 3 : 2" class="px-3.5 py-2 text-base text-blue-2 border-t border-blue/20 border-b border-blue/12">
+              <tr class="bg-base">
+                <td :colspan="previewEnabled ? 3 : 2" class="px-3 py-2 text-base font-medium text-ink-2 border-t border-line border-b border-line">
                   {{ group.grade }}학년 {{ group.classNum }}반 {{ group.number }}번 &nbsp;
-                  <strong class="font-bold text-blue-2">{{ group.name }}</strong>
+                  <strong class="font-semibold text-ink">{{ group.name }}</strong>
                 </td>
               </tr>
               <tr v-for="row in group.rows" :key="row.activityId">
-                <td :class="['px-3.5 py-[7px] border-b border-line/60 text-ink align-middle min-w-[100px]', !row.hasContent && 'opacity-[0.45]']">
+                <td :class="['px-3 py-1.5 border-b border-line/60 text-ink align-middle min-w-[100px]', !row.hasContent && 'opacity-[0.45]']">
                   {{ row.activityName }}
                 </td>
-                <td :class="['px-3.5 py-[7px] border-b border-line/60 align-middle text-center font-bold w-[60px]', !row.hasContent && 'opacity-[0.45]', row.hasContent ? 'text-green' : 'text-ink-4']">
+                <td :class="['px-3 py-1.5 border-b border-line/60 align-middle text-center font-semibold w-[60px]', !row.hasContent && 'opacity-[0.45]', row.hasContent ? 'text-green' : 'text-ink-4']">
                   {{ row.hasContent ? 'O' : 'X' }}
                 </td>
-                <td v-if="previewEnabled" :class="['px-3.5 py-[7px] border-b border-line/60 align-middle min-w-[180px]', !row.hasContent && 'opacity-[0.45]']">
+                <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line/60 align-middle min-w-[180px]', !row.hasContent && 'opacity-[0.45]']">
                   <textarea
                       v-if="row.hasContent"
                       v-model="row.topic"
-                      class="w-full bg-surface border border-line-2 rounded-md px-2.5 py-[5px] text-ink text-base outline-none transition-colors box-border leading-[1.4] min-h-5 resize-y whitespace-pre-wrap focus:border-blue/60 placeholder:text-ink-4"
+                      class="ui-input h-auto py-2 resize-y whitespace-pre-wrap"
+                      :aria-label="`활동주제: ${group.name} - ${row.activityName}`"
                       rows="2"
                       placeholder="활동주제 입력…"
                   />
@@ -382,36 +389,37 @@ async function doExport() {
 
       <!-- Step 3: 내보내기 실행 -->
       <div v-else-if="step === 3">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 3. 내보내기 실행</h3>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 내보내기 실행</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">설정을 확인한 뒤 체크리스트 엑셀 파일로 내보내세요.</p>
 
         <div v-if="!exportResult">
           <!-- 요약 박스 -->
           <div class="border border-line rounded-btn overflow-hidden mb-6">
-            <div class="grid gap-3 px-4 py-[11px] border-b border-line/70 last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">영역</span>
               <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
             </div>
-            <div class="grid gap-3 px-4 py-[11px] border-b border-line/70 last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">학생 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}명</span>
             </div>
-            <div class="grid gap-3 px-4 py-[11px] border-b border-line/70 last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">활동 수</span>
               <span class="text-base text-ink-2">{{ gridData?.activities.length ?? 0 }}개</span>
             </div>
-            <div class="grid gap-3 px-4 py-[11px] border-b border-line/70 last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">예상 페이지 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}페이지 (학생 1명 = 1페이지)</span>
             </div>
-            <div class="grid gap-3 px-4 py-[11px] border-b border-line/70 last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">한 줄 미리보기</span>
               <span class="text-base text-ink-2">{{ previewEnabled ? '활성화 (활동주제 포함)' : '비활성화' }}</span>
             </div>
           </div>
 
           <!-- 면책 안내 박스 -->
-          <div class="flex gap-2.5 items-start mt-3.5 mb-6 px-3.5 py-3 border border-amber/30 bg-amber/[0.08] rounded-lg">
-            <!-- badge: 안내 아이콘 뱃지 --><span class="text-amber flex-shrink-0 mt-[3px] text-sm inline-flex items-center justify-center w-[22px] h-[22px] border border-amber/30 rounded-full">ℹ</span>
+          <div class="flex gap-3 items-start bg-glass-hover text-ink-3 rounded-btn px-4 py-3 mt-3 mb-6">
+            <Info :size="18" class="text-ink-4 shrink-0 mt-0.5" aria-hidden="true"/>
             <div class="flex flex-col gap-1.5">
               <p class="m-0 text-base text-ink-2 leading-relaxed">
                 이 파일은 학교생활기록부 작성을 돕기 위한 <strong>참고용 자료</strong>입니다.<br>
@@ -422,10 +430,10 @@ async function doExport() {
             </div>
           </div>
 
-          <p v-if="exportError" class="text-base text-red mt-3 m-0">{{ exportError }}</p>
+          <p role="alert" v-if="exportError" class="text-base text-red mt-3 m-0">{{ exportError }}</p>
 
-          <button
-              class="px-7 py-2.5 bg-blue/15 border border-blue/40 rounded-lg text-blue-2 text-base font-semibold cursor-pointer transition-[background-color,color] enabled:hover:bg-blue/25 enabled:hover:text-ink-2 disabled:opacity-40 disabled:cursor-not-allowed"
+          <button type="button"
+              class="btn-primary"
               :disabled="exporting"
               @click="doExport"
           >
@@ -437,21 +445,21 @@ async function doExport() {
       <!-- Step 4: 완료 -->
       <div v-else-if="step === 4" class="flex flex-col items-center gap-4 py-12">
         <div class="text-[40px] text-green">✓</div>
-        <p class="text-xl font-bold text-ink m-0">내보내기 완료</p>
+        <p class="text-xl font-semibold text-ink m-0">내보내기 완료</p>
         <div class="flex gap-8">
           <div class="flex flex-col items-center gap-1">
-            <span class="text-[28px] font-bold text-blue-2">{{ exportResult.pageCount }}</span>
+            <span class="text-[28px] font-semibold text-ink">{{ exportResult.pageCount }}</span>
             <span class="text-base text-ink-5">페이지</span>
           </div>
         </div>
-        <p class="text-base text-ink-5 m-0">{{ exportResult.fileName }}</p>
-        <div class="flex gap-2.5 mt-2">
-          <button
-              class="px-6 py-[9px] bg-blue/[0.12] border border-blue/35 rounded-lg text-blue-2 text-base cursor-pointer transition-[background-color,color] hover:bg-blue/[0.22] hover:text-ink-2"
+        <p class="text-base text-ink-4 m-0">{{ exportResult.fileName }}</p>
+        <div class="flex gap-3 mt-2">
+          <button type="button"
+              class="btn-secondary"
               @click="revealItemInDir(exportResult.filePath)"
           >파일 확인</button>
-          <button
-              class="px-6 py-[9px] bg-transparent border border-line rounded-lg text-ink-5 text-base cursor-pointer transition-[background-color,color] hover:bg-line hover:text-ink-3"
+          <button type="button"
+              class="btn-secondary"
               @click="resetWizard"
           >새로 내보내기</button>
         </div>

@@ -28,9 +28,9 @@ async function openRelease() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4.5">
+  <div class="flex flex-col gap-4">
     <!-- 확인 중 -->
-    <div v-if="update.status === 'checking'" class="flex flex-col items-center gap-4.5 py-7 text-ink-4 text-base">
+    <div v-if="update.status === 'checking'" class="flex flex-col items-center gap-4 py-7 text-ink-4 text-base">
       <div class="w-7 h-7 border-2 border-line-2 border-t-blue rounded-full animate-spin"/>
       <p class="m-0">최신 버전을 확인하는 중…</p>
     </div>
@@ -38,7 +38,7 @@ async function openRelease() {
     <!-- 최신 버전 -->
     <div
         v-else-if="update.status === 'latest'"
-        class="flex items-start gap-3.5 py-4.5 px-5 rounded-btn border bg-green/[0.08] border-green/30 text-green"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-green/[0.08] border-green/20 text-green"
     >
       <Check :size="24" class="shrink-0 mt-px"/>
       <div>
@@ -50,7 +50,7 @@ async function openRelease() {
     <!-- 새 버전 있음 -->
     <div
         v-else-if="update.status === 'found'"
-        class="flex items-start gap-3.5 py-4.5 px-5 rounded-btn border bg-amber/[0.08] border-amber/30 text-amber"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-amber/[0.08] border-amber/20 text-amber"
     >
       <AlertTriangle :size="24" class="shrink-0 mt-px"/>
       <div>
@@ -62,7 +62,7 @@ async function openRelease() {
     <!-- 오류 -->
     <div
         v-else-if="update.status === 'error'"
-        class="flex items-start gap-3.5 py-4.5 px-5 rounded-btn border bg-red/[0.08] border-red/30 text-red"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-red/[0.08] border-red/20 text-red"
     >
       <CircleAlert :size="24" class="shrink-0 mt-px"/>
       <div>
@@ -74,16 +74,16 @@ async function openRelease() {
     </div>
 
     <div v-if="update.status !== 'checking'" class="flex gap-2.5">
-      <button
+      <button type="button"
           v-if="update.status === 'found'"
-          class="flex items-center justify-center gap-2.5 flex-1 py-3.5 px-5 rounded-btn text-base font-medium cursor-pointer border-none bg-blue text-white transition-[background-color,transform] hover:bg-blue-2 active:scale-[0.98]"
+          class="btn-primary flex-1"
           @click="openRelease"
       >
         <Download :size="18"/>
         GitHub에서 내려받기
       </button>
-      <button
-          class="flex-1 py-3.5 px-5 rounded-btn text-base font-medium cursor-pointer bg-transparent border border-line text-ink-3 transition-colors hover:bg-line hover:text-ink"
+      <button type="button"
+          class="btn-secondary flex-1"
           @click="update.checkUpdate()"
       >
         다시 확인

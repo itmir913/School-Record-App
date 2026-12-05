@@ -1,11 +1,12 @@
 <script setup>
-import {computed} from 'vue'
+import {computed, onBeforeUnmount, ref} from 'vue'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {
   BookOpen,
   BookMarked,
-  ChevronLeft,
-  ChevronRight,
+  Camera,
+  Check,
+  CircleAlert,
   ClipboardList,
   Download,
   FolderOpen,
@@ -22,6 +23,7 @@ import {
 } from '@lucide/vue'
 import {WebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {useUpdateStore} from '../stores/updateStore.js'
+import {useSnapshotStore} from '../stores/snapshot.js'
 
 const props = defineProps({
   collapsed: Boolean,
@@ -29,18 +31,53 @@ const props = defineProps({
   filePath: String,
 })
 
-const emit = defineEmits(['update:collapsed', 'select', 'openSnapshot'])
+const emit = defineEmits(['update:collapsed', 'select', 'snapshot-error'])
 
 const update = useUpdateStore()
+const snapshotStore = useSnapshotStore()
+
+// 빠른 저장: 메모 없이 즉시 스냅샷을 만든다. 결과는 아이콘(성공=초록 체크,
+// 실패=빨간 경고)과 aria-live로 알리고, 실패는 작업 화면 배너에도 띄운다.
+const quickState = ref('idle') // idle | saving | done | error
+const quickError = ref('')
+const quickAnnounce = ref('')
+let quickTimer = null
+
+function resetQuickLater(ms) {
+  clearTimeout(quickTimer)
+  quickTimer = setTimeout(() => {
+    quickState.value = 'idle'
+    quickError.value = ''
+    quickAnnounce.value = ''
+  }, ms)
+}
+
+async function quickSave() {
+  if (quickState.value === 'saving') return
+  clearTimeout(quickTimer)
+  quickState.value = 'saving'
+  quickError.value = ''
+  quickAnnounce.value = ''
+  try {
+    await snapshotStore.createSnapshot('')
+    quickState.value = 'done'
+    quickAnnounce.value = '스냅샷을 저장했습니다'
+    resetQuickLater(1500)
+  } catch (e) {
+    quickState.value = 'error'
+    quickError.value = String(e)
+    quickAnnounce.value = `스냅샷을 저장하지 못했습니다. ${e}`
+    emit('snapshot-error', String(e))
+    resetQuickLater(4000)
+  }
+}
+
+onBeforeUnmount(() => clearTimeout(quickTimer))
 
 const fileName = computed(() => {
   if (!props.filePath) return ''
   return props.filePath.replace(/\\/g, '/').split('/').pop()
 })
-
-function toggle() {
-  emit('update:collapsed', !props.collapsed)
-}
 
 function select(section) {
   emit('select', section)
@@ -77,14 +114,14 @@ const navGroups = [
   },
   {
     items: [
-      {id: 'student', label: '학생(Students)', icon: Users},
-      {id: 'area', label: '영역(Area)', icon: Layers},
-      {id: 'activity', label: '활동(Activity)', icon: BookOpen},
+      {id: 'student', hue: 'hue-student', label: '학생(Students)', icon: Users},
+      {id: 'area', hue: 'hue-area', label: '영역(Area)', icon: Layers},
+      {id: 'activity', hue: 'hue-activity', label: '활동(Activity)', icon: BookOpen},
     ],
   },
   {
     items: [
-      {id: 'record', label: '생기부 작성(Write)', icon: PenLine},
+      {id: 'record', hue: 'hue-record', label: '생기부 작성(Write)', icon: PenLine},
     ],
   },
   {
@@ -103,78 +140,90 @@ const navGroups = [
 ]
 </script>
 
+
 <template>
   <aside
-      class="flex flex-col min-h-screen bg-sidebar border-r border-line-2 text-ink-3 transition-[width] duration-250 ease-linear overflow-hidden shrink-0"
+      class="flex flex-col glass-soft border-r border-glass-edge text-ink-3 transition-[width] duration-150 ease-out overflow-hidden shrink-0"
       :class="collapsed ? 'w-15' : 'w-60'"
   >
 
-    <!-- 상단: 타이틀 + 토글 -->
-    <div class="flex items-center justify-between px-3 border-b border-line-2 h-15 gap-2">
-      <div v-if="!collapsed" class="flex items-center gap-2.5 overflow-hidden whitespace-nowrap">
-        <span class="text-base font-bold text-amber bg-amber/12 border border-amber/25 rounded-[5px] py-px px-1.5 shrink-0">에디터</span>
-        <span class="text-lg font-semibold text-ink-2 whitespace-nowrap">학교생활기록부</span>
-      </div>
-      <button
-          class="flex items-center justify-center w-8 h-8 shrink-0 rounded-lg bg-transparent border-none text-ink-5 cursor-pointer transition-colors ml-auto hover:bg-line hover:text-ink-3"
-          @click="toggle"
-          :title="collapsed ? '사이드바 열기' : '사이드바 접기'"
-      >
-        <ChevronLeft v-if="!collapsed" :size="18"/>
-        <ChevronRight v-else :size="18"/>
-      </button>
-    </div>
-
-    <!-- 네비게이션 -->
-    <nav class="scrollbar-hidden flex-1 py-2.5 px-2 flex flex-col gap-0.5 overflow-y-auto">
+    <!--
+      항목 키는 h-9(36px)다. 창 높이 720에서 제목줄을 뺀 676px 안에 내보내기·체크리스트까지
+      스크롤 없이 보여야 하는데, 모든 항목을 h-control(40px)로 두면 그 높이를 넘는다.
+      대신 모든 항목(위·아래)을 같은 키·여백·글자로 맞춰 한 계열로 보이게 한다.
+    -->
+    <nav aria-label="섹션" class="scrollbar-hidden flex-1 py-1.5 px-2 flex flex-col overflow-y-auto">
       <template v-for="(group, gi) in navGroups" :key="gi">
-        <div v-if="gi > 0" class="sidebar-divider my-2 mx-1"/>
-        <button
+        <div v-if="gi > 0" class="sidebar-divider my-1.5 mx-1 shrink-0"/>
+        <button type="button"
             v-for="item in group.items"
             :key="item.id"
-            class="flex items-center gap-2.5 w-full rounded-btn bg-transparent border-none cursor-pointer text-base font-medium text-left whitespace-nowrap transition-colors"
+            class="sb-item"
             :class="[
-              collapsed ? 'justify-center p-2.25' : 'py-2.25 px-2.5',
-              activeSection === item.id
-                ? 'bg-blue/20 text-blue-2 hover:bg-blue/30 hover:text-ink-2'
-                : 'text-ink-3 hover:bg-line hover:text-ink'
+              collapsed ? 'justify-center' : '',
+              activeSection === item.id ? 'sb-item--active' : '',
+              item.hue,
             ]"
+            :aria-current="activeSection === item.id ? 'page' : undefined"
+            :aria-label="collapsed ? item.label : undefined"
             @click="item.id === 'manual' ? openManual() : select(item.id)"
             :title="collapsed ? item.label : ''"
         >
-          <component :is="item.icon" :size="20" class="shrink-0"/>
-          <span v-if="!collapsed">{{ item.label }}</span>
+          <component :is="item.icon" :size="20" class="sb-icon shrink-0"/>
+          <span v-if="!collapsed" class="truncate">{{ item.label }}</span>
         </button>
       </template>
     </nav>
 
     <!-- 하단: 파일 정보 + 저장 -->
-    <div class="flex flex-col px-2 pb-2 pt-0 gap-1.25">
-      <div class="h-px bg-line-2 mb-2"/>
+    <div class="flex flex-col px-2 pb-1.5 pt-0">
+      <div class="sidebar-divider mb-1.5 mx-1"/>
 
       <!-- 파일 경로 버튼 -->
-      <button
+      <button type="button"
           v-if="fileName"
-          class="flex items-center gap-2 w-full rounded-btn bg-transparent border-none text-ink-3 font-medium cursor-pointer text-left whitespace-nowrap overflow-hidden transition-colors hover:bg-line hover:text-ink-2"
-          :class="collapsed ? 'justify-center p-2' : 'py-2 px-2.5'"
+          class="sb-item"
+          :class="collapsed ? 'justify-center' : ''"
           @click="openFolder"
           :title="filePath"
       >
-        <FolderOpen :size="20" class="shrink-0"/>
-        <span v-if="!collapsed">{{ fileName }}</span>
+        <FolderOpen :size="20" class="sb-icon shrink-0"/>
+        <span v-if="!collapsed" class="truncate">{{ fileName }}</span>
       </button>
 
-      <!-- 스냅샷 버튼 -->
-      <button
-          v-if="fileName"
-          class="flex items-center gap-2 w-full rounded-btn bg-transparent border-none text-ink-3 font-medium cursor-pointer text-left whitespace-nowrap overflow-hidden transition-colors hover:bg-line hover:text-ink-2"
-          :class="collapsed ? 'justify-center p-2' : 'py-2 px-2.5'"
-          @click="$emit('openSnapshot')"
-          title="스냅샷 관리"
-      >
-        <GitBranch :size="20" class="shrink-0"/>
-        <span v-if="!collapsed">스냅샷(Snapshot)</span>
-      </button>
+      <!-- 스냅샷: 화면 이동 버튼과 빠른 저장 버튼을 나란히 둔다(버튼 안 버튼 금지).
+           행 키는 다른 항목과 같은 h-9라 접힘·펼침에 따라 아래가 밀리지 않는다. -->
+      <div v-if="fileName" class="flex items-center gap-1 h-9 shrink-0">
+        <button
+            type="button"
+            class="sb-item flex-1 min-w-0"
+            :class="[
+              collapsed ? 'justify-center' : '',
+              activeSection === 'snapshot' ? 'sb-item--active' : ''
+            ]"
+            :aria-current="activeSection === 'snapshot' ? 'page' : undefined"
+            @click="select('snapshot')"
+            title="스냅샷(Snapshot)"
+        >
+          <GitBranch :size="20" class="sb-icon shrink-0"/>
+          <span v-if="!collapsed" class="truncate">스냅샷(Snapshot)</span>
+        </button>
+        <button
+            v-if="!collapsed"
+            type="button"
+            class="btn-ghost-sm shrink-0"
+            :disabled="quickState === 'saving'"
+            :aria-busy="quickState === 'saving'"
+            aria-label="지금 스냅샷 저장"
+            :title="quickState === 'error' ? `저장 실패: ${quickError}` : '지금 스냅샷 저장'"
+            @click="quickSave"
+        >
+          <Check v-if="quickState === 'done'" :size="18" class="text-green"/>
+          <CircleAlert v-else-if="quickState === 'error'" :size="18" class="text-red"/>
+          <Camera v-else :size="18"/>
+        </button>
+        <span class="sr-only" aria-live="polite">{{ quickAnnounce }}</span>
+      </div>
 
       <!-- 업데이트 확인 버튼 -->
       <!--
@@ -182,22 +231,20 @@ const navGroups = [
         (자동 조회 없음 — PRIVACY.md 참고), 시작 화면에서 확인해 둔 결과가 있으면
         파일을 연 뒤에도 여기에 남는다.
       -->
-      <button
-          class="relative flex items-center gap-2 w-full rounded-btn bg-transparent border-none font-medium cursor-pointer text-left whitespace-nowrap overflow-hidden transition-colors"
+      <button type="button"
+          class="sb-item relative"
           :class="[
-            collapsed ? 'justify-center p-2' : 'py-2 px-2.5',
-            activeSection === 'update'
-              ? 'bg-blue/20 text-blue-2 hover:bg-blue/30 hover:text-ink-2'
-              : 'text-ink-3 hover:bg-line hover:text-ink-2'
+            collapsed ? 'justify-center' : '',
+            activeSection === 'update' ? 'sb-item--active' : ''
           ]"
           @click="select('update')"
-          title="업데이트 확인"
+          title="업데이트(Update)"
       >
-        <RefreshCw :size="20" class="shrink-0"/>
-        <span v-if="!collapsed">업데이트 확인</span>
+        <RefreshCw :size="20" class="sb-icon shrink-0"/>
+        <span v-if="!collapsed" class="truncate">업데이트(Update)</span>
         <span
             v-if="!collapsed && update.status === 'found'"
-            class="ml-auto shrink-0 text-base font-semibold text-amber bg-amber/15 border border-amber/35 rounded-[5px] py-px px-1.5"
+            class="badge badge--amber ml-auto shrink-0"
         >New</span>
         <span
             v-else-if="collapsed && update.status === 'found'"
@@ -206,20 +253,36 @@ const navGroups = [
       </button>
 
       <!-- 설정 버튼 -->
-      <button
-          class="flex items-center gap-2 w-full rounded-btn bg-transparent border-none font-medium cursor-pointer text-left whitespace-nowrap overflow-hidden transition-colors"
+      <button type="button"
+          class="sb-item"
           :class="[
-            collapsed ? 'justify-center p-2' : 'py-2 px-2.5',
-            activeSection === 'settings'
-              ? 'bg-blue/20 text-blue-2 hover:bg-blue/30 hover:text-ink-2'
-              : 'text-ink-3 hover:bg-line hover:text-ink-2'
+            collapsed ? 'justify-center' : '',
+            activeSection === 'settings' ? 'sb-item--active' : ''
           ]"
           @click="select('settings')"
           title="설정(Settings)"
       >
-        <Settings :size="20" class="shrink-0"/>
-        <span v-if="!collapsed">설정(Settings)</span>
+        <Settings :size="20" class="sb-icon shrink-0"/>
+        <span v-if="!collapsed" class="truncate">설정(Settings)</span>
       </button>
     </div>
   </aside>
 </template>
+
+<style scoped>
+.sb-item {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%; height: 2.25rem; padding: 0 0.75rem;
+  flex-shrink: 0; border: none; border-radius: var(--radius-btn); background: transparent; cursor: pointer;
+  font-size: 1rem; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden;
+  color: var(--c-ink-3); transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.sb-item:hover,
+.sb-item--active {
+  background-color: var(--c-glass-hover);
+  color: var(--c-ink);
+}
+.sb-item--active .sb-icon {
+  /* 영역 항목은 그 영역의 도메인 색조, 나머지는 강조색 */
+  color: var(--hue, var(--c-ink));
+}
+</style>

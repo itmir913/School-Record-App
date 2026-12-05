@@ -1,12 +1,10 @@
 ﻿<script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {useReplaceRuleStore} from '../stores/replaceRule'
 import {useAreaStore} from '../stores/area'
 import DiffView from '../components/DiffView.vue'
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Pencil,
   Play,
@@ -18,6 +16,10 @@ import {
   X,
 } from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
+import UiStepper from '../components/ui/UiStepper.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
 
 const ruleStore = useReplaceRuleStore()
 const areaStore = useAreaStore()
@@ -89,7 +91,17 @@ async function adjustPriority(rule, delta) {
   }
 }
 
+// 삭제는 2단계 확인: 삭제 버튼 → 같은 행에 취소/확인
+const confirmingDeleteId = ref(null)
+
+async function askDelete(id) {
+  confirmingDeleteId.value = id
+  await nextTick()
+  document.querySelector('[data-confirm-delete]')?.focus()
+}
+
 async function deleteRule(id) {
+  confirmingDeleteId.value = null
   operationError.value = ''
   try {
     await ruleStore.deleteRule(id)
@@ -137,22 +149,11 @@ async function submitAdd() {
 const scopeMode = ref('all')        // 'all' | 'specific'
 const selectedAreaIds = ref([])
 
-function toggleArea(id) {
-  if (scopeMode.value !== 'specific') return
-  const idx = selectedAreaIds.value.indexOf(id)
-  if (idx === -1) selectedAreaIds.value.push(id)
-  else selectedAreaIds.value.splice(idx, 1)
-}
-
-function isAreaSelected(id) {
-  return selectedAreaIds.value.includes(id)
-}
-
 watch(scopeMode, () => {
   selectedAreaIds.value = []
 })
 
-// selectedAreaIds는 push/splice로 바뀌므로 복사본을 감시한다.
+// selectedAreaIds는 선택 카드가 새 배열로 바꾸지만, 제자리 변경에도 대비해 복사본을 감시한다.
 watch(() => [scopeMode.value, [...selectedAreaIds.value]], invalidatePreview)
 
 // ── 위저드 네비게이션 ─────────────────────────────────────────
@@ -284,10 +285,10 @@ onMounted(async () => {
   <div class="flex flex-col h-full overflow-hidden box-border">
 
     <!-- 헤더 -->
-    <div class="flex items-center justify-between px-10 pt-9 pb-6 border-b border-line shrink-0">
-      <div class="flex flex-col">
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">텍스트 치환(Replace)</h2>
-        <p class="text-base text-ink-3 m-0">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
+    <div class="page-hdr">
+      <div class="flex flex-col min-w-0">
+        <h2 class="page-title">텍스트 치환(Replace)</h2>
+        <p class="page-desc truncate">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
       </div>
     </div>
 
@@ -303,26 +304,26 @@ onMounted(async () => {
 
       <!-- ─── Step 1: 규칙 관리 ─────────────────────────────── -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
 
-        <div class="bg-surface border border-line rounded-[10px] p-4">
+        <div class="card">
           <div class="flex items-center justify-between mb-3">
-            <span class="text-lg font-semibold text-ink-4 uppercase tracking-[0.05em]">치환 규칙 목록</span>
+            <span class="text-lg font-semibold text-ink-4">치환 규칙 목록</span>
             <div class="flex items-center gap-2">
-              <button
-                  class="relative inline-flex items-center gap-[5px] py-1.5 px-3 rounded-[6px] border border-line-2 text-base cursor-pointer transition-colors bg-raised text-ink-4 hover:bg-blue/10 hover:border-blue/40"
+              <button type="button"
+                  class="btn-secondary relative"
                   :disabled="isUpdatingRules"
                   title="새로 추가된 기본 규칙을 반영합니다"
                   @click="onApplyRuleUpdate"
               >
                 <span v-if="ruleStore.needsRuleUpdate"
-                      class="absolute -top-[3px] -right-[3px] w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
+                      class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
                 <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingRules }"/>
                 기본 규칙 갱신
               </button>
-              <button
-                  class="inline-flex items-center gap-[5px] py-1.5 px-3 rounded-[6px] border border-blue/30 text-base cursor-pointer transition-colors bg-blue/20 text-blue-2 hover:bg-blue/[0.35]"
+              <button type="button"
+                  class="btn-secondary"
                   @click="showAddForm = !showAddForm"
               >
                 <Plus :size="14"/>
@@ -332,128 +333,118 @@ onMounted(async () => {
           </div>
 
           <!-- 추가 폼 -->
-          <div v-if="showAddForm" class="flex items-center gap-2 flex-wrap p-3 bg-raised rounded-lg mb-2.5">
+          <div v-if="showAddForm" class="flex items-center gap-2 flex-wrap p-3 bg-raised rounded-btn mb-3">
             <input
                 v-model="newRule.oldText"
-                class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-1 min-w-[80px] focus:border-blue"
+                aria-label="새 규칙: 찾을 텍스트"
+                class="ui-input flex-1 w-auto min-w-[80px]"
                 placeholder="찾을 텍스트"
                 @keydown.enter="submitAdd"
             />
             <span class="text-ink-5 shrink-0 text-base">→</span>
             <input
                 v-model="newRule.newText"
-                class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-1 min-w-[80px] focus:border-blue"
+                aria-label="새 규칙: 바꿀 텍스트"
+                class="ui-input flex-1 w-auto min-w-[80px]"
                 placeholder="바꿀 텍스트"
                 @keydown.enter="submitAdd"
             />
-            <input
-                v-model.number="newRule.priority"
-                type="number"
-                class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-[0_0_68px] min-w-[68px] focus:border-blue"
-                placeholder="우선순위"
-                @keydown.enter="submitAdd"
-            />
-            <label class="flex items-center gap-1 text-base text-ink-5 whitespace-nowrap cursor-pointer shrink-0">
-              <input type="checkbox" v-model="newRule.isRegex"/>
-              정규식
-            </label>
+            <UiStepper v-model="newRule.priority" size="sm" :min="0" label="새 규칙 우선순위" class="shrink-0"/>
+            <UiCheck v-model="newRule.isRegex" class="shrink-0">정규식</UiCheck>
             <button
-                class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent text-green cursor-pointer transition-[background-color,color] shrink-0 hover:bg-green/10"
-                @click="submitAdd" title="추가"
+                type="button"
+                class="btn-ghost-sm"
+                @click="submitAdd" title="추가" aria-label="추가"
             >
               <Check :size="14"/>
             </button>
             <button
-                class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent text-red cursor-pointer transition-[background-color,color] shrink-0 hover:bg-red/10"
-                @click="showAddForm = false; addError = ''" title="취소"
+                type="button"
+                class="btn-ghost-sm"
+                @click="showAddForm = false; addError = ''" title="취소" aria-label="취소"
             >
               <X :size="14"/>
             </button>
-            <p v-if="addError" class="text-red text-base m-0 mt-1 w-full">{{ addError }}</p>
+            <p v-if="addError" role="alert" class="text-red text-base m-0 mt-1 w-full">{{ addError }}</p>
           </div>
 
-          <p v-if="ruleStore.error" class="text-red text-base m-0 mt-2">{{ ruleStore.error }}</p>
-          <p v-if="loadError" class="text-red text-base m-0 mt-2">{{ loadError }}</p>
-          <p v-if="operationError" class="text-red text-base m-0 mt-2">{{ operationError }}</p>
+          <p v-if="ruleStore.error" role="alert" class="text-red text-base m-0 mt-2">{{ ruleStore.error }}</p>
+          <p v-if="loadError" role="alert" class="text-red text-base m-0 mt-2">{{ loadError }}</p>
+          <p v-if="operationError" role="alert" class="text-red text-base m-0 mt-2">{{ operationError }}</p>
 
           <!-- 규칙 테이블 -->
-          <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="text-ink-4 text-base py-3.5 text-center">
+          <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="text-ink-4 text-base py-3 text-center">
             규칙이 없습니다. 추가 버튼으로 새 규칙을 만드세요.
           </div>
 
           <div v-else class="flex flex-col gap-0.5">
             <!-- 헤더 행 --><!-- table header: 규칙 목록 컬럼 헤더 -->
-            <div class="grid gap-2 items-center py-1 px-2.5 text-sm text-ink-5 uppercase tracking-[0.05em] grid-replace">
+            <div class="grid gap-2 items-center py-1 px-3 text-base text-ink-5 grid-replace">
               <span class="flex justify-center text-center">우선순위</span>
-              <span>찾을 텍스트</span>
+              <span class="text-right">찾을 텍스트</span>
               <span class="flex justify-center text-center">→</span>
               <span>바꿀 텍스트</span>
               <span class="flex justify-center text-center">활성화</span>
-              <span class="flex justify-center text-center">편집</span>
+              <span class="flex justify-end text-right">편집</span>
             </div>
 
             <div
                 v-for="rule in ruleStore.rules"
                 :key="rule.id"
-                class="grid gap-2 items-center py-2 px-2.5 rounded-[6px] transition-colors hover:bg-raised grid-replace"
+                class="grid gap-2 items-center py-2 px-3 rounded-chip transition-colors hover:bg-raised grid-replace"
                 :class="{ 'opacity-45': !rule.enabled }"
             >
               <!-- 인라인 편집 모드 -->
               <template v-if="editingId === rule.id">
                 <div class="col-span-full flex items-center gap-2 flex-wrap">
-                  <input v-model.number="editForm.priority" type="number"
-                         class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-[0_0_68px] min-w-[68px] focus:border-blue"
-                         title="우선순위"/>
-                  <input v-model="editForm.oldText"
-                         class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-1 min-w-[80px] focus:border-blue"
+                  <UiStepper v-model="editForm.priority" size="sm" :min="0" label="우선순위" class="shrink-0"/>
+                  <input v-model="editForm.oldText" aria-label="찾을 텍스트"
+                         class="ui-input flex-1 w-auto min-w-[80px]"
                          placeholder="찾을 텍스트"/>
                   <span class="text-ink-5 shrink-0 text-base">→</span>
-                  <input v-model="editForm.newText"
-                         class="bg-raised border border-line-2 rounded-[6px] text-ink-2 text-base py-1.5 px-2.5 outline-none flex-1 min-w-[80px] focus:border-blue"
+                  <input v-model="editForm.newText" aria-label="바꿀 텍스트"
+                         class="ui-input flex-1 w-auto min-w-[80px]"
                          placeholder="바꿀 텍스트"/>
-                  <label class="flex items-center gap-1 text-base text-ink-5 whitespace-nowrap cursor-pointer shrink-0">
-                    <input type="checkbox" v-model="editForm.isRegex"/>
-                    정규식
-                  </label>
+                  <UiCheck v-model="editForm.isRegex" class="shrink-0">정규식</UiCheck>
                   <button
-                      class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent text-green cursor-pointer shrink-0 hover:bg-green/10"
-                      @click="commitEdit(rule)" title="저장"
+                      type="button"
+                      class="btn-ghost-sm"
+                      @click="commitEdit(rule)" title="저장" aria-label="저장"
                   >
                     <Check :size="15"/>
                   </button>
                   <button
-                      class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent text-red cursor-pointer shrink-0 hover:bg-red/10"
-                      @click="cancelEdit" title="취소"
+                      type="button"
+                      class="btn-ghost-sm"
+                      @click="cancelEdit" title="취소" aria-label="취소"
                   >
                     <X :size="15"/>
                   </button>
                 </div>
-                <p v-if="editError" class="text-red text-base m-0 mt-1 w-full col-span-full">{{ editError }}</p>
+                <p v-if="editError" role="alert" class="text-red text-base m-0 mt-1 w-full col-span-full">{{ editError }}</p>
               </template>
 
               <!-- 표시 모드 -->
               <template v-else>
                 <!-- 우선순위 컨트롤 -->
-                <div class="flex flex-row items-center justify-center gap-1">
-                  <button
-                      class="flex items-center justify-center w-5 h-5 rounded-[3px] border-none bg-transparent text-ink-5 cursor-pointer hover:bg-raised hover:text-ink-4"
-                      :disabled="isAdjusting || rule.priority === 0" @click="adjustPriority(rule, -1)" title="우선순위 높이기"
-                  >
-                    <ChevronLeft :size="14"/>
-                  </button>
-                  <span class="text-base text-ink-5 min-w-[26px] text-center tabular-nums">{{ rule.priority }}</span>
-                  <button
-                      class="flex items-center justify-center w-5 h-5 rounded-[3px] border-none bg-transparent text-ink-5 cursor-pointer hover:bg-raised hover:text-ink-4"
-                      :disabled="isAdjusting" @click="adjustPriority(rule, 1)" title="우선순위 낮추기"
-                  >
-                    <ChevronRight :size="14"/>
-                  </button>
+                <div class="flex items-center justify-center">
+                  <!-- 값 변화량(±1)을 그대로 adjustPriority에 넘긴다. 숫자가 작을수록 먼저 실행 -->
+                  <UiStepper
+                      size="sm"
+                      :model-value="rule.priority"
+                      :min="0"
+                      :disabled="isAdjusting"
+                      :label="`우선순위: ${rule.old_text}`"
+                      :dec-label="`우선순위 높이기: ${rule.old_text}`"
+                      :inc-label="`우선순위 낮추기: ${rule.old_text}`"
+                      @update:model-value="v => adjustPriority(rule, v - rule.priority)"
+                  />
                 </div>
 
                 <!-- 찾을 텍스트 -->
                 <div class="flex items-center gap-1.5 overflow-hidden justify-end">
                   <span v-if="rule.is_regex"
-                        class="inline-block text-xs py-[1px] px-[5px] rounded-[4px] bg-blue/20 text-blue-2 font-semibold shrink-0 mr-1">정규식</span><!-- badge: 정규식 표시 뱃지 -->
+                        class="badge shrink-0 mr-1">정규식</span><!-- badge: 정규식 표시 뱃지 -->
                   <span class="text-red font-mono text-base whitespace-pre overflow-hidden text-ellipsis">{{ rule.old_text }}</span>
                   <span
                       v-if="rule.conflicts?.length > 0"
@@ -476,31 +467,39 @@ onMounted(async () => {
 
                 <!-- 활성화 토글 -->
                 <div class="flex items-center justify-center">
-                  <!-- badge: 활성화 토글 뱃지 -->
-                <button
-                      class="text-xs font-bold py-[3px] px-2 rounded-[5px] border-none cursor-pointer transition-colors"
-                      :class="rule.enabled ? 'bg-green/[0.15] text-green' : 'bg-ink-5/[0.15] text-ink-5'"
-                      @click="toggleEnabled(rule)"
-                      :title="rule.enabled ? '비활성화' : '활성화'"
-                  >
-                    {{ rule.enabled ? 'ON' : 'OFF' }}
-                  </button>
+                  <UiSwitch
+                      size="sm"
+                      :label="`규칙 사용: ${rule.old_text}`"
+                      :model-value="!!rule.enabled"
+                      @update:model-value="toggleEnabled(rule)"
+                  />
                 </div>
 
                 <!-- 액션 -->
                 <div class="flex items-center justify-end gap-1">
                   <button
-                      class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent text-ink-5 cursor-pointer transition-[background-color,color] shrink-0 hover:bg-raised hover:text-ink-2"
-                      @click="startEdit(rule)" title="편집"
+                      type="button"
+                      class="btn-ghost-sm"
+                      @click="startEdit(rule)" title="편집" :aria-label="`편집: ${rule.old_text}`"
                   >
                     <Pencil :size="15"/>
                   </button>
                   <button
-                      class="inline-flex items-center justify-center w-7 h-7 rounded-[5px] border-none bg-transparent cursor-pointer transition-[background-color,color] shrink-0 hover:bg-red/10"
-                      @click="deleteRule(rule.id)" title="삭제"
+                      type="button"
+                      class="btn-ghost-sm text-red"
+                      :aria-expanded="confirmingDeleteId === rule.id"
+                      @click="askDelete(rule.id)" title="삭제" :aria-label="`삭제: ${rule.old_text}`"
                   >
-                    <Trash2 :size="15" class="text-red/70"/>
+                    <Trash2 :size="15"/>
                   </button>
+                </div>
+
+                <!-- 삭제 확인: 행 폭이 좁아 바로 아래 전체 폭으로 펼친다 -->
+                <div v-if="confirmingDeleteId === rule.id"
+                     class="col-span-full flex items-center justify-end gap-2 pt-2">
+                  <span class="text-base text-ink-3 mr-auto">이 규칙을 삭제할까요?</span>
+                  <button type="button" class="btn-secondary" @click="confirmingDeleteId = null">취소</button>
+                  <button type="button" class="btn-danger-fill" data-confirm-delete @click="deleteRule(rule.id)">삭제</button>
                 </div>
               </template>
             </div>
@@ -509,67 +508,54 @@ onMounted(async () => {
       </div>
 
       <!-- ─── Step 2: 적용 범위 선택 ───────────────────────────── -->
-      <div v-if="step === 2">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 2. 적용 범위 선택</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">텍스트를 치환할 생기부 범위를 선택하세요.</p>
-
-        <!-- 모드 카드 2개: 전체 영역 / 특정 영역 -->
-        <div class="grid grid-cols-2 gap-3 mb-6">
-          <div
-              class="relative border-2 rounded-[10px] py-[18px] px-5 cursor-pointer flex flex-col gap-1.5 transition-[border-color,background-color] duration-200"
-              :class="scopeMode === 'all' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="scopeMode = 'all'"
-          >
-            <Check v-if="scopeMode === 'all'" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-            <span class="text-base font-semibold text-ink">전체 영역</span>
-            <span class="text-base text-ink-5">모든 생기부 기록에 치환을 적용합니다</span>
-          </div>
-          <div
-              class="relative border-2 rounded-[10px] py-[18px] px-5 cursor-pointer flex flex-col gap-1.5 transition-[border-color,background-color] duration-200"
-              :class="scopeMode === 'specific' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="scopeMode = 'specific'"
-          >
-            <Check v-if="scopeMode === 'specific'" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-            <span class="text-base font-semibold text-ink">특정 영역</span>
-            <span class="text-base text-ink-5">치환을 적용할 영역을 직접 선택합니다</span>
-          </div>
+      <div v-if="step === 2" class="flex flex-col gap-8">
+        <div>
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 적용 범위 선택</h3>
+          <p class="text-base text-ink-4 m-0">텍스트를 치환할 생기부 범위를 선택하세요.</p>
         </div>
 
-        <!-- 개별 영역 카드 그리드 -->
-        <div
-            class="mb-6 transition-opacity"
-            :class="{ 'opacity-35 pointer-events-none': scopeMode !== 'specific' }"
-        >
-          <p class="text-base text-ink-5 m-0 mb-3">치환을 적용할 영역 선택</p>
-          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-4">등록된 영역이 없습니다.</p>
-          <div v-else class="grid gap-3 grid-cards-200">
-            <div
+        <!-- 범위: 전체 영역 / 특정 영역 -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">범위</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <UiChoiceCard v-model="scopeMode" value="all" name="replace-scope"
+                          title="전체 영역" desc="모든 생기부 기록에 치환을 적용합니다"/>
+            <UiChoiceCard v-model="scopeMode" value="specific" name="replace-scope"
+                          title="특정 영역" desc="치환을 적용할 영역을 직접 선택합니다"/>
+          </div>
+        </section>
+
+        <!-- 개별 영역 (특정 영역일 때만 선택 가능) -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">치환을 적용할 영역 선택</h4>
+          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-4 m-0">등록된 영역이 없습니다.</p>
+          <div v-else class="grid grid-cards-220 gap-3">
+            <UiChoiceCard
                 v-for="area in areaStore.areas"
                 :key="area.id"
-                class="relative border-2 rounded-[10px] py-4 px-5 cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col gap-1.5"
-                :class="isAreaSelected(area.id) ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-                @click="toggleArea(area.id)"
-            >
-              <Check v-if="isAreaSelected(area.id)" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-              <span class="text-base font-semibold text-ink">{{ area.name }}</span>
-              <span class="text-base text-ink-5">활동 {{ area.activities.length }}개</span>
-            </div>
+                v-model="selectedAreaIds"
+                multiple
+                :value="area.id"
+                :disabled="scopeMode !== 'specific'"
+                :title="area.name"
+                :desc="`활동 ${area.activities.length}개`"
+            />
           </div>
-          <p v-if="scopeMode === 'specific' && selectedAreaIds.length > 0" class="text-base text-ink-5 mt-3">
+          <p v-if="scopeMode === 'specific' && selectedAreaIds.length > 0" class="text-base text-ink-5 m-0">
             {{ selectedAreaIds.length }}개 영역 선택됨
           </p>
-        </div>
+        </section>
       </div>
 
       <!-- ─── Step 3: 미리보기 및 적용 ─────────────────────────── -->
       <div v-if="step === 3">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 3. 미리보기 및 적용</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">변경될 항목을 미리 확인한 후 치환을 적용하세요.</p>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 미리보기 및 적용</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">변경될 항목을 미리 확인한 후 치환을 적용하세요.</p>
 
         <!-- 버튼 행 -->
         <div class="flex gap-2 mb-4">
-          <button
-              class="inline-flex items-center gap-[7px] py-[9px] px-5 rounded-lg border-none bg-blue/25 text-blue-2 text-base cursor-pointer transition-colors enabled:hover:bg-blue/40 disabled:opacity-40 disabled:cursor-not-allowed"
+          <button type="button"
+              class="btn-secondary"
               :disabled="isPreviewing"
               @click="runPreview"
           >
@@ -577,8 +563,8 @@ onMounted(async () => {
             {{ isPreviewing ? '미리보기 중...' : '미리보기' }}
           </button>
 
-          <button
-              class="inline-flex items-center gap-[7px] py-[9px] px-[22px] rounded-lg border-none bg-green/[0.18] text-green text-base font-semibold cursor-pointer transition-colors enabled:hover:bg-green/[0.28] disabled:opacity-40 disabled:cursor-not-allowed"
+          <button type="button"
+              class="btn-primary"
               :disabled="isApplying || previewItems.length === 0"
               @click="runApply"
           >
@@ -588,20 +574,20 @@ onMounted(async () => {
         </div>
 
         <!-- 스냅샷 권장 안내 -->
-        <div class="flex items-center gap-1.5 text-amber text-base mt-3 mb-3 py-[9px] px-3 bg-amber/[0.06] rounded-[6px] border border-amber/15">
+        <div class="flex items-center gap-1.5 text-amber text-base mt-3 mb-3 py-2 px-3 bg-amber/[0.06] rounded-chip border border-amber/15">
           <TriangleAlert :size="14"/>
           적용 전 스냅샷 생성을 권장합니다. (사이드바 하단 → 스냅샷)
         </div>
 
         <!-- 오류 -->
-        <div v-if="previewError" class="msg-error mb-4">{{ previewError }}</div>
+        <div v-if="previewError" role="alert" class="msg-error mb-4">{{ previewError }}</div>
 
         <!-- diff 목록 -->
-        <div v-if="previewItems.length > 0" class="bg-surface border border-line rounded-[10px] p-4">
+        <div v-if="previewItems.length > 0" class="card">
           <div class="flex items-center justify-between mb-3">
-            <span class="text-lg font-semibold text-ink-4 uppercase tracking-[0.05em]">
+            <span class="text-lg font-semibold text-ink-4">
               변경 예정 항목 {{ previewItems.length }}건
-              <span v-if="previewItems.length > PREVIEW_LIMIT && !showAllPreview" class="text-ink-5 text-base font-normal normal-case tracking-normal">
+              <span v-if="previewItems.length > PREVIEW_LIMIT && !showAllPreview" class="text-ink-5 text-base font-normal normal-case">
                 ({{ PREVIEW_LIMIT }}건만 표시)
               </span>
             </span>
@@ -617,9 +603,9 @@ onMounted(async () => {
             <DiffView :before="item.original" :after="item.result"/>
           </div>
 
-          <button
+          <button type="button"
               v-if="previewItems.length > PREVIEW_LIMIT && !showAllPreview"
-              class="inline-flex items-center gap-[5px] py-1.5 px-3 rounded-[6px] border border-line bg-transparent text-ink-5 text-base cursor-pointer transition-colors hover:bg-line hover:text-ink-4 mt-3"
+              class="inline-flex items-center gap-1 py-1.5 px-3 rounded-chip border border-line bg-transparent text-ink-5 text-base cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink-4 mt-3"
               @click="showAllPreview = true"
           >
             전체 {{ previewItems.length }}건 모두 보기
@@ -628,15 +614,15 @@ onMounted(async () => {
 
         <!-- 0건 결과 -->
         <div v-else-if="hasRanPreview && previewItems.length === 0 && applyResult === null && !previewError"
-             class="flex flex-col items-center gap-2 py-9 px-[18px] text-center border border-dashed border-green/20 bg-green/[0.03] rounded-lg">
+             class="flex flex-col items-center gap-2 py-9 px-4 text-center border border-dashed border-line-2 rounded-card">
           <SearchX :size="36" class="text-green/40"/>
           <p class="text-base font-semibold text-green m-0">변경될 항목이 없습니다</p>
-          <p class="text-base text-ink-5 m-0">활성화된 규칙과 일치하는 텍스트를 찾지 못했습니다.</p>
+          <p class="text-base text-ink-4 m-0">활성화된 규칙과 일치하는 텍스트를 찾지 못했습니다.</p>
         </div>
 
         <!-- 초기 안내 -->
         <div v-else-if="!hasRanPreview && !isPreviewing && applyResult === null && !previewError"
-             class="text-ink-4 text-base py-9 px-[18px] text-center border border-dashed border-line rounded-lg">
+             class="text-ink-4 text-base py-9 px-4 text-center border border-dashed border-line-2 rounded-card">
           미리보기를 실행하면 변경될 항목이 표시됩니다.
         </div>
       </div>
@@ -645,22 +631,22 @@ onMounted(async () => {
       <div v-if="step === 4">
         <div v-if="applyResult" class="flex flex-col items-center gap-4 py-12">
           <div class="text-[40px] text-green">✓</div>
-          <p class="text-xl font-bold text-ink m-0">텍스트 치환 완료</p>
+          <p class="text-xl font-semibold text-ink m-0">텍스트 치환 완료</p>
           <div class="flex gap-8">
             <div class="flex flex-col items-center gap-1">
-              <span class="text-[28px] font-bold text-blue-2">{{ applyResult.changed_count }}건 적용 완료</span>
+              <span class="text-[28px] font-semibold text-ink">{{ applyResult.changed_count }}건 적용 완료</span>
               <span class="text-base text-ink-5">(전체 {{ applyResult.total_count }}건 중)</span>
             </div>
           </div>
-          <div class="flex gap-2.5 mt-2">
-            <button
-                class="py-[9px] px-6 bg-transparent border border-line rounded-lg text-ink-5 text-base cursor-pointer transition-colors hover:bg-line hover:text-ink-3"
+          <div class="flex gap-3 mt-2">
+            <button type="button"
+                class="btn-secondary"
                 @click="resetWizard"
             >새로 치환하기</button>
           </div>
         </div>
 
-        <div v-else-if="applyError" class="msg-error">
+        <div v-else-if="applyError" role="alert" class="msg-error">
           {{ applyError }}
         </div>
       </div>

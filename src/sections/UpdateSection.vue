@@ -12,16 +12,16 @@ const update = useUpdateStore()
   <div class="flex flex-col h-full overflow-hidden box-border">
 
     <!-- 섹션 헤더 -->
-    <div class="flex items-start justify-between px-10 py-9 border-b border-line flex-shrink-0 gap-4">
-      <div>
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">업데이트 및 정보</h2>
-        <p class="text-base text-ink-3 m-0">
+    <div class="page-hdr">
+      <div class="min-w-0">
+        <h2 class="page-title">업데이트 및 정보</h2>
+        <p class="page-desc">
           최신 버전을 확인하고, 지금까지 무엇이 바뀌었는지 볼 수 있습니다.
         </p>
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-9">
+    <div class="page-body flex flex-col gap-8">
 
       <!-- 업데이트 -->
       <section class="flex flex-col gap-4">

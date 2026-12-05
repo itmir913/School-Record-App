@@ -40,7 +40,7 @@ function isNewGroup(list, idx) {
 
       <!-- 에러 -->
       <div v-else-if="activityStore.recordsError"
-           class="mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red/20 rounded-lg">
+           class="mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red/20 rounded-btn">
         <p class="text-base text-red/80 m-0">{{ activityStore.recordsError }}</p>
       </div>
 
@@ -54,11 +54,11 @@ function isNewGroup(list, idx) {
       <table v-else class="record-list-table border-separate border-spacing-0 w-full">
         <thead>
           <tr>
-            <th class="tbl-th w-14 min-w-14 text-center">학년</th>
-            <th class="tbl-th w-14 min-w-14 text-center">반</th>
-            <th class="tbl-th w-14 min-w-14 text-center">번호</th>
-            <th class="tbl-th w-24 min-w-24 text-center">이름</th>
-            <th class="tbl-th text-left">{{ activity.name }}</th>
+            <th class="tbl-th text-meta w-14 min-w-14 text-center">학년</th>
+            <th class="tbl-th text-meta w-14 min-w-14 text-center">반</th>
+            <th class="tbl-th text-meta w-14 min-w-14 text-center">번호</th>
+            <th class="tbl-th text-meta w-24 min-w-24 text-center">이름</th>
+            <th class="tbl-th text-meta text-left">{{ activity.name }}</th>
           </tr>
         </thead>
         <tbody>
@@ -81,7 +81,7 @@ function isNewGroup(list, idx) {
       <span class="text-base text-ink-5">
         총 {{ activityStore.activityRecords.length }}명
       </span>
-      <button class="btn-secondary" @click="emit('close')">닫기</button>
+      <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
     </template>
   </BaseModal>
 </template>
@@ -92,14 +92,12 @@ function isNewGroup(list, idx) {
   top: 0;
   z-index: 2;
   padding: 10px 12px;
-  font-size: 13px;
   font-weight: 600;
   color: var(--c-ink-2);
   background-color: var(--c-base);
   border-bottom: 1px solid var(--c-line);
   border-right: 1px solid var(--c-line);
   white-space: nowrap;
-  letter-spacing: 0.03em;
 }
 .tbl-th:last-child { border-right: none; }
 

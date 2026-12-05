@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import {computed} from 'vue'
 import {Users} from '@lucide/vue'
 
@@ -17,9 +17,9 @@ const areaBadgeText = computed(() => {
 
 const areaBadgeClass = computed(() => {
   const count = props.activity.areas.length
-  if (count === 0) return 'text-amber bg-amber/10 border-amber/30'
-  if (count > 1) return 'text-red bg-red/10 border-red/30'
-  return 'text-ink-3 bg-blue/12 border-blue/25'
+  if (count === 0) return 'badge--amber'
+  if (count > 1) return 'badge--red'
+  return 'hue-area hue-chip'
 })
 
 const recordCountText = computed(() => {
@@ -32,28 +32,26 @@ const recordCountEmpty = computed(() => (props.activity.record_count ?? 0) === 0
 </script>
 
 <template>
-  <div
-    class="bg-surface border border-line rounded-[14px] py-[18px] px-5 cursor-pointer transition-all duration-150 flex flex-col gap-3 hover:border-blue/50 hover:shadow-[0_4px_20px_color-mix(in_srgb,var(--c-blue)_10%,transparent)] group"
-    @click="emit('edit', activity)"
-  >
+  <div class="card hue-card hue-activity relative flex flex-col gap-3 group">
     <div class="flex flex-col gap-2 flex-1">
       <!-- badge: 영역 배정 상태 뱃지 -->
       <span
-        class="self-start text-sm font-semibold rounded px-[9px] py-0.5 whitespace-nowrap border"
+        class="badge self-start"
         :class="areaBadgeClass"
       >{{ areaBadgeText }}</span>
-      <h3 class="text-lg font-bold text-ink m-0 leading-[1.4]">{{ activity.name }}</h3>
+      <h3 class="text-lg font-semibold text-ink m-0 leading-snug">
+        <button type="button" class="text-left cursor-pointer bg-transparent border-0 p-0 after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue focus-visible:after:outline-offset-2" @click="emit('edit', activity)">{{ activity.name }}</button>
+      </h3>
     </div>
-    <div class="flex items-center justify-between pt-[10px] border-t border-line">
+    <div class="flex items-center justify-between pt-3 border-t border-line">
       <button
-        class="inline-flex items-center gap-[5px] px-[10px] py-[5px] rounded-lg border text-base font-medium cursor-pointer transition-colors duration-150"
-        :class="recordCountEmpty
-          ? 'border-line text-ink-5 bg-transparent cursor-default'
-          : 'border-green/25 bg-green/8 text-green hover:bg-green/15 hover:border-green/45'"
+        type="button"
+        class="relative z-10 btn-secondary tabular-nums"
+        :class="recordCountEmpty ? 'text-ink-5 cursor-default' : 'hue-record hue-chip'"
         :disabled="recordCountEmpty"
-        @click.stop="emit('view-records', activity)"
+        @click="emit('view-records', activity)"
       >
-        <Users :size="14"/>
+        <Users :size="16"/>
         {{ recordCountText }}
       </button>
       <span class="text-base text-transparent transition-colors duration-150 group-hover:text-ink-5">편집</span>

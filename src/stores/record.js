@@ -36,6 +36,16 @@ export const useRecordStore = defineStore('record', () => {
         }
     }
 
+    // 기록 화면을 떠날 때 부른다. 진행 중인 요청의 차례를 무효로 만들어, 화면을 떠난 뒤
+    // 도착한 응답이 gridData를 다시 채우지 못하게 한다. 다시 들어온 화면은 영역을 고르기
+    // 전이라 아무 요청도 보내지 않았으므로, 차례 번호만으로는 옛 응답을 막지 못한다.
+    function resetGrid() {
+        gridRequestSeq++
+        gridData.value = null
+        loading.value = false
+        error.value = ''
+    }
+
     async function upsertRecord(activityId, studentId, content) {
         await invoke('upsert_record', {activityId, studentId, content})
     }
@@ -74,5 +84,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, upsertRecord, fetchRecordHistory, saveHistorySnapshot, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, upsertRecord, fetchRecordHistory, saveHistorySnapshot, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

@@ -45,7 +45,7 @@ async function copyEmail() {
       <dd class="text-ink-2 m-0 flex items-center gap-2.5 flex-wrap">
         <span class="select-text break-all">{{ CONTACT_EMAIL }}</span>
         <button
-            class="flex items-center gap-1.5 py-1 px-2.5 rounded-lg border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-line hover:text-ink"
+            class="flex items-center gap-1.5 h-control px-3 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
             @click="copyEmail"
         >
           <Copy :size="14"/>
@@ -63,28 +63,28 @@ async function copyEmail() {
 
     <div class="flex gap-2.5 flex-wrap">
       <button
-          class="flex items-center gap-2 py-2.5 px-3.5 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-line hover:text-ink"
+          class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(HOMEPAGE)"
       >
         <ExternalLink :size="15"/>
         공식 페이지
       </button>
       <button
-          class="flex items-center gap-2 py-2.5 px-3.5 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-line hover:text-ink"
+          class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(REPOSITORY)"
       >
         <Code :size="15"/>
         GitHub
       </button>
       <button
-          class="flex items-center gap-2 py-2.5 px-3.5 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-line hover:text-ink"
+          class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(PRIVACY_URL)"
       >
         <ShieldCheck :size="15"/>
         개인정보처리방침
       </button>
       <button
-          class="flex items-center gap-2 py-2.5 px-3.5 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-line hover:text-ink"
+          class="flex items-center gap-2 h-control px-4 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
           @click="open(LICENSE_URL)"
       >
         <ExternalLink :size="15"/>

@@ -1,11 +1,10 @@
 ﻿<script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {save} from '@tauri-apps/plugin-dialog'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import {
   Check,
-  ChevronRight,
   FileDown,
   Loader2,
   Plus,
@@ -20,6 +19,8 @@ import {useFileStore} from '../stores/file'
 import {performInspection} from '../services/synonymService'
 import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
+import UiCheck from '../components/ui/UiCheck.vue'
+import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 
 const store = useSynonymStore()
 const areaStore = useAreaStore()
@@ -58,8 +59,17 @@ async function submitNewGroup() {
   }
 }
 
+// 그룹 삭제는 2단계 확인: 삭제 버튼 → 같은 자리에 취소/확인
+const confirmingGroupId = ref(null)
+
+async function askDeleteGroup(id) {
+  confirmingGroupId.value = id
+  await nextTick()
+  document.querySelector('[data-confirm-delete]')?.focus()
+}
+
 async function removeGroup(id) {
-  if (!confirm('그룹을 삭제하면 포함된 모든 단어도 삭제됩니다. 계속하시겠습니까?')) return
+  confirmingGroupId.value = null
   removeError.value = ''
   try {
     await store.deleteGroup(id)
@@ -190,17 +200,6 @@ const selectedWordCount = computed(() => {
 
 const scopeMode = ref('all')        // 'all' | 'specific'
 const selectedAreaIds = ref([])
-
-function toggleArea(id) {
-  if (scopeMode.value !== 'specific') return
-  const idx = selectedAreaIds.value.indexOf(id)
-  if (idx === -1) selectedAreaIds.value.push(id)
-  else selectedAreaIds.value.splice(idx, 1)
-}
-
-function isAreaSelected(id) {
-  return selectedAreaIds.value.includes(id)
-}
 
 watch(scopeMode, () => {
   selectedAreaIds.value = []
@@ -380,10 +379,10 @@ onMounted(() => {
   <div class="flex flex-col h-full overflow-hidden box-border">
 
     <!-- 헤더 -->
-    <div class="flex items-center justify-between px-10 pt-9 pb-6 border-b border-line shrink-0">
-      <div class="flex flex-col">
-        <h2 class="text-[22px] font-bold text-ink m-0 mb-1.5">유의어 점검(Inspect)</h2>
-        <p class="text-base text-ink-3 m-0">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
+    <div class="page-hdr">
+      <div class="flex flex-col min-w-0">
+        <h2 class="page-title">유의어 점검(Inspect)</h2>
+        <p class="page-desc truncate">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
     </div>
 
@@ -399,66 +398,81 @@ onMounted(() => {
 
       <!-- ─── Step 1: 유의어 그룹 관리 ─────────────────────── -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
 
         <!-- 로딩 -->
-        <div v-if="store.loading" class="flex items-center gap-2.5 py-8 text-ink-5 text-base">
+        <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">
           <Loader2 :size="22" class="animate-spin"/>
           불러오는 중...
         </div>
 
         <!-- 에러 -->
-        <div v-else-if="store.error" class="msg-error">{{ store.error }}</div>
+        <div v-else-if="store.error" role="alert" class="msg-error">{{ store.error }}</div>
 
         <template v-else>
 
           <!-- 그룹·단어 삭제 에러 -->
-          <div v-if="removeError" class="msg-error mb-3">{{ removeError }}</div>
+          <div v-if="removeError" role="alert" class="msg-error mb-3">{{ removeError }}</div>
 
+          <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0 mb-4">
+            아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.
+          </p>
           <!-- 그룹 카드 목록 -->
           <div class="flex flex-col gap-4 mb-6">
             <div v-for="group in store.groups" :key="group.id"
-                 class="bg-surface border border-line rounded-[10px] py-4 px-5 flex flex-col gap-3">
+                 class="card flex flex-col gap-3">
 
               <!-- 그룹 헤더 -->
-              <div class="flex items-center gap-2.5">
+              <div class="flex items-center gap-3">
                 <span class="text-base font-semibold text-ink flex-1">{{ group.name }}</span>
-                <!-- badge: 유의어 수 뱃지 --><span class="text-xs text-ink-5 bg-line py-[2px] px-2 rounded-xl">{{ group.items.length }}개</span>
+                <!-- badge: 유의어 수 뱃지 --><span class="badge">{{ group.items.length }}개</span>
+                <template v-if="confirmingGroupId === group.id">
+                  <span class="text-base text-ink-3">포함된 단어도 모두 삭제됩니다.</span>
+                  <button type="button" class="btn-secondary" @click="confirmingGroupId = null">취소</button>
+                  <button type="button" class="btn-danger-fill" data-confirm-delete @click="removeGroup(group.id)">삭제</button>
+                </template>
                 <button
-                    class="flex items-center justify-center w-7 h-7 border-none rounded-[6px] cursor-pointer bg-transparent text-red transition-colors hover:bg-red/[0.15]"
-                    @click="removeGroup(group.id)" title="그룹 삭제"
+                    v-else
+                    type="button"
+                    class="btn-danger"
+                    @click="askDeleteGroup(group.id)"
+                    :aria-label="`그룹 삭제: ${group.name}`"
                 >
-                  <Trash2 :size="14"/>
+                  <Trash2 :size="14" aria-hidden="true"/>
+                  그룹 삭제
                 </button>
               </div>
 
               <!-- 단어 chips -->
               <div class="flex flex-wrap gap-1.5 min-h-7">
                 <span v-for="item in group.items" :key="item.id"
-                      class="inline-flex items-center gap-1 bg-line border border-line-2 rounded-[20px] py-[3px] px-2.5 text-sm text-ink-2"> <!-- badge: 유의어 단어 칩 -->
+                      class="badge rounded-full gap-1"> <!-- badge: 유의어 단어 칩 -->
                   {{ item.word }}
-                  <button
-                      class="flex items-center bg-transparent border-none cursor-pointer text-ink-4 p-0 ml-0.5 transition-colors hover:text-red"
+                  <button type="button"
+                      class="btn-ghost-sm"
+                      :aria-label="`단어 삭제: ${item.word}`"
+                      :title="`단어 삭제: ${item.word}`"
                       @click="removeWord(item.id)"
                   >
                     <X :size="11"/>
                   </button>
                 </span>
-                <!-- caption: 빈 그룹 안내 --><span v-if="group.items.length === 0" class="text-xs text-ink-4 italic">단어 없음</span>
+                <!-- caption: 빈 그룹 안내 --><span v-if="group.items.length === 0" class="text-base text-ink-4 italic">단어 없음</span>
               </div>
 
               <!-- 단어 추가 입력 -->
               <div class="flex gap-2 items-center">
                 <input
-                    class="flex-1 bg-line border border-line-2 rounded-[6px] py-1.5 px-2.5 text-base text-ink outline-none transition-colors focus:border-blue"
+                    class="ui-input flex-1 w-auto"
+                    :aria-label="`단어 추가: ${group.name}`"
                     placeholder="단어 추가..."
                     :value="getWordInput(group.id)"
                     @input="setWordInput(group.id, $event.target.value)"
                     @keydown.enter="submitWord(group.id)"
                 />
-                <button
-                    class="inline-flex items-center gap-1 py-1.5 px-3 rounded-[6px] border-none text-base font-medium cursor-pointer transition-colors bg-blue text-white hover:bg-blue-2"
+                <button type="button"
+                    class="btn-primary"
                     @click="submitWord(group.id)"
                 >
                   <Plus :size="13"/>
@@ -471,15 +485,16 @@ onMounted(() => {
                 <summary class="text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
                   유의어 일괄 등록
                 </summary>
-                <div class="flex flex-col gap-2 mt-2.5">
+                <div class="flex flex-col gap-2 mt-3">
                   <textarea
-                      class="w-full min-h-[80px] bg-line border border-line-2 rounded-[6px] py-2 px-2.5 text-base text-ink resize-y outline-none box-border transition-colors focus:border-blue"
+                      class="ui-input h-auto py-2 min-h-[80px] resize-y"
+                      :aria-label="`유의어 일괄 등록: ${group.name}`"
                       placeholder="줄바꿈 또는 쉼표로 구분하여 여러 단어를 입력하세요"
                       :value="getCsvInput(group.id)"
                       @input="setCsvInput(group.id, $event.target.value)"
                   />
-                  <button
-                      class="inline-flex items-center gap-1 py-1.5 px-3 rounded-[6px] border-none text-base font-medium cursor-pointer transition-colors bg-blue text-white enabled:hover:bg-blue-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  <button type="button"
+                      class="btn-primary"
                       :disabled="csvUploading[group.id]"
                       @click="submitCsv(group.id)"
                   >
@@ -498,42 +513,43 @@ onMounted(() => {
               <div class="flex gap-2 items-center">
                 <input
                     v-model="newGroupName"
-                    class="flex-1 bg-line border border-line-2 rounded-[6px] py-2 px-3 text-base text-ink outline-none transition-colors focus:border-blue"
+                    class="ui-input flex-1 w-auto"
+                    aria-label="새 그룹 이름"
                     placeholder="새 그룹 이름"
                     @keydown.enter="submitNewGroup"
                     @keydown.esc="showAddGroup = false; addGroupError = ''"
                     autofocus
                 />
-                <button
-                    class="inline-flex items-center gap-1 py-1.5 px-3 rounded-[6px] border-none text-base font-medium cursor-pointer transition-colors bg-blue text-white hover:bg-blue-2"
+                <button type="button"
+                    class="btn-primary"
                     @click="submitNewGroup"
                 >
                   <Plus :size="13"/>
                   생성
                 </button>
-                <button
-                    class="py-2 px-3.5 border border-line-2 rounded-[6px] bg-transparent text-ink-5 text-base cursor-pointer transition-[border-color,color] hover:border-ink-5 hover:text-ink-2"
+                <button type="button"
+                    class="btn-secondary"
                     @click="showAddGroup = false; addGroupError = ''"
                 >취소</button>
               </div>
-              <p v-if="addGroupError" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
+              <p v-if="addGroupError" role="alert" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
             </template>
             <div v-else class="flex items-center gap-2">
-              <button
-                  class="inline-flex items-center gap-1.5 py-2 px-4 bg-transparent border border-dashed border-line-2 rounded-lg text-ink-5 text-base cursor-pointer transition-[border-color,color] hover:border-blue hover:text-violet"
+              <button type="button"
+                  class="btn-secondary"
                   @click="showAddGroup = true"
               >
                 <Plus :size="15"/>
                 그룹 추가
               </button>
-              <button
-                  class="relative inline-flex items-center gap-1.5 py-2 px-4 bg-transparent border border-dashed border-line-2 rounded-lg text-ink-5 text-base cursor-pointer transition-[border-color,color] hover:border-blue hover:text-violet"
+              <button type="button"
+                  class="btn-secondary relative"
                   :disabled="isUpdatingSynonyms"
                   title="새로 추가된 기본 유의어 그룹을 반영합니다"
                   @click="onApplySynonymUpdate"
               >
                 <span v-if="store.needsSynonymUpdate"
-                      class="absolute -top-[3px] -right-[3px] w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
+                      class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
                 <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingSynonyms }"/>
                 기본 유의어 갱신
               </button>
@@ -547,11 +563,11 @@ onMounted(() => {
       <div v-if="step === 2">
         <div class="flex items-start justify-between gap-4 mb-6">
           <div>
-            <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 2. 점검할 그룹 선택</h3>
-            <p class="text-base text-ink-5 m-0">검색에 사용할 유의어 그룹을 하나 이상 선택하세요.</p>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 점검할 그룹 선택</h3>
+            <p class="text-base text-ink-4 m-0">검색에 사용할 유의어 그룹을 하나 이상 선택하세요.</p>
           </div>
-          <button
-              class="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-[6px] border border-line-2 text-base cursor-pointer whitespace-nowrap shrink-0 transition-colors bg-raised text-ink-4 hover:bg-blue/10"
+          <button type="button"
+              class="btn-secondary shrink-0"
               :disabled="store.groups.length === 0"
               @click="toggleAllGroups"
           >
@@ -561,97 +577,78 @@ onMounted(() => {
         </div>
 
         <div class="flex flex-col gap-2 mb-5">
-          <label
+          <div
               v-for="group in store.groups"
               :key="group.id"
-              class="flex items-center gap-3.5 py-3.5 px-[18px] bg-surface border border-line rounded-[10px] cursor-pointer transition-[border-color,background-color]"
-              :class="isSelected(group.id) ? 'border-blue bg-blue/[0.08]' : 'hover:border-line-2 hover:bg-raised'"
+              class="py-3 px-4 bg-surface border border-line rounded-btn transition-colors hover:bg-glass-hover"
           >
-            <input
-                type="checkbox"
-                :checked="isSelected(group.id)"
-                @change="toggleGroup(group.id)"
-                class="sr-only"
-            />
-            <div
-                class="flex items-center justify-center w-5 h-5 rounded-[5px] border-[1.5px] shrink-0 transition-[border-color,background-color]"
-                :class="isSelected(group.id) ? 'border-blue bg-blue text-white' : 'border-line-2 bg-transparent text-green'"
+            <UiCheck
+                class="w-full"
+                :model-value="isSelected(group.id)"
+                @update:model-value="toggleGroup(group.id)"
             >
-              <Check v-if="isSelected(group.id)" :size="13"/>
-            </div>
-            <div class="flex-1 flex flex-col gap-0.5">
-              <span class="text-base font-semibold text-ink">{{ group.name }}</span>
-              <!-- caption: 그룹 단어 수 --><span class="text-xs text-ink-5">{{ group.items.length }}개 단어</span>
-            </div>
-            <ChevronRight :size="16" class="text-ink-5"/>
-          </label>
+              <span class="flex flex-col gap-0.5">
+                <span class="text-base font-medium text-ink">{{ group.name }}</span>
+                <span class="text-base text-ink-5 tabular-nums">{{ group.items.length }}개 단어</span>
+              </span>
+            </UiCheck>
+          </div>
         </div>
 
         <div class="text-base text-ink-5 mb-5">
-          선택된 그룹: <strong class="text-violet">{{ selectedGroupIds.length }}개</strong> &nbsp;|&nbsp;
-          중복 제거 단어: <strong class="text-violet">{{ selectedWordCount }}개</strong>
+          선택된 그룹: <strong class="font-semibold text-ink-2 tabular-nums">{{ selectedGroupIds.length }}개</strong> &nbsp;|&nbsp;
+          중복 제거 단어: <strong class="font-semibold text-ink-2 tabular-nums">{{ selectedWordCount }}개</strong>
         </div>
       </div>
 
       <!-- ─── Step 3: 점검 범위 선택 ──────────────────────────── -->
-      <div v-if="step === 3">
-        <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 3. 점검 범위 선택</h3>
-        <p class="text-base text-ink-5 m-0 mb-6">유의어를 점검할 생기부 범위를 선택하세요.</p>
-
-        <!-- 모드 카드 2개: 전체 영역 / 특정 영역 -->
-        <div class="grid grid-cols-2 gap-3 mb-6">
-          <div
-              class="relative border-2 rounded-[10px] py-[18px] px-5 cursor-pointer flex flex-col gap-1.5 transition-[border-color,background-color] duration-200"
-              :class="scopeMode === 'all' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="scopeMode = 'all'"
-          >
-            <Check v-if="scopeMode === 'all'" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-            <span class="text-base font-semibold text-ink">전체 영역</span>
-            <span class="text-base text-ink-5">모든 생기부 기록을 점검합니다</span>
-          </div>
-          <div
-              class="relative border-2 rounded-[10px] py-[18px] px-5 cursor-pointer flex flex-col gap-1.5 transition-[border-color,background-color] duration-200"
-              :class="scopeMode === 'specific' ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-              @click="scopeMode = 'specific'"
-          >
-            <Check v-if="scopeMode === 'specific'" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-            <span class="text-base font-semibold text-ink">특정 영역</span>
-            <span class="text-base text-ink-5">점검할 영역을 직접 선택합니다</span>
-          </div>
+      <div v-if="step === 3" class="flex flex-col gap-8">
+        <div>
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 점검 범위 선택</h3>
+          <p class="text-base text-ink-4 m-0">유의어를 점검할 생기부 범위를 선택하세요.</p>
         </div>
 
-        <!-- 개별 영역 카드 그리드 -->
-        <div
-            class="mb-5 transition-opacity"
-            :class="{ 'opacity-35 pointer-events-none': scopeMode !== 'specific' }"
-        >
-          <p class="text-base text-ink-5 m-0 mb-3">점검할 영역 선택</p>
-          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-4">등록된 영역이 없습니다.</p>
-          <div v-else class="grid gap-3 grid-cards-200">
-            <div
+        <!-- 범위: 전체 영역 / 특정 영역 -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">범위</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <UiChoiceCard v-model="scopeMode" value="all" name="inspect-scope"
+                          title="전체 영역" desc="모든 생기부 기록을 점검합니다"/>
+            <UiChoiceCard v-model="scopeMode" value="specific" name="inspect-scope"
+                          title="특정 영역" desc="점검할 영역을 직접 선택합니다"/>
+          </div>
+        </section>
+
+        <!-- 개별 영역 (특정 영역일 때만 선택 가능) -->
+        <section class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink-2 m-0">점검할 영역 선택</h4>
+          <p v-if="areaStore.areas.length === 0" class="text-base text-ink-4 m-0">등록된 영역이 없습니다.</p>
+          <div v-else class="grid grid-cards-220 gap-3">
+            <UiChoiceCard
                 v-for="area in areaStore.areas"
                 :key="area.id"
-                class="relative border-2 rounded-[10px] py-4 px-5 cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col gap-1.5"
-                :class="isAreaSelected(area.id) ? 'border-blue/70 bg-blue/[0.06]' : 'border-line hover:border-blue/40 hover:bg-blue/[0.03]'"
-                @click="toggleArea(area.id)"
-            >
-              <Check v-if="isAreaSelected(area.id)" :size="14" class="absolute top-2.5 right-3 text-blue-2"/>
-              <span class="text-base font-semibold text-ink">{{ area.name }}</span>
-              <span class="text-base text-ink-5">활동 {{ area.activities.length }}개</span>
-            </div>
+                v-model="selectedAreaIds"
+                multiple
+                :value="area.id"
+                :disabled="scopeMode !== 'specific'"
+                :title="area.name"
+                :desc="`활동 ${area.activities.length}개`"
+            />
           </div>
-          <p v-if="scopeMode === 'specific' && selectedAreaIds.length > 0" class="text-base text-ink-5 mt-3">
+          <p v-if="scopeMode === 'specific' && selectedAreaIds.length > 0" class="text-base text-ink-5 m-0">
             {{ selectedAreaIds.length }}개 영역 선택됨
           </p>
-        </div>
+        </section>
 
+        <div class="flex flex-col gap-3">
         <!-- 검색 에러 -->
-        <div v-if="loadError" class="msg-error mb-3">{{ loadError }}</div>
-        <div v-if="searchError" class="msg-error mb-3">{{ searchError }}</div>
+        <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
+        <div v-if="searchError" role="alert" class="msg-error">{{ searchError }}</div>
 
         <!-- 검색 시작 버튼 -->
         <button
-            class="inline-flex items-center gap-2 py-3 px-7 bg-blue border-none rounded-lg text-white text-base font-semibold cursor-pointer transition-colors enabled:hover:bg-blue-2 disabled:opacity-45 disabled:cursor-not-allowed"
+            type="button"
+            class="btn-primary self-start"
             :disabled="searching || (scopeMode === 'specific' && selectedAreaIds.length === 0)"
             @click="startSearch"
         >
@@ -659,6 +656,7 @@ onMounted(() => {
           <ScanSearch v-else :size="16"/>
           {{ searching ? '검색 중...' : '검색 시작' }}
         </button>
+        </div>
       </div>
 
       <!-- ─── Step 4: 결과 보고 ──────────────────────────────── -->
@@ -667,7 +665,7 @@ onMounted(() => {
         <!-- 점검 결과 헤더 -->
         <div class="flex items-start justify-between gap-5 mb-6">
           <div>
-            <h3 class="text-lg font-bold text-ink m-0 mb-1.5">Step 4. 점검 결과</h3>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 4. 점검 결과</h3>
             <p v-if="inspectResults.length > 0" class="text-base text-ink-5 m-0">
               총 <strong>{{ inspectResults.length }}건</strong>의 기록에서 유의어가 탐지되었습니다.
             </p>
@@ -675,8 +673,8 @@ onMounted(() => {
               선택한 유의어 그룹에 해당하는 기록이 없습니다.
             </p>
           </div>
-          <button v-if="inspectResults.length > 0"
-                  class="inline-flex items-center gap-[7px] py-[9px] px-[18px] bg-green/25 border border-green/40 rounded-lg text-green text-base font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors enabled:hover:bg-green/35 disabled:opacity-50 disabled:cursor-not-allowed"
+          <button type="button" v-if="inspectResults.length > 0"
+                  class="btn-primary shrink-0"
                   :disabled="exporting"
                   @click="exportToExcel"
           >
@@ -686,18 +684,18 @@ onMounted(() => {
           </button>
         </div>
 
-        <div v-if="exportError" class="msg-error mb-3">{{ exportError }}</div>
+        <div v-if="exportError" role="alert" class="msg-error mb-3">{{ exportError }}</div>
 
         <div v-if="inspectResults.length === 0"
-             class="flex flex-col items-center gap-2 py-16 px-[18px] text-center border border-dashed border-green/20 bg-green/[0.03] rounded-lg">
+             class="flex flex-col items-center gap-2 py-16 px-4 text-center border border-dashed border-line-2 rounded-card">
           <ScanSearch :size="40" class="text-green/40"/>
           <p class="text-lg font-semibold text-green m-0">탐지된 유의어가 없습니다</p>
           <p class="text-base text-ink-4 m-0">유의어가 발견되지 않았습니다.</p>
         </div>
 
         <!-- table cell preview: 점검 결과 테이블 -->
-        <div v-else class="overflow-x-auto border border-line rounded-[10px]">
-          <table class="min-w-full table-fixed border-collapse text-xs [&_tr:hover_td]:bg-blue/[0.04] [&_tr:last-child_td]:border-b-0">
+        <div v-else class="overflow-x-auto border border-line rounded-btn">
+          <table class="min-w-full table-fixed border-collapse text-base [&_tr:hover_td]:bg-glass-hover [&_tr:last-child_td]:border-b-0">
             <colgroup>
               <col class="w-10">
               <col class="w-10">
@@ -710,36 +708,36 @@ onMounted(() => {
             </colgroup>
             <thead class="bg-surface">
             <tr>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">학년</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">반</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">번호</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">이름</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">영역</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">활동</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">원본 내용</th>
-              <th class="py-2.5 px-3.5 text-left font-semibold text-ink-5 border-b border-line whitespace-nowrap">발견된 유의어</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">학년</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">반</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">번호</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">이름</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">영역</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">활동</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">원본 내용</th>
+              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">발견된 유의어</th>
             </tr>
             </thead>
             <tbody>
             <tr v-for="{ record, detectedWords } in inspectResults" :key="record.id">
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 whitespace-nowrap text-xs text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 whitespace-nowrap text-xs text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 whitespace-nowrap text-xs text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 whitespace-nowrap text-xs text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-5 text-xs break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
-              <td class="cell-content py-2.5 px-3.5 align-top border-b border-raised text-ink-2 leading-relaxed break-all">
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-5 text-base break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
+              <td class="cell-content py-3 px-3 align-top border-b border-raised text-ink-2 leading-relaxed break-all">
                 <DiffView
                     :before="buildBeforeText(record.content, detectedWords)"
                     :after="record.content"
                 />
               </td>
-              <td class="py-2.5 px-3.5 align-top border-b border-raised text-ink-2 whitespace-nowrap">
+              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap">
                 <!-- badge: 감지된 유의어 뱃지 -->
                 <span
                     v-for="word in detectedWords"
                     :key="word"
-                    class="inline-block my-[2px] mr-[3px] py-[2px] px-2 bg-violet/[0.12] border border-violet/25 rounded-xl text-xs text-violet"
+                    class="badge badge--amber my-0.5 mr-0.5"
                 >{{ word }}</span>
               </td>
             </tr>
@@ -750,23 +748,23 @@ onMounted(() => {
       </div>
 
       <!-- 내보내기 완료 화면 -->
-      <div v-if="step === 5 && exportResult" class="flex flex-col items-center gap-4 py-16">
-        <div class="text-[48px] text-green">✓</div>
-        <p class="text-[22px] font-bold text-ink m-0">내보내기 완료</p>
+      <div v-if="step === 5 && exportResult" class="flex flex-col items-center gap-4 py-12">
+        <div class="text-[40px] text-green">✓</div>
+        <p class="text-xl font-semibold text-ink m-0">내보내기 완료</p>
         <div class="flex gap-8">
           <div class="flex flex-col items-center gap-1">
-            <span class="text-[36px] font-bold text-blue-2">{{ exportResult.rowCount }}</span>
+            <span class="text-[28px] font-semibold text-ink">{{ exportResult.rowCount }}</span>
             <span class="text-base text-ink-5">행 저장됨</span>
           </div>
         </div>
-        <p class="text-base text-ink-5 m-0">{{ exportResult.fileName }}</p>
-        <div class="flex gap-2.5 mt-2">
-          <button
-              class="py-[9px] px-6 bg-blue/[0.12] border border-blue/35 rounded-lg text-blue-2 text-base cursor-pointer transition-colors hover:bg-blue/[0.22] hover:text-ink-2"
+        <p class="text-base text-ink-4 m-0">{{ exportResult.fileName }}</p>
+        <div class="flex gap-3 mt-2">
+          <button type="button"
+              class="btn-secondary"
               @click="revealItemInDir(exportResult.filePath)"
           >파일 확인</button>
-          <button
-              class="py-[9px] px-6 bg-transparent border border-line rounded-lg text-ink-5 text-base cursor-pointer transition-colors hover:bg-line hover:text-ink-3"
+          <button type="button"
+              class="btn-secondary"
               @click="resetWizard"
           >처음으로 돌아가기</button>
         </div>

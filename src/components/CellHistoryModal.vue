@@ -1,9 +1,12 @@
 ﻿<script setup>
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
-import { X } from '@lucide/vue'
+import { Check, Copy, Pin, X } from '@lucide/vue'
 import DiffView from './DiffView.vue'
+import UiSegmented from './ui/UiSegmented.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
+import { useModalFocus } from '../composables/useModalFocus.js'
+import { ref as vueRef } from 'vue'
 
 // 'content' = 버전별 내용 그대로, 'diff' = 직전 버전과의 차이
 const viewMode = ref('content')
@@ -74,6 +77,24 @@ function prevContent(index) {
   return entries.value[index + 1]?.content ?? ''
 }
 
+const copiedId = ref(null)
+const copyError = ref('')
+let copyTimer = null
+
+async function copyEntry(entry) {
+  copyError.value = ''
+  try {
+    await navigator.clipboard.writeText(entry.content ?? '')
+    copiedId.value = entry.id
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copiedId.value = null }, 1500)
+  } catch (e) {
+    copyError.value = `복사하지 못했습니다: ${e}`
+  }
+}
+
+onBeforeUnmount(() => clearTimeout(copyTimer))
+
 function formatDate(str) {
   const d = new Date(str.replace(' ', 'T') + 'Z')
   return d.toLocaleString('ko-KR', {
@@ -104,22 +125,26 @@ async function saveManualSnapshot() {
     saving.value = false
   }
 }
+
+const dialogRef = vueRef(null)
+useModalFocus(dialogRef)
 </script>
 
 <template>
-  <div class="fixed inset-0 bg-overlay backdrop-blur-[6px] flex items-center justify-center z-[1000]">
-    <div class="bg-surface border border-line rounded-[14px] w-[680px] max-w-[95vw] h-[85vh] flex flex-col overflow-hidden">
+  <div class="modal-overlay !z-[1000]">
+    <div class="modal-container w-[680px] max-w-[95vw] h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
 
       <!-- 헤더 -->
-      <div class="flex items-center justify-between px-6 pt-5 pb-4 border-b border-line shrink-0">
-        <div class="flex items-center gap-1.5 text-base text-ink">
+      <div class="modal-hdr">
+        <div id="cellhistorymodal-title" class="flex items-center gap-1.5 text-base text-ink">
           <span class="font-semibold">{{ studentName }}</span>
           <span class="text-ink-5">/</span>
-          <span class="text-blue-2">{{ activityName }}</span>
+          <span class="text-ink">{{ activityName }}</span>
           <span class="text-ink-3 ml-1">히스토리</span>
         </div>
         <button
-            class="bg-transparent border-none text-ink-5 cursor-pointer p-1 rounded-[6px] flex items-center hover:text-ink-2 hover:bg-line"
+            type="button"
+            class="btn-icon border-transparent" title="닫기" aria-label="닫기"
             @click="emit('close')"
         ><X :size="18"/></button>
       </div>
@@ -128,7 +153,8 @@ async function saveManualSnapshot() {
       <div class="px-6 py-3 border-b border-line shrink-0">
         <template v-if="!showNoteForm">
           <button
-              class="py-[7px] px-4 rounded-lg border border-blue/40 bg-blue/[12%] text-blue-2 text-base cursor-pointer hover:bg-blue/[22%]"
+              type="button"
+              class="btn-secondary"
               @click="showNoteForm = true"
           >현재 버전 저장</button>
         </template>
@@ -136,13 +162,15 @@ async function saveManualSnapshot() {
           <div class="flex gap-2 items-center">
             <input
                 v-model="noteInput"
-                class="ui-input flex-1 w-auto py-[7px] px-3 rounded-lg text-base border-line-2 placeholder:text-ink-5"
+                aria-label="메모"
+                class="ui-input flex-1 w-auto placeholder:text-ink-5"
                 placeholder="메모를 입력하세요 (선택)"
                 maxlength="100"
                 @keydown.enter="saveManualSnapshot"
                 @keydown.esc.stop="showNoteForm = false"
             />
             <button
+                type="button"
                 class="btn-primary"
                 :disabled="saving"
                 @click="saveManualSnapshot"
@@ -150,44 +178,39 @@ async function saveManualSnapshot() {
               {{ saving ? '저장 중...' : '저장' }}
             </button>
             <button
+                type="button"
                 class="btn-secondary"
                 @click="showNoteForm = false; noteInput = ''"
             >취소</button>
           </div>
-          <p v-if="saveError" class="text-base text-red bg-red/[8%] border border-red/20 rounded-lg px-3 py-2 mt-1 m-0">{{ saveError }}</p>
+          <p v-if="saveError" class="msg-error mt-2 mb-0">{{ saveError }}</p>
         </template>
       </div>
 
       <!-- 뷰 모드 토글 -->
-      <div class="flex gap-1.5 px-6 py-2.5 border-b border-line shrink-0">
-        <button
-            class="py-[5px] px-3.5 rounded-[7px] border text-base cursor-pointer transition-colors"
-            :class="viewMode === 'content'
-              ? 'bg-blue/[18%] border-blue/50 text-blue-2'
-              : 'border-line bg-transparent text-ink-5 hover:bg-line hover:text-ink-3'"
-            @click="viewMode = 'content'"
-        >원문 보기</button>
-        <button
-            class="py-[5px] px-3.5 rounded-[7px] border text-base cursor-pointer transition-colors"
-            :class="viewMode === 'diff'
-              ? 'bg-blue/[18%] border-blue/50 text-blue-2'
-              : 'border-line bg-transparent text-ink-5 hover:bg-line hover:text-ink-3'"
-            @click="viewMode = 'diff'"
-        >수정된 부분(diff) 보기</button>
+      <div class="flex gap-2 px-6 py-3 border-b border-line shrink-0">
+        <UiSegmented
+            v-model="viewMode"
+            name="history-view-mode"
+            label="보기 방식"
+            :options="[{value: 'content', label: '원문 보기'}, {value: 'diff', label: '수정된 부분(diff) 보기'}]"
+        />
       </div>
 
       <!-- 히스토리 목록 -->
       <div class="overflow-y-auto px-6 py-4 flex-1 min-h-0 flex flex-col gap-3">
-        <p v-if="historyError" class="text-base text-red bg-red/[8%] border border-red/20 rounded-lg px-3 py-2 m-0">{{ historyError }}</p>
+        <p v-if="historyError" class="msg-error m-0">{{ historyError }}</p>
+        <p v-if="copyError" class="msg-error m-0">{{ copyError }}</p>
+        <span class="sr-only" aria-live="polite">{{ copiedId !== null ? '문구를 복사했습니다' : '' }}</span>
 
         <!-- 현재 버전 -->
-        <div class="border-2 border-green/50 rounded-btn overflow-hidden shrink-0">
-          <div class="flex items-center gap-2 px-3.5 py-2 bg-green/[0.08] border-b border-green/30">
-            <span class="text-green text-[10px]">●</span>
-            <!-- badge: 현재 버전 상태 뱃지 --><span class="text-xs font-semibold text-green">현재</span>
-            <span class="text-[11px] text-green/70 bg-green/[0.12] px-[7px] py-px rounded-[4px]">편집 중인 내용</span>
+        <div class="border border-green/50 rounded-card overflow-hidden shrink-0">
+          <div class="flex items-center gap-2 px-4 py-2 bg-green/[0.08] border-b border-green/30">
+            <span class="size-2 rounded-full bg-green shrink-0"></span>
+            <!-- badge: 현재 버전 상태 뱃지 --><span class="text-caption font-semibold text-green">현재</span>
+            <span class="badge badge--green">편집 중인 내용</span>
           </div>
-          <div class="px-3.5 py-2.5 bg-green/[0.04]">
+          <div class="px-4 py-3 bg-surface">
             <DiffView v-if="viewMode === 'diff'" :before="entries[0]?.content ?? ''" :after="currentContent" />
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ currentContent || '(내용 없음)' }}</span>
           </div>
@@ -199,14 +222,27 @@ async function saveManualSnapshot() {
         </div>
 
         <div v-for="(entry, idx) in entries" :key="entry.id"
-             class="border border-line rounded-btn overflow-hidden shrink-0">
-          <div class="flex items-center gap-2 px-3.5 py-2 bg-base border-b border-line">
-            <span class="text-blue text-[10px]">●</span>
-            <!-- caption: 히스토리 날짜 --><span class="text-xs text-blue-2">{{ formatDate(entry.changed_at) }}</span>
-            <!-- caption: 메모 텍스트 --><span v-if="entry.note" class="text-xs text-amber">📌 {{ entry.note }}</span>
-            <span v-else class="text-[11px] text-ink-5 bg-line px-[7px] py-px rounded-[4px]">자동</span>
+             class="border border-line rounded-card overflow-hidden shrink-0">
+          <div class="flex items-center gap-2 px-4 py-2 bg-base border-b border-line">
+            <span class="size-2 rounded-full bg-ink-5 shrink-0"></span>
+            <!-- caption: 히스토리 날짜 --><span class="text-caption tabular-nums text-ink-3">{{ formatDate(entry.changed_at) }}</span>
+            <!-- caption: 메모 텍스트 --><span v-if="entry.note" class="inline-flex items-center gap-1 text-caption text-ink-2 min-w-0"><Pin :size="14" class="shrink-0" aria-hidden="true"/><span class="truncate">{{ entry.note }}</span></span>
+            <span v-else class="badge">자동</span>
+            <!-- 이 버전의 문구를 복사한다. 복원 대신 복사를 두는 사유: 셀 편집은 히스토리를
+                 남기지 않으므로(CLAUDE.md 설계 결정) 덮어쓰면 지금 내용을 되찾을 수 없다.
+                 복사해 붙여 넣으면 사용자가 무엇을 바꾸는지 보면서 고칠 수 있다. -->
+            <button
+                type="button"
+                class="btn-ghost-sm ml-auto"
+                :aria-label="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
+                :title="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
+                @click="copyEntry(entry)"
+            >
+              <Check v-if="copiedId === entry.id" :size="16" class="text-green" aria-hidden="true"/>
+              <Copy v-else :size="16" aria-hidden="true"/>
+            </button>
           </div>
-          <div class="px-3.5 py-2.5 bg-base">
+          <div class="px-4 py-3 bg-surface">
             <DiffView v-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ entry.content }}</span>
           </div>
@@ -215,8 +251,9 @@ async function saveManualSnapshot() {
         <div v-if="loading" class="text-base text-ink-5 text-center py-6">불러오는 중...</div>
 
         <button
+            type="button"
             v-if="hasMore && !loading"
-            class="self-center py-[7px] px-5 rounded-lg border border-line bg-transparent text-blue-2 text-base cursor-pointer mt-1 hover:bg-line"
+            class="btn-secondary self-center mt-1"
             @click="loadHistory(false)"
         >{{ LIMIT }}개 더 불러오기</button>
       </div>
