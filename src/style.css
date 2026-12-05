@@ -459,6 +459,11 @@ input[type="password"]::-ms-clear {
    높이도 두 줄 기준(8rem)으로 잡아 둔다. 그래야 화면을 오갈 때 본문 시작 위치가 같고,
    설명이 세 줄이 되는 날에도 단추는 제자리에 남는다. 설명 문장을 레이아웃에 맞춰
    늘리지 말 것 — 문구를 고칠 때마다 다시 깨진다. */
+/* 글 영역의 하한을 두 줄치(제목 28 + 간격 4 + 설명 24×2 = 80px)로 잡는다. 그래야 설명이
+   한 줄인 화면도 두 줄인 화면과 같은 높이가 되고, 위아래 여백이 24/24로 맞는다. 머리
+   전체에만 하한을 걸던 때는 남는 24px이 전부 아래로 몰려 한 줄짜리 화면만 아래가 떠 보였다. */
+.page-hdr > :first-child { min-height: 5rem; }
+
 .page-hdr {
   @apply flex items-start justify-between gap-4 px-10 shrink-0;
   @apply border-b border-glass-edge;
