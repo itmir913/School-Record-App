@@ -349,7 +349,8 @@ async function doImport() {
                   </tr>
                   </thead>
                   <tbody>
-                  <tr v-for="row in livePreviewRows" :key="row._row">
+                  <!-- 붙여넣은 줄을 훑는 표다. 어느 줄을 보는 중인지 짚이게 한다. -->
+                  <tr v-for="row in livePreviewRows" :key="row._row" class="row-hover">
                     <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line/60">{{ row._row }}</td><!-- table cell preview -->
                     <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
                     <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->

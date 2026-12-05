@@ -746,7 +746,8 @@ function resetWizard() {
                 <th v-for="h in rawHeaders" :key="h" class="py-2 px-3 bg-surface text-ink-5 font-semibold text-left whitespace-nowrap border-b border-line">{{ h }}</th>
               </tr></thead>
               <tbody>
-              <tr v-for="(row, i) in previewRows" :key="i">
+              <!-- 파일에서 읽은 줄을 훑는 표다. 행 단위 hover를 준다. -->
+              <tr v-for="(row, i) in previewRows" :key="i" class="row-hover">
                 <td v-for="(cell, j) in row" :key="j" class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap max-w-[200px] overflow-hidden text-ellipsis">{{ cell }}</td>
               </tr>
               </tbody>

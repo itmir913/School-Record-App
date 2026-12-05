@@ -568,6 +568,12 @@ input[type="password"]::-ms-clear {
  * whitespace-nowrap 그대로다. 이 셋 말고 다른 조합을 새로 만들지 말 것. */
 .wrap-name { word-break: keep-all; overflow-wrap: anywhere; }
 
+/* 표의 행 hover. 칸(td)마다 제 배경을 가진 표가 있어 tr에 색을 깔면 가려지므로 td에 건다.
+   목록을 훑는 표는 전부 이 클래스를 쓴다 — 어느 줄을 보는 중인지가 보여야 한다.
+   예시용으로 고정된 표(가져오기의 형식 안내, 내보내기의 유형 설명)에는 주지 않는다. */
+.row-hover { transition: background-color 150ms ease-out; }
+.row-hover:hover > td { background-color: var(--c-glass-hover); }
+
 /* 체크리스트 미리보기 표. 학생 머리 행은 그 아래 활동 행들과 확실히 갈려야 한다 —
    bg-base(라이트 #f4f5f7)는 흰 표 위에서 거의 구별되지 않았다. 잉크를 덮어 단을 만든다.
    활동 행은 hover로 짚이게 한다(어느 줄을 고치는지 보이도록). */
