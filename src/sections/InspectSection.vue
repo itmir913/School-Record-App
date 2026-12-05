@@ -165,7 +165,22 @@ const searchError = ref('')
 const loadError = ref('')
 const inspectResults = ref([])
 
+/* 기본값은 전체 선택이다 — 점검은 보통 가진 그룹을 다 걸고 돌린다. 다만 사용자가 한 번이라도
+   직접 고른 뒤에는 건드리지 않는다. 그러지 않으면 일부러 다 끈 상태가 그룹 목록이 바뀔 때마다
+   전체 선택으로 되돌아간다. */
+const groupSelectionTouched = ref(false)
+
+watch(
+    () => store.groups.map((g) => g.id).join(','),
+    (ids) => {
+      if (groupSelectionTouched.value) return
+      selectedGroupIds.value = ids ? ids.split(',').map(Number) : []
+    },
+    {immediate: true},
+)
+
 function toggleGroup(id) {
+  groupSelectionTouched.value = true
   const idx = selectedGroupIds.value.indexOf(id)
   if (idx === -1) selectedGroupIds.value.push(id)
   else selectedGroupIds.value.splice(idx, 1)
@@ -180,6 +195,7 @@ const isAllSelected = computed(() =>
 )
 
 function toggleAllGroups() {
+  groupSelectionTouched.value = true
   selectedGroupIds.value = isAllSelected.value ? [] : store.groups.map((g) => g.id)
 }
 
@@ -351,7 +367,9 @@ async function exportToExcel() {
 
 function resetWizard() {
   step.value = 1
-  selectedGroupIds.value = []
+  // 처음 상태로 돌아가므로 기본값(전체 선택)도 되살린다.
+  groupSelectionTouched.value = false
+  selectedGroupIds.value = store.groups.map((g) => g.id)
   inspectResults.value = []
   scopeMode.value = 'all'
   selectedAreaIds.value = []
@@ -730,7 +748,10 @@ onMounted(() => {
               <td class="pt-3 px-3 align-top text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
             </tr>
             <tr>
-              <td colspan="6" class="pb-3 pt-1.5 px-3 align-top border-b border-raised">
+              <!-- relative가 필요하다. 안에 둔 sr-only가 position:absolute라, 담는 블록이
+                   될 조상이 없으면 html을 기준으로 떠서 page-body의 overflow 클립을 벗어난다.
+                   그러면 표 아래쪽 라벨들이 문서를 늘려 창 전체에 세로 스크롤이 생긴다. -->
+              <td colspan="6" class="relative pb-3 pt-1.5 px-3 align-top border-b border-raised">
                 <div class="grid grid-cols-10 gap-3 items-start">
                   <!-- 눈에 보이는 라벨은 두지 않는다. 왼쪽은 긴 문장, 오른쪽은 배지라 형태로
                        구별되고, 행마다 라벨을 반복하면 정작 읽을 것과 경쟁한다. 다만 낭독에는
