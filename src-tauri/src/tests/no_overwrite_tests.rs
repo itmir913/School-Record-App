@@ -250,3 +250,59 @@ fn 백업을_연달아_두_번_하면_이름이_갈리고_둘_다_남는다() {
     drop(conn);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn 내보내기는_임시_이름을_거쳐_쓰고_잔재를_남기지_않는다() {
+    // 최종 이름에 바로 쓰면 쓰는 도중 죽었을 때 잘린 엑셀이 정상 이름으로 남는다.
+    // 성공했을 때 .part가 남지 않는 것까지 함께 본다.
+    let dir = temp_dir("export-atomic");
+    let path = dir.join("내보내기.xlsx");
+
+    let data = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode("완성된 내용")
+    };
+    write_bytes_file(path.to_string_lossy().into_owned(), data).expect("저장돼야 한다");
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "완성된 내용");
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".part"))
+        .collect();
+    assert!(left.is_empty(), "임시 파일이 남았다: {left:?}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn place_no_overwrite는_기존_파일을_덮지_않고_임시만_치운다() {
+    use crate::engine::{is_name_taken, place_no_overwrite};
+
+    let dir = temp_dir("place");
+    let dest = dir.join("최종.bin");
+    let temp = dir.join("최종.bin.tmp");
+    write_existing(&dest);
+    std::fs::write(&temp, "새 내용").unwrap();
+
+    let err = place_no_overwrite(&temp, &dest).expect_err("대상이 있으면 거절해야 한다");
+    assert!(is_name_taken(&err), "재시도 신호로 인식되지 않는다: {err}");
+    assert_untouched(&dest);
+    assert!(!temp.exists(), "실패하면 자기가 만든 임시 파일은 치워야 한다");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn place_no_overwrite는_빈_자리로는_옮기고_임시를_지운다() {
+    use crate::engine::place_no_overwrite;
+
+    let dir = temp_dir("place-ok");
+    let dest = dir.join("최종2.bin");
+    let temp = dir.join("최종2.bin.tmp");
+    std::fs::write(&temp, "내용").unwrap();
+
+    place_no_overwrite(&temp, &dest).expect("빈 자리에는 옮겨져야 한다");
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "내용");
+    assert!(!temp.exists(), "옮긴 뒤 임시 이름은 남지 않아야 한다");
+    std::fs::remove_dir_all(&dir).ok();
+}

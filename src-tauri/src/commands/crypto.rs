@@ -375,16 +375,9 @@ pub(crate) fn unlock_encryption_impl(
 /// 않는다. enable/disable/change 세 경로 모두 트랜잭션을 열기 전에 호출한다.
 /// DbState 락은 커맨드 래퍼가 이미 잡고 있으므로(conn을 넘겨받는다) 여기서는
 /// DbPathState만 잡아 DbState → DbPathState 순서를 유지한다.
-/// 이미 그 이름이 있다는 신호. 부르는 쪽이 다음 후보로 넘어갈지 판단하는 데 쓴다.
-///
-/// **오류를 문자열로 판별하는 유일한 자리다.** 문구와 판별을 한 곳에 두고,
-/// `backup_to_unique_path`는 아래 `is_name_taken`만 쓴다. 문구를 바꾸면
-/// `백업_이름_선점_오류는_재시도_신호로_인식된다` 테스트가 먼저 깨진다.
-const BACKUP_NAME_TAKEN: &str = "같은 이름의 파일이 이미 있습니다";
-
-pub(crate) fn is_name_taken(err: &str) -> bool {
-    err.contains(BACKUP_NAME_TAKEN)
-}
+// 이름 선점 판별은 engine이 가진다 — 쓰기 원시 연산과 같은 자리에 둬야 문구와 판별이
+// 갈리지 않는다. 기존 호출부·테스트가 crypto 경유로 쓰므로 여기서 다시 내보낸다.
+pub(crate) use crate::engine::is_name_taken;
 
 /// `VACUUM INTO`로 사본을 만든다. **완성 전 이름(.part)으로 쓰고 성공해야 옮긴다.**
 ///
@@ -398,24 +391,8 @@ pub(crate) fn is_name_taken(err: &str) -> bool {
 /// 넣는다 — 넣지 않으면 같은 초에 같은 파일을 연 두 인스턴스가 같은 `.part`를
 /// 노리고, 한쪽의 실패 정리가 **다른 쪽이 쓰는 중인 파일을 지운다.**
 ///
-/// ## 옮기는 방법 (#55)
-///
-/// `rename`은 대상이 있으면 덮어쓴다(Windows `MoveFileEx` 동작). `unique_backup_path`는
-/// "없는 이름"을 고를 뿐이라 고른 뒤 만들어지는 경우를 막지 못한다. 그래서 먼저
-/// **`hard_link`**를 쓴다 — 대상이 있으면 `AlreadyExists`로 거절하는 한 번의 호출이라
-/// 확인과 쓰기 사이의 틈이 없다. 링크가 걸린 뒤 `.part`를 지우면 결과는 rename과 같다.
-///
-/// **다만 하드링크는 파일 시스템 기능이다.** exFAT·FAT32(USB 메모리·SD카드)나 Google
-/// Drive 동기화 폴더에서는 지원되지 않아 `AlreadyExists`가 아닌 오류로 떨어진다. 교사가
-/// 생기부 파일을 USB나 동기화 폴더에 두는 것은 흔한 사용 형태이고, 백업 실패는 배너로
-/// 끝나지 않는다 — 암호화 켜기·끄기·비밀번호 변경이 백업 실패로 **중단된다.** 그래서
-/// 그 경우에는 존재를 확인하고 `rename`으로 옮긴다. 그 경로에는 확인과 옮김 사이의
-/// 틈이 남지만, **그 틈은 하드링크를 못 거는 파일 시스템에서만** 열리고, 대안은
-/// "그 환경에서는 백업도 암호화도 못 쓴다"이다.
-///
-/// **최종 이름을 미리 만들어 자리를 잡는 방법은 쓰지 않는다.** 그러면 VACUUM이 도는 동안
-/// 최종 이름의 0바이트 파일이 존재하고, 그 사이에 프로세스가 죽으면 정상 백업과 구별되지
-/// 않는 빈 파일이 영원히 남는다 — `.part`가 막으려던 바로 그 상황이다.
+/// 옮기는 일은 `engine::place_no_overwrite`가 맡는다 — 기존 파일을 덮지 않는 배치는
+/// 내보내기와 같은 원시 연산을 쓴다(하드링크 → 못 걸면 확인 후 rename).
 pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), String> {
     let mut part = dest.as_os_str().to_os_string();
     part.push(format!(".{}.part", std::process::id()));
@@ -430,37 +407,8 @@ pub(crate) fn vacuum_into_backup(conn: &Connection, dest: &Path) -> Result<(), S
         return Err(format!("백업 생성 실패: {e}"));
     }
 
-    let moved = match std::fs::hard_link(&part, dest) {
-        // 링크가 걸렸으면 같은 내용이 두 이름으로 있다. 임시 이름만 치운다.
-        Ok(()) => {
-            std::fs::remove_file(&part).ok();
-            return Ok(());
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            std::fs::remove_file(&part).ok();
-            return Err(format!(
-                "백업 파일 이름을 바꾸지 못했습니다: {BACKUP_NAME_TAKEN}: {}",
-                dest.display()
-            ));
-        }
-        // 하드링크를 못 거는 파일 시스템(exFAT·FAT32·일부 동기화 폴더)이다.
-        // 여기서 포기하면 그 환경에서는 암호화 기능 전체가 막힌다.
-        Err(_) => {
-            if dest.exists() {
-                std::fs::remove_file(&part).ok();
-                return Err(format!(
-                    "백업 파일 이름을 바꾸지 못했습니다: {BACKUP_NAME_TAKEN}: {}",
-                    dest.display()
-                ));
-            }
-            std::fs::rename(&part, dest)
-        }
-    };
-
-    moved.map_err(|e| {
-        std::fs::remove_file(&part).ok();
-        format!("백업 파일 이름을 바꾸지 못했습니다: {e}")
-    })
+    crate::engine::place_no_overwrite(&part, dest)
+        .map_err(|e| format!("백업 파일 이름을 바꾸지 못했습니다: {e}"))
 }
 
 pub(crate) fn backup_db_file(
