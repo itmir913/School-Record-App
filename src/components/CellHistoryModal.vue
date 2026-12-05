@@ -132,9 +132,11 @@ useModalFocus(dialogRef)
 
 <template>
   <div class="modal-overlay !z-[1000]">
-    <!-- 히스토리는 생기부 문장 전체를 여러 판 늘어놓고 비교하는 화면이라 넓어야 한다.
-         680px에서는 한 판이 여러 줄로 접혀 판끼리 비교가 어려웠다. -->
-    <div class="modal-container w-[920px] max-w-[95vw] h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
+    <!-- 히스토리는 생기부 문장 전체를 여러 판 늘어놓고 비교하는 화면이라 이 앱에서 가장
+         넓은 모달이다. 680px에서는 한 판이 여러 줄로 접혀 판끼리 비교가 되지 않았다.
+         기본 창(1360px)에서 좌우 여백이 120px씩 남는 1120px로 둔다. 작은 창에서는
+         max-w-[95vw]가 받는다. -->
+    <div class="modal-container w-[1120px] max-w-[95vw] h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
 
       <!-- 헤더 -->
       <div class="modal-hdr">
