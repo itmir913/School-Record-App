@@ -427,9 +427,16 @@ fn 경로가_아주_깊어도_내보내진다() {
     // 직접 호출은 그 처리를 받지 못한다. 1단이 거기서 실패해도 하드링크 단이 받아
     // 내보내기가 되고 임시 이름이 남지 않아야 한다.
     let dir = temp_dir("maxpath");
+    // 깊이를 **길이를 보고** 정한다. 임시 폴더의 길이가 플랫폼마다 달라서
+    // (리눅스 /tmp/… 는 짧고 Windows C:\Users\…\AppData\Local\Temp\… 는 길다)
+    // 고정 횟수로 쌓으면 한쪽에서만 260자를 넘는다 — 실제로 리눅스에서 252자로
+    // 모자라 이 테스트가 깨졌다.
     let mut deep = dir.clone();
-    for i in 0..8 {
+    let mut i = 0;
+    while deep.to_string_lossy().chars().count() < 280 {
         deep = deep.join(format!("깊은폴더{i}{}", "_".repeat(20)));
+        i += 1;
+        assert!(i < 40, "경로를 충분히 길게 만들지 못했다");
     }
     std::fs::create_dir_all(&deep).unwrap();
     let path = deep.join("내보내기.xlsx");
