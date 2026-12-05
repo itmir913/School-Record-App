@@ -752,20 +752,22 @@ onMounted(() => {
                    될 조상이 없으면 html을 기준으로 떠서 page-body의 overflow 클립을 벗어난다.
                    그러면 표 아래쪽 라벨들이 문서를 늘려 창 전체에 세로 스크롤이 생긴다. -->
               <td colspan="6" class="relative pb-3 pt-1.5 px-3 align-top border-b border-raised">
-                <div class="grid grid-cols-10 gap-3 items-start">
-                  <!-- 눈에 보이는 라벨은 두지 않는다. 왼쪽은 긴 문장, 오른쪽은 배지라 형태로
-                       구별되고, 행마다 라벨을 반복하면 정작 읽을 것과 경쟁한다. 다만 낭독에는
-                       구분이 필요하므로 셀 앞머리에 sr-only 텍스트를 둔다 — colspan 셀 안의
-                       격자는 표 모델에 없어서 열 머리글로 연결할 방법이 없다. -->
-                  <div class="cell-content col-span-7 text-ink-2 leading-relaxed break-all">
+                <!-- 내용이 먼저, 유의어 배지는 그 아래 줄이다. 좌우로 나누면 긴 문장이 폭을
+                     빼앗겨 줄 수가 늘고, 배지가 한두 개뿐인 행에서는 오른쪽이 빈 여백이 된다.
+                     눈에 보이는 라벨은 두지 않는다 — 왼쪽은 문장, 아래는 배지라 형태로 구별되고
+                     행마다 라벨을 반복하면 정작 읽을 것과 경쟁한다. 낭독에는 구분이 필요하므로
+                     sr-only 텍스트만 앞머리에 둔다(colspan 셀 안은 표 모델에 열이 없어 머리글로
+                     연결할 방법이 없다). -->
+                <div class="flex flex-col gap-2">
+                  <div class="cell-content text-ink-2 leading-relaxed break-all">
                     <span class="sr-only">원본 내용: </span>
                     <DiffView
                         :before="buildBeforeText(record.content, detectedWords)"
                         :after="record.content"
                     />
                   </div>
-                  <div class="col-span-3 flex flex-wrap content-start gap-1">
-                    <span class="sr-only">{{ detectedWords.length ? '발견된 유의어: ' : '발견된 유의어 없음' }}</span>
+                  <div v-if="detectedWords.length" class="flex flex-wrap items-center gap-1">
+                    <span class="sr-only">발견된 유의어: </span>
                     <!-- badge: 감지된 유의어 뱃지 -->
                     <span
                         v-for="word in detectedWords"

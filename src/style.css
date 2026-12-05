@@ -121,7 +121,9 @@ html {
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
   --c-ctl-bg:            rgb(255 255 255 / 82%);
-  --c-ctl-bg-hover:      #ffffff;
+  /* 흰색 82% → 100%는 합성하면 253 → 255라 대비가 1.01이다(사실상 변화 없음).
+     다크는 흰색 6% → 11%로 1.17쯤 벌어지므로, 라이트도 잉크를 옅게 덮어 같은 폭을 만든다. */
+  --c-ctl-bg-hover:      color-mix(in srgb, var(--c-ink) 8%, #ffffff);
   --c-ctl-border:        rgb(24 30 60 / 24%);
   --c-ctl-border-low:    rgb(24 30 60 / 30%);
   --c-ctl-mark:          #7d8696;
