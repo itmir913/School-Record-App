@@ -3185,6 +3185,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.23.1",
  "chrono",
+ "libc",
  "pbkdf2",
  "rand",
  "regex",
@@ -3196,6 +3197,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

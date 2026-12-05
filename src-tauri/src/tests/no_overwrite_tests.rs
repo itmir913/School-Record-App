@@ -396,3 +396,64 @@ fn 저장_실패_메시지에_임시_경로가_새지_않는다() {
     assert!(!err.contains(".part"), "임시 경로가 메시지에 샜다: {err}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn 옮기는_방식이면_임시_이름이_남지_않는다() {
+    use crate::engine::place_with_linker;
+
+    // Windows의 MoveFileExW처럼 '링크'가 아니라 '이동'하는 1단을 시늉한다. 그 경로에서는
+    // 임시 이름이 이미 없으므로 호출부가 지울 것이 없어야 한다. Windows 로컬에서만 돌던
+    // 분기를 주입으로 끌어와 리눅스 CI에서도 지킨다.
+    let dir = temp_dir("mover");
+    let dest = dir.join("최종.bin");
+    let temp = dir.join("최종.bin.tmp");
+    std::fs::write(&temp, "내용").unwrap();
+
+    let 옮기는_린커 = |t: &std::path::Path, d: &std::path::Path| -> std::io::Result<()> {
+        std::fs::rename(t, d)
+    };
+
+    place_with_linker(&temp, &dest, 옮기는_린커).expect("옮겨져야 한다");
+
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), "내용");
+    assert!(!temp.exists(), "임시 이름이 남았다");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn 경로가_아주_깊어도_내보내진다() {
+    // Windows의 MAX_PATH(260)를 넘는 경로. MoveFileExW를 직접 부르면 거기서
+    // ERROR_PATH_NOT_FOUND로 떨어진다 — std는 내부에서 \\?\ 접두를 붙여 성공하지만
+    // 직접 호출은 그 처리를 받지 못한다. 1단이 거기서 실패해도 하드링크 단이 받아
+    // 내보내기가 되고 임시 이름이 남지 않아야 한다.
+    let dir = temp_dir("maxpath");
+    let mut deep = dir.clone();
+    for i in 0..8 {
+        deep = deep.join(format!("깊은폴더{i}{}", "_".repeat(20)));
+    }
+    std::fs::create_dir_all(&deep).unwrap();
+    let path = deep.join("내보내기.xlsx");
+    assert!(
+        path.to_string_lossy().chars().count() > 260,
+        "경로가 MAX_PATH를 넘지 않으면 이 테스트는 아무것도 보지 않는다: {}",
+        path.to_string_lossy().chars().count()
+    );
+
+    let data = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode("내용")
+    };
+    let result = write_bytes_file(path.to_string_lossy().into_owned(), data);
+    assert!(result.is_ok(), "긴 경로에서 실패했다: {:?}", result.err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "내용");
+
+    let parts: Vec<_> = std::fs::read_dir(&deep)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".part"))
+        .collect();
+    assert!(parts.is_empty(), "임시 파일이 남았다: {parts:?}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
