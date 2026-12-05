@@ -15,7 +15,9 @@
         "title": "All-in-One 학교생활기록부 에디터",
         "width": 760,
         "height": 580,
-        "resizable": false,
+        "resizable": true,
+        "minWidth": 760,
+        "minHeight": 580,
         "center": true,
         "dragDropEnabled": false,
         "decorations": false

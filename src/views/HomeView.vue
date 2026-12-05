@@ -199,7 +199,7 @@ function handlePasswordCancel() {
   <div class="flex flex-col h-screen">
     <!-- 홈에서도 테마를 바꿀 수 있다. 연 파일이 없으므로 브라우저 저장소에만 남고,
          파일을 열면 그 파일(DB)의 값이 덮는다. -->
-    <TitleBar show-theme :can-maximize="false" @error="(m) => { error = m }"/>
+    <TitleBar show-theme @error="(m) => { error = m }"/>
     <div class="home-page">
       <!-- 유리 카드. 창 바탕의 무늬가 비친다(#52). 홈은 뒤가 멈춰 있어 흐림 비용이 없다. -->
       <main class="home-card">

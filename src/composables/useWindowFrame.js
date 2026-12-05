@@ -73,8 +73,7 @@ export function closeWindow() {
  * 제목 표시줄(끌기 영역)을 두 번 눌러 최대화를 전환한다. header의 dblclick에 묶는다. tauri가 해 주지 않는다 —
  * `data-tauri-drag-region`의 두 번 누름 동작은 문서에 약속돼 있지 않다.
  */
-export function onTitleBarDoubleClick(ev, canMaximize) {
-    if (!canMaximize) return
+export function onTitleBarDoubleClick(ev) {
     // 단추를 빠르게 두 번 누른 것은 최대화가 아니다. 끌기 영역(빈 자리·글자)에서만.
     if (ev.target instanceof Element && ev.target.closest('button,select')) return
     if (!showsWindowButtons.value && !reservesTrafficLights.value) return
