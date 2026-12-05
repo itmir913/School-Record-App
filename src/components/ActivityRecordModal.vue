@@ -28,8 +28,9 @@ function isNewGroup(list, idx) {
       :title="`활동 기록 명단`"
       :label="activity.name"
       max-width="92vw"
-      max-height="88vh"
-      height="88vh"
+      <!-- 목록이 비동기로 차는 동안 모달이 출렁이지 않게 높이를 고정한다.
+           값은 .modal-container의 상한과 같다. -->
+      height="min(95vh, calc(100vh - 3rem))"
       @close="emit('close')"
   >
     <div class="flex-1 overflow-auto">

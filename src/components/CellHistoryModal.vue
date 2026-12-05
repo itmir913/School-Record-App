@@ -147,7 +147,7 @@ useModalFocus(dialogRef)
          창에서도 같은 상한이 받는다. -->
     <!-- 높이는 고정하지 않고 상한만 둔다. 판이 한둘뿐인 셀에서 85vh를 꽉 채우던 것이
          어색했다. 내용이 많으면 95vh까지 자라고 목록만 스크롤한다. -->
-    <div class="modal-container w-[1280px] max-w-[95vw] max-h-[95vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
+    <div class="modal-container w-[1280px] max-w-[95vw]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
 
       <!-- 헤더 -->
       <div class="modal-hdr">

@@ -325,7 +325,12 @@ input[type="password"]::-ms-clear {
 }
 
 /* ── Modal container ──────────────────────────────── */
+/* 모달 높이 상한은 여기 한 곳이다. vh만 쓰면 창이 작을 때 여백도 같이 줄어, 최소 창
+   (600px)에서는 위아래 15px씩밖에 남지 않아 모서리(20px)와 그림자가 가장자리에 붙는다.
+   큰 창에서는 95vh를 그대로 쓰고, 작은 창에서만 24px씩을 지킨다.
+   BaseModal을 쓰지 않는 모달(히스토리·업데이트·비밀번호·릴리스 노트)도 이 값을 받는다. */
 .modal-container {
+  max-height: min(95vh, calc(100vh - 3rem));
   @apply bg-surface border border-line w-full flex flex-col overflow-hidden;
   border-radius: var(--radius-modal);
   /* 윗변의 밝은 선: 빛이 위에서 내려오는 것처럼 보이게 한다(유리 계열과 같은 말). */

@@ -23,7 +23,7 @@ useModalFocus(dialogRef)
 
 <template>
   <div class="modal-overlay">
-    <div class="modal-container max-w-[620px] max-h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="updatemodal-title" tabindex="-1">
+    <div class="modal-container max-w-[620px]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="updatemodal-title" tabindex="-1">
       <div class="modal-hdr modal-hdr--top">
         <div>
           <h2 id="updatemodal-title" class="modal-title">업데이트 및 정보</h2>

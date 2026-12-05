@@ -106,8 +106,8 @@ async function applyReplace() {
   <BaseModal
     title="빠른 텍스트 교체"
     max-width="92vw"
-    max-height="88vh"
-    height="88vh"
+    <!-- 목록이 비동기로 차는 동안 출렁이지 않게 높이를 고정한다(상한과 같은 값). -->
+    height="min(95vh, calc(100vh - 3rem))"
     @close="emit('close')"
   >
     <div class="quick-replace-body">

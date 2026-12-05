@@ -269,7 +269,6 @@ async function processFile(file) {
       title="학생 배정"
       :label="area.name"
       max-width="640px"
-      max-height="80vh"
       @close="emit('close')"
   >
     <!-- ── 리스트 뷰 바디 ─────────────────────────────────── -->
