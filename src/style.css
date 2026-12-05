@@ -558,6 +558,16 @@ input[type="password"]::-ms-clear {
    하한이 220px이던 때는 카드 바닥줄(학생 기록 칩 153px + 편집 단추)이 들어가지 못해
    '편집'이 세로로 찌그러졌다. 칩은 nowrap에 수축하지 않으므로 줄어드는 쪽은 단추뿐이다. */
 .grid-quad-card  { grid-template-columns: repeat(auto-fill, minmax(max(250px, calc((100% - 48px) / 4)), 1fr)); }
+/* ── 줄바꿈 규칙 ──────────────────────────────────────
+ * 한국어는 기본값(word-break: normal)에서 **글자 단위**로 끊긴다. 그래서 이름처럼 짧은
+ * 말은 '자율·자치활 / 동'처럼 가운데가 잘린다. 이름·제목에는 .wrap-name을 준다 —
+ * 공백에서만 끊고(keep-all), 공백 없는 아주 긴 토큰만 anywhere로 흘려 칸을 넘지 않게 한다.
+ *
+ * 반대로 **생기부 문장 같은 본문은 글자 단위(break-all)가 맞다.** 공백이 드물어 keep-all로
+ * 두면 줄 끝이 크게 비고 한 줄에 한 어절만 남는 일이 생긴다. 표 머리글과 수치 칸은
+ * whitespace-nowrap 그대로다. 이 셋 말고 다른 조합을 새로 만들지 말 것. */
+.wrap-name { word-break: keep-all; overflow-wrap: anywhere; }
+
 /* 체크리스트 미리보기 표. 학생 머리 행은 그 아래 활동 행들과 확실히 갈려야 한다 —
    bg-base(라이트 #f4f5f7)는 흰 표 위에서 거의 구별되지 않았다. 잉크를 덮어 단을 만든다.
    활동 행은 hover로 짚이게 한다(어느 줄을 고치는지 보이도록). */
@@ -664,6 +674,7 @@ input[type="password"]::-ms-clear {
 .ui-choice-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .ui-choice-title { font-size: 1rem; font-weight: 600; color: inherit; }
 .ui-choice-desc { font-size: 1rem; color: var(--c-ink-4); }
+.ui-choice-title, .ui-choice-desc { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 세그먼트 */
 .ui-seg {

@@ -744,8 +744,8 @@ onMounted(() => {
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
-              <td class="pt-3 px-3 align-top text-ink-5 text-base break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
-              <td class="pt-3 px-3 align-top text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
+              <td class="pt-3 px-3 align-top text-ink-5 text-base wrap-name">{{ record.area_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 font-medium wrap-name">{{ record.activity_name }}</td>
             </tr>
             <tr>
               <!-- relative가 필요하다. 안에 둔 sr-only가 position:absolute라, 담는 블록이

@@ -368,7 +368,7 @@ async function doExport() {
                 </td>
               </tr>
               <tr v-for="row in group.rows" :key="row.activityId" class="chk-row transition-colors">
-                <td :class="['px-3 py-1.5 border-b border-line/60 text-ink align-middle break-keep', !row.hasContent && 'opacity-[0.45]']">
+                <td :class="['px-3 py-1.5 border-b border-line/60 text-ink align-middle wrap-name', !row.hasContent && 'opacity-[0.45]']">
                   {{ row.activityName }}
                 </td>
                 <td :class="['px-3 py-1.5 border-b border-line/60 align-middle text-center font-semibold', !row.hasContent && 'opacity-[0.45]', row.hasContent ? 'text-green' : 'text-ink-4']">
