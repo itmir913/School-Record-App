@@ -696,16 +696,19 @@ onMounted(() => {
 
         <!-- table cell preview: 점검 결과 테이블 -->
         <div v-else class="overflow-x-auto border border-line rounded-btn">
-          <table class="min-w-full table-fixed border-collapse text-base [&_tr:hover_td]:bg-glass-hover [&_tr:last-child_td]:border-b-0">
+          <!-- 한 기록이 두 줄이다. 윗줄은 누구의 어느 활동인지(좁은 칸들), 아랫줄은 내용이다.
+               원본 내용을 윗줄에 같이 두면 어떤 열 너비를 줘도 글이 세로로 찌그러진다.
+               두 줄을 한 덩어리로 묶으려고 기록마다 tbody를 따로 두었다 — hover도 그 단위로
+               걸린다. 아랫줄의 7:3은 표의 열 너비와 무관한 안쪽 격자라, 윗줄 칸 너비를
+               바꿔도 흔들리지 않는다. -->
+          <table class="min-w-full table-fixed border-collapse text-base [&_tbody:hover_td]:bg-glass-hover [&_tbody:last-child_td]:border-b-0">
             <colgroup>
-              <col class="w-10">
-              <col class="w-10">
-              <col class="w-10">
-              <col class="w-20">
-              <col class="w-36">
-              <col class="w-48">
-              <col class="w-80">
-              <col class="w-60">
+              <col class="w-12">
+              <col class="w-12">
+              <col class="w-14">
+              <col class="w-24">
+              <col class="w-40">
+              <col>
             </colgroup>
             <thead class="bg-surface">
             <tr>
@@ -715,31 +718,43 @@ onMounted(() => {
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">이름</th>
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">영역</th>
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">활동</th>
-              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">원본 내용</th>
-              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">발견된 유의어</th>
+            </tr>
+            <tr>
+              <th colspan="6" class="py-2 px-3 bg-base border-b border-line">
+                <div class="grid grid-cols-10 gap-3 text-left font-medium text-ink-3">
+                  <span class="col-span-7">원본 내용</span>
+                  <span class="col-span-3">발견된 유의어</span>
+                </div>
+              </th>
             </tr>
             </thead>
-            <tbody>
-            <tr v-for="{ record, detectedWords } in inspectResults" :key="record.id">
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-5 text-base break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
-              <td class="cell-content py-3 px-3 align-top border-b border-raised text-ink-2 leading-relaxed break-all">
-                <DiffView
-                    :before="buildBeforeText(record.content, detectedWords)"
-                    :after="record.content"
-                />
-              </td>
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap">
-                <!-- badge: 감지된 유의어 뱃지 -->
-                <span
-                    v-for="word in detectedWords"
-                    :key="word"
-                    class="badge badge--amber my-0.5 mr-0.5"
-                >{{ word }}</span>
+            <tbody v-for="{ record, detectedWords } in inspectResults" :key="record.id">
+            <tr>
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-5 text-base break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
+            </tr>
+            <tr>
+              <td colspan="6" class="pb-3 pt-1.5 px-3 align-top border-b border-raised">
+                <div class="grid grid-cols-10 gap-3 items-start">
+                  <div class="cell-content col-span-7 text-ink-2 leading-relaxed break-all">
+                    <DiffView
+                        :before="buildBeforeText(record.content, detectedWords)"
+                        :after="record.content"
+                    />
+                  </div>
+                  <div class="col-span-3 flex flex-wrap content-start gap-1">
+                    <!-- badge: 감지된 유의어 뱃지 -->
+                    <span
+                        v-for="word in detectedWords"
+                        :key="word"
+                        class="badge badge--amber"
+                    >{{ word }}</span>
+                  </div>
+                </div>
               </td>
             </tr>
             </tbody>

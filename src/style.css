@@ -190,13 +190,6 @@ html {
 /* ── bg-base / bg-sidebar 수동 정의 ── */
 .bg-base    { background-color: var(--c-base); }
 
-/* ── 셀 border / 포커스 배경 (테마별 분기) ── */
-:root {
-  --c-cell-focus:  rgba(0, 0, 0, 0.28);
-}
-[data-theme="light"] {
-  --c-cell-focus:  #ffffff;
-}
 
 .sidebar-divider {
   height: 1px;
