@@ -436,7 +436,7 @@ async function doExport() {
             </div>
           </div>
 
-          <p role="alert" v-if="exportError" class="msg-error m-0 mt-3">{{ exportError }}</p>
+          <p role="alert" v-if="exportError" class="msg-error m-0 my-3">{{ exportError }}</p>
 
           <button type="button"
               class="btn-primary"

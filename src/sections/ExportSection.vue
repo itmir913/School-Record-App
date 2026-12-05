@@ -463,7 +463,7 @@ async function doExport() {
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 영역(Area) 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 영역을 선택하세요.</p>
 
-        <p v-if="exportError" role="alert" class="msg-error m-0 mt-3">{{ exportError }}</p>
+        <p v-if="exportError" role="alert" class="msg-error m-0 my-3">{{ exportError }}</p>
         <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
 
         <div v-else role="radiogroup" aria-label="내보낼 영역" class="grid grid-cards-220 gap-3">
@@ -525,7 +525,7 @@ async function doExport() {
             </div>
           </div>
 
-          <p v-if="exportError" role="alert" class="msg-error m-0 mt-3">{{ exportError }}</p>
+          <p v-if="exportError" role="alert" class="msg-error m-0 my-3">{{ exportError }}</p>
 
           <button type="button"
               class="btn-primary"
