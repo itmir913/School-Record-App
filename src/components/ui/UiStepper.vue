@@ -38,6 +38,9 @@ function onKey(e) {
 
 <template>
   <div class="ui-stepper" :class="size === 'sm' ? 'ui-stepper--sm' : ''">
+    <!-- 무엇을 조절하는지 알리는 표식(예: 글자 크기의 Aa). 테두리 바깥에 두면 묶음에서
+         떨어져 보여, 안쪽 맨 앞에 넣는다. 장식이므로 쓰는 쪽에서 aria-hidden을 준다. -->
+    <span v-if="$slots.lead" class="ui-stepper-lead"><slot name="lead"/></span>
     <button type="button" class="btn-ghost-sm" :aria-label="decLabel" :title="decLabel"
             :disabled="disabled || model <= min" @click="set(model - step)">
       <Minus :size="16" aria-hidden="true"/>

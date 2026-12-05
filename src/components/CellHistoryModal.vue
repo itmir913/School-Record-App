@@ -1,12 +1,10 @@
 ﻿<script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
-import { Check, Copy, Pin, X } from '@lucide/vue'
+import { Check, Copy, Pin } from '@lucide/vue'
 import DiffView from './DiffView.vue'
 import UiSegmented from './ui/UiSegmented.vue'
-import { useEscapeKey } from '../composables/useEscapeKey.js'
-import { useModalFocus } from '../composables/useModalFocus.js'
-import { ref as vueRef } from 'vue'
+import BaseModal from './BaseModal.vue'
 
 // 'content' = 버전별 내용 그대로, 'diff' = 직전 버전과의 차이
 const viewMode = ref('content')
@@ -21,7 +19,6 @@ const props = defineProps({
 
 const emit = defineEmits(['close'])
 
-useEscapeKey(() => emit('close'))
 
 const recordStore = useRecordStore()
 
@@ -34,6 +31,15 @@ const loading = ref(false)
 const historyError = ref('')
 
 const showNoteForm = ref(false)
+const noteInputRef = ref(null)
+
+// 저장을 누르면 그 자리가 메모 입력으로 바뀐다. 바뀐 칸에 커서를 넣어 주지 않으면
+// 한 줄로 합친 보람이 없다 — 누르고 바로 타이핑할 수 있어야 한다.
+async function openNoteForm() {
+  showNoteForm.value = true
+  await nextTick()
+  noteInputRef.value?.focus()
+}
 const noteInput = ref('')
 const saving = ref(false)
 const saveError = ref('')
@@ -126,41 +132,50 @@ async function saveManualSnapshot() {
   }
 }
 
-const dialogRef = vueRef(null)
-useModalFocus(dialogRef)
 </script>
 
 <template>
-  <div class="modal-overlay !z-[1000]">
-    <div class="modal-container w-[680px] max-w-[95vw] h-[85vh]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="cellhistorymodal-title" tabindex="-1">
+  <!-- 히스토리는 생기부 문장 전체를 여러 판 늘어놓고 비교하는 화면이라 이 앱에서 가장
+       넓은 모달이다. 680px에서는 한 판이 여러 줄로 접혀 판끼리 비교가 되지 않았다.
+       기본 창(1360px)에서는 max-width 95vw가 먼저 걸려 실제로 1292px까지 쓴다.
+       높이는 .modal-container의 공통 상한을 그대로 받는다 — 판이 한둘뿐인 셀에서는
+       내용만큼만 자란다. 셀 편집 위에 뜨므로 겹침 순서를 올린다. -->
+  <BaseModal
+      width="1280px"
+      max-width="95vw"
+      overlay-class="!z-[1000]"
+      @close="emit('close')"
+  >
+    <template #title>
+      <span class="flex items-center gap-1.5 min-w-0">
+        <span class="font-semibold">{{ studentName }}</span>
+        <span class="text-ink-5">/</span>
+        <span class="text-ink">{{ activityName }}</span>
+        <span class="text-ink-3 ml-1">히스토리</span>
+      </span>
+    </template>
 
-      <!-- 헤더 -->
-      <div class="modal-hdr">
-        <h2 id="cellhistorymodal-title" class="modal-title flex items-center gap-1.5 min-w-0">
-          <span class="font-semibold">{{ studentName }}</span>
-          <span class="text-ink-5">/</span>
-          <span class="text-ink">{{ activityName }}</span>
-          <span class="text-ink-3 ml-1">히스토리</span>
-        </h2>
-        <button
-            type="button"
-            class="modal-close" title="닫기" aria-label="닫기"
-            @click="emit('close')"
-        ><X :size="18"/></button>
-      </div>
-
-      <!-- 수동 저장 버튼 영역 -->
-      <div class="px-6 py-3 border-b border-line shrink-0">
+      <!-- 보기 방식과 저장을 한 줄에 둔다. 전에는 두 줄이었는데, 둘 다 목록을 보기 전에
+           한 번 건드리는 조작이라 줄을 따로 쓸 만큼 무겁지 않았다. 저장을 누르면 그 자리가
+           메모 입력으로 바뀐다 — 줄 수는 그대로다. 좁은 창에서는 flex-wrap이 받는다. -->
+      <div class="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-line shrink-0">
+        <UiSegmented
+            v-model="viewMode"
+            name="history-view-mode"
+            label="보기 방식"
+            :options="[{value: 'content', label: '원문 보기'}, {value: 'diff', label: '수정된 부분(diff) 보기'}]"
+        />
         <template v-if="!showNoteForm">
           <button
               type="button"
-              class="btn-secondary"
-              @click="showNoteForm = true"
+              class="btn-secondary ml-auto"
+              @click="openNoteForm"
           >현재 버전 저장</button>
         </template>
         <template v-else>
-          <div class="flex gap-2 items-center">
+          <div class="flex gap-2 items-center flex-1 min-w-[320px]">
             <input
+                ref="noteInputRef"
                 v-model="noteInput"
                 aria-label="메모"
                 class="ui-input flex-1 w-auto placeholder:text-ink-5"
@@ -183,18 +198,8 @@ useModalFocus(dialogRef)
                 @click="showNoteForm = false; noteInput = ''"
             >취소</button>
           </div>
-          <p v-if="saveError" class="msg-error mt-2 mb-0">{{ saveError }}</p>
+          <p v-if="saveError" class="msg-error basis-full mt-1 mb-0">{{ saveError }}</p>
         </template>
-      </div>
-
-      <!-- 뷰 모드 토글 -->
-      <div class="flex gap-2 px-6 py-3 border-b border-line shrink-0">
-        <UiSegmented
-            v-model="viewMode"
-            name="history-view-mode"
-            label="보기 방식"
-            :options="[{value: 'content', label: '원문 보기'}, {value: 'diff', label: '수정된 부분(diff) 보기'}]"
-        />
       </div>
 
       <!-- 히스토리 목록 -->
@@ -257,7 +262,5 @@ useModalFocus(dialogRef)
             @click="loadHistory(false)"
         >{{ LIMIT }}개 더 불러오기</button>
       </div>
-
-    </div>
-  </div>
+  </BaseModal>
 </template>

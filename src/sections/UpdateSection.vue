@@ -28,7 +28,7 @@ const update = useUpdateStore()
         <div class="flex flex-col gap-1">
           <h3 class="text-lg font-semibold text-ink m-0">업데이트</h3>
           <p class="text-base text-ink-4 m-0">
-            현재 버전 v{{ update.currentVersion }} · 버튼을 누르셨을 때만 조회하며, 프로그램을 켤 때 자동으로 확인하지 않습니다.
+            현재 버전 v{{ update.currentVersion }}
           </p>
         </div>
         <UpdateStatusPanel/>

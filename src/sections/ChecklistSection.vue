@@ -320,21 +320,15 @@ async function doExport() {
             <label class="flex items-center justify-between gap-4 cursor-pointer">
               <span class="flex flex-col gap-1">
                 <span class="text-base font-medium text-ink">한 줄 미리보기</span>
-                <span class="text-base text-ink-5 leading-relaxed">O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
+                <!-- O/X가 무엇인지와 그 중 어디서 주제를 뽑는지는 이어지는 한 문장이다.
+                     앞 문장만 화면 설명에 따로 두었더니 둘이 떨어져 읽혔다. -->
+                <span class="text-base text-ink-5 leading-relaxed">기재 내용이 있으면 O(참여함), 없으면 X(참여하지 않음)로 표시됩니다. O(참여함)인 활동에 한해 생기부 첫 문장의 활동주제를 추출해 C열에 표시합니다.</span>
               </span>
               <UiSwitch v-model="previewEnabled" class="flex-shrink-0"/>
             </label>
           </div>
         </section>
 
-        <!-- 안내 박스 -->
-        <div class="flex gap-3 items-start bg-glass-hover text-ink-3 rounded-btn px-4 py-3">
-          <Info :size="18" class="text-ink-4 shrink-0 mt-0.5" aria-hidden="true"/>
-          <div class="flex flex-col gap-1.5">
-          <p class="text-base m-0 leading-relaxed">기재 내용이 있으면 <strong class="font-semibold text-ink-2">O(참여함)</strong>, 없으면 <strong class="font-semibold text-ink-2">X(참여하지 않음)</strong>으로 표시됩니다.</p>
-          <p class="text-base m-0 leading-relaxed">학생 1명당 1페이지(A4 세로)로 페이지 나누기가 설정됩니다.</p>
-          </div>
-        </div>
       </div>
 
       <!-- Step 2: 미리보기 & 편집 -->
@@ -347,7 +341,14 @@ async function doExport() {
         </p>
 
         <div class="border border-line rounded-btn overflow-hidden">
-          <table class="w-full border-collapse text-base">
+          <!-- 열 너비는 colgroup 하나로 정한다. 셀마다 min-w를 주면 활동명이 길 때
+               활동주제 칸이 밀려 입력란이 좁아졌다. 참여여부는 글자 한 자라 고정폭이다. -->
+          <table class="w-full table-fixed border-collapse text-base">
+            <colgroup>
+              <col :class="previewEnabled ? 'w-[34%]' : ''">
+              <col class="w-[88px]">
+              <col v-if="previewEnabled">
+            </colgroup>
             <thead>
             <tr>
               <th class="px-3 py-3 bg-base text-ink-4 font-semibold text-left border-b border-line sticky top-0 z-[1]">활동명</th>
@@ -357,20 +358,20 @@ async function doExport() {
             </thead>
             <tbody>
             <template v-for="group in previewGroups" :key="group.studentId">
-              <tr class="bg-base">
+              <tr class="chk-student-row">
                 <td :colspan="previewEnabled ? 3 : 2" class="px-3 py-2 text-base font-medium text-ink-2 border-t border-line border-b border-line">
                   {{ group.grade }}학년 {{ group.classNum }}반 {{ group.number }}번 &nbsp;
                   <strong class="font-semibold text-ink">{{ group.name }}</strong>
                 </td>
               </tr>
-              <tr v-for="row in group.rows" :key="row.activityId">
-                <td :class="['px-3 py-1.5 border-b border-line/60 text-ink align-middle min-w-[100px]', !row.hasContent && 'opacity-[0.45]']">
+              <tr v-for="row in group.rows" :key="row.activityId" class="chk-row transition-colors">
+                <td :class="['px-3 py-1.5 border-b border-line/60 text-ink align-middle wrap-name', !row.hasContent && 'opacity-[0.45]']">
                   {{ row.activityName }}
                 </td>
-                <td :class="['px-3 py-1.5 border-b border-line/60 align-middle text-center font-semibold w-[60px]', !row.hasContent && 'opacity-[0.45]', row.hasContent ? 'text-green' : 'text-ink-4']">
+                <td :class="['px-3 py-1.5 border-b border-line/60 align-middle text-center font-semibold', !row.hasContent && 'opacity-[0.45]', row.hasContent ? 'text-green' : 'text-ink-4']">
                   {{ row.hasContent ? 'O' : 'X' }}
                 </td>
-                <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line/60 align-middle min-w-[180px]', !row.hasContent && 'opacity-[0.45]']">
+                <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line/60 align-middle', !row.hasContent && 'opacity-[0.45]']">
                   <textarea
                       v-if="row.hasContent"
                       v-model="row.topic"
@@ -409,7 +410,7 @@ async function doExport() {
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">예상 페이지 수</span>
-              <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}페이지 (학생 1명 = 1페이지)</span>
+              <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}페이지 (학생 1명 = 1페이지, A4 세로)</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line/70 last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">한 줄 미리보기</span>
@@ -419,7 +420,12 @@ async function doExport() {
 
           <!-- 면책 안내 박스 -->
           <div class="flex gap-3 items-start bg-glass-hover text-ink-3 rounded-btn px-4 py-3 mt-3 mb-6">
-            <Info :size="18" class="text-ink-4 shrink-0 mt-0.5" aria-hidden="true"/>
+            <!-- 아이콘은 첫 줄의 가운데에 맞춘다. 첫 줄 높이는 text-base × leading-relaxed =
+                 1.625rem이라, 그 높이의 상자 안에서 세로 가운데로 두면 크기가 바뀌어도 맞는다.
+                 mt-0.5 같은 고정 보정값은 글자 크기나 아이콘 크기가 바뀌면 어긋난다. -->
+            <span class="flex h-[1.625rem] shrink-0 items-center">
+              <Info :size="18" class="text-ink-4" aria-hidden="true"/>
+            </span>
             <div class="flex flex-col gap-1.5">
               <p class="m-0 text-base text-ink-2 leading-relaxed">
                 이 파일은 학교생활기록부 작성을 돕기 위한 <strong>참고용 자료</strong>입니다.<br>

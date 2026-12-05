@@ -165,7 +165,22 @@ const searchError = ref('')
 const loadError = ref('')
 const inspectResults = ref([])
 
+/* 기본값은 전체 선택이다 — 점검은 보통 가진 그룹을 다 걸고 돌린다. 다만 사용자가 한 번이라도
+   직접 고른 뒤에는 건드리지 않는다. 그러지 않으면 일부러 다 끈 상태가 그룹 목록이 바뀔 때마다
+   전체 선택으로 되돌아간다. */
+const groupSelectionTouched = ref(false)
+
+watch(
+    () => store.groups.map((g) => g.id).join(','),
+    (ids) => {
+      if (groupSelectionTouched.value) return
+      selectedGroupIds.value = ids ? ids.split(',').map(Number) : []
+    },
+    {immediate: true},
+)
+
 function toggleGroup(id) {
+  groupSelectionTouched.value = true
   const idx = selectedGroupIds.value.indexOf(id)
   if (idx === -1) selectedGroupIds.value.push(id)
   else selectedGroupIds.value.splice(idx, 1)
@@ -180,6 +195,7 @@ const isAllSelected = computed(() =>
 )
 
 function toggleAllGroups() {
+  groupSelectionTouched.value = true
   selectedGroupIds.value = isAllSelected.value ? [] : store.groups.map((g) => g.id)
 }
 
@@ -351,7 +367,9 @@ async function exportToExcel() {
 
 function resetWizard() {
   step.value = 1
-  selectedGroupIds.value = []
+  // 처음 상태로 돌아가므로 기본값(전체 선택)도 되살린다.
+  groupSelectionTouched.value = false
+  selectedGroupIds.value = store.groups.map((g) => g.id)
   inspectResults.value = []
   scopeMode.value = 'all'
   selectedAreaIds.value = []
@@ -696,16 +714,23 @@ onMounted(() => {
 
         <!-- table cell preview: 점검 결과 테이블 -->
         <div v-else class="overflow-x-auto border border-line rounded-btn">
-          <table class="min-w-full table-fixed border-collapse text-base [&_tr:hover_td]:bg-glass-hover [&_tr:last-child_td]:border-b-0">
+          <!-- 한 기록이 두 줄이다. 윗줄은 누구의 어느 활동인지(좁은 칸들), 아랫줄은 내용이다.
+               원본 내용을 윗줄에 같이 두면 어떤 열 너비를 줘도 글이 세로로 찌그러진다.
+               두 줄을 한 덩어리로 묶으려고 기록마다 tbody를 따로 두었다 — hover도 그 단위로
+               걸린다. 아랫줄의 7:3은 표의 열 너비와 무관한 안쪽 격자라, 윗줄 칸 너비를
+               바꿔도 흔들리지 않는다. -->
+          <table class="min-w-full table-fixed border-collapse text-base [&_tbody:hover_td]:bg-glass-hover [&_tbody:last-child_td]:border-b-0">
+            <!-- 앞 넷은 들어갈 글자가 정해져 있어 고정 폭이다(학년·반·번호는 세 자리까지,
+                 이름은 외국인 학생 이름까지). 남는 폭은 영역과 활동이 4:6으로 나눈다 —
+                 활동 이름이 조금 더 길다. 영역에 퍼센트를 주고 활동을 비워 두면 나머지를
+                 활동이 받으므로, 표가 넓어져도 비율이 유지된다. -->
             <colgroup>
-              <col class="w-10">
-              <col class="w-10">
-              <col class="w-10">
-              <col class="w-20">
-              <col class="w-36">
-              <col class="w-48">
-              <col class="w-80">
-              <col class="w-60">
+              <col class="w-14">
+              <col class="w-14">
+              <col class="w-16">
+              <col class="w-28">
+              <col class="w-[28%]">
+              <col>
             </colgroup>
             <thead class="bg-surface">
             <tr>
@@ -715,31 +740,46 @@ onMounted(() => {
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">이름</th>
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">영역</th>
               <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">활동</th>
-              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">원본 내용</th>
-              <th class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">발견된 유의어</th>
             </tr>
             </thead>
-            <tbody>
-            <tr v-for="{ record, detectedWords } in inspectResults" :key="record.id">
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-5 text-base break-keep">{{ record.area_name || '—' }}</td><!-- table cell preview -->
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 font-medium break-keep">{{ record.activity_name }}</td>
-              <td class="cell-content py-3 px-3 align-top border-b border-raised text-ink-2 leading-relaxed break-all">
-                <DiffView
-                    :before="buildBeforeText(record.content, detectedWords)"
-                    :after="record.content"
-                />
-              </td>
-              <td class="py-3 px-3 align-top border-b border-raised text-ink-2 whitespace-nowrap">
-                <!-- badge: 감지된 유의어 뱃지 -->
-                <span
-                    v-for="word in detectedWords"
-                    :key="word"
-                    class="badge badge--amber my-0.5 mr-0.5"
-                >{{ word }}</span>
+            <tbody v-for="{ record, detectedWords } in inspectResults" :key="record.id">
+            <tr>
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-5 text-base wrap-name">{{ record.area_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-ink-2 font-medium wrap-name">{{ record.activity_name }}</td>
+            </tr>
+            <tr>
+              <!-- relative가 필요하다. 안에 둔 sr-only가 position:absolute라, 담는 블록이
+                   될 조상이 없으면 html을 기준으로 떠서 page-body의 overflow 클립을 벗어난다.
+                   그러면 표 아래쪽 라벨들이 문서를 늘려 창 전체에 세로 스크롤이 생긴다. -->
+              <td colspan="6" class="relative pb-3 pt-1.5 px-3 align-top border-b border-raised">
+                <!-- 내용이 먼저, 유의어 배지는 그 아래 줄이다. 좌우로 나누면 긴 문장이 폭을
+                     빼앗겨 줄 수가 늘고, 배지가 한두 개뿐인 행에서는 오른쪽이 빈 여백이 된다.
+                     눈에 보이는 라벨은 두지 않는다 — 왼쪽은 문장, 아래는 배지라 형태로 구별되고
+                     행마다 라벨을 반복하면 정작 읽을 것과 경쟁한다. 낭독에는 구분이 필요하므로
+                     sr-only 텍스트만 앞머리에 둔다(colspan 셀 안은 표 모델에 열이 없어 머리글로
+                     연결할 방법이 없다). -->
+                <div class="flex flex-col gap-2">
+                  <div class="cell-content text-ink-2 leading-relaxed break-all">
+                    <span class="sr-only">원본 내용: </span>
+                    <DiffView
+                        :before="buildBeforeText(record.content, detectedWords)"
+                        :after="record.content"
+                    />
+                  </div>
+                  <div v-if="detectedWords.length" class="flex flex-wrap items-center gap-1">
+                    <span class="sr-only">발견된 유의어: </span>
+                    <!-- badge: 감지된 유의어 뱃지 -->
+                    <span
+                        v-for="word in detectedWords"
+                        :key="word"
+                        class="badge badge--amber"
+                    >{{ word }}</span>
+                  </div>
+                </div>
               </td>
             </tr>
             </tbody>

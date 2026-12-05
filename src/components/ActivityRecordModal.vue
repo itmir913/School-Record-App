@@ -28,8 +28,9 @@ function isNewGroup(list, idx) {
       :title="`활동 기록 명단`"
       :label="activity.name"
       max-width="92vw"
-      max-height="88vh"
-      height="88vh"
+      <!-- 목록이 비동기로 차는 동안 모달이 출렁이지 않게 높이를 고정한다.
+           값은 .modal-container의 상한과 같다. -->
+      height="min(95vh, calc(100vh - 3rem))"
       @close="emit('close')"
   >
     <div class="flex-1 overflow-auto">
@@ -65,6 +66,7 @@ function isNewGroup(list, idx) {
           <tr
               v-for="(r, idx) in activityStore.activityRecords"
               :key="r.student_id"
+              class="rec-row"
               :class="isNewGroup(activityStore.activityRecords, idx) ? 'row-group-start' : ''"
           >
             <td class="tbl-td text-center text-ink-3">{{ r.grade }}</td>
@@ -112,5 +114,14 @@ function isNewGroup(list, idx) {
 
 .row-group-start td {
   border-top: 1px solid color-mix(in srgb, var(--c-blue) 30%, transparent);
+}
+
+/* 한 줄이 길어 눈이 가로로 이동하는 표다. 어느 학생의 줄을 읽는 중인지 짚이도록
+   줄 전체에 hover를 준다. 칠한 색이 아니라 반투명 잉크라 테마와 무관하게 보인다. */
+.rec-row {
+  transition: background-color 150ms ease-out;
+}
+.rec-row:hover td {
+  background-color: var(--c-glass-hover);
 }
 </style>

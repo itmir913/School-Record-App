@@ -686,18 +686,19 @@ function isNewGroup(students, index) {
       <!-- 툴바 -->
       <div class="flex flex-wrap items-center px-6 py-2 border-b border-glass-edge shrink-0 gap-2 glass-soft relative z-10 min-h-13">
         <div class="flex items-center flex-wrap justify-end gap-2 ml-auto">
-          <!-- 글자 크기 -->
-          <div class="flex items-center gap-2 text-ink-3">
-            <ALargeSmall :size="16" class="shrink-0" aria-hidden="true"/>
-            <UiStepper
-                :model-value="configStore.recordCellFontSize + CELL_FS_OFFSET"
-                :min="FONT_SIZE_MIN + CELL_FS_OFFSET"
-                :max="FONT_SIZE_MAX + CELL_FS_OFFSET"
-                suffix="px"
-                label="셀 글자 크기"
-                @update:model-value="(v) => changeFontSize(v - CELL_FS_OFFSET - configStore.recordCellFontSize)"
-            />
-          </div>
+          <!-- 글자 크기. Aa 표식은 스테퍼 테두리 안에 둔다(밖에 두면 묶음에서 떨어져 보인다). -->
+          <UiStepper
+              :model-value="configStore.recordCellFontSize + CELL_FS_OFFSET"
+              :min="FONT_SIZE_MIN + CELL_FS_OFFSET"
+              :max="FONT_SIZE_MAX + CELL_FS_OFFSET"
+              suffix="px"
+              label="셀 글자 크기"
+              @update:model-value="(v) => changeFontSize(v - CELL_FS_OFFSET - configStore.recordCellFontSize)"
+          >
+            <template #lead>
+              <ALargeSmall :size="16" class="shrink-0" aria-hidden="true"/>
+            </template>
+          </UiStepper>
 
           <UiToggleButton
               :model-value="freezeColumns"
@@ -1053,8 +1054,10 @@ function isNewGroup(students, index) {
 .cell-input:hover {
   background-color: var(--c-glass-hover);
 }
+/* 편집 중에 면색을 깔지 않는다. 불투명한 면은 셀(td)에 칠한 저장 상태색을 덮어,
+ * 입력하는 동안 저장 중(파랑)·완료(녹색)·실패(빨강)가 테두리 자리에만 비쳤다.
+ * 편집 중임은 안쪽 링 하나로 충분하고, 링은 레이아웃을 건드리지 않는다. */
 .cell-input:focus {
-  background-color: var(--c-cell-focus);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c-blue) 55%, transparent);
 }
 

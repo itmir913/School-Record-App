@@ -388,10 +388,12 @@ onMounted(async () => {
               <span class="flex justify-end text-right">편집</span>
             </div>
 
+            <!-- hover는 반투명 잉크(--c-glass-hover)로 준다. bg-raised는 라이트 테마에서
+                 카드 바탕(--c-surface)과 같은 #ffffff라 아무 변화도 보이지 않았다. -->
             <div
                 v-for="rule in ruleStore.rules"
                 :key="rule.id"
-                class="grid gap-2 items-center py-2 px-3 rounded-chip transition-colors hover:bg-raised grid-replace"
+                class="grid gap-2 items-center py-2 px-3 rounded-chip transition-colors hover:bg-glass-hover grid-replace"
                 :class="{ 'opacity-45': !rule.enabled }"
             >
               <!-- 인라인 편집 모드 -->

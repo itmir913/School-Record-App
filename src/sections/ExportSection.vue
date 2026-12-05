@@ -510,7 +510,11 @@ async function doExport() {
 
           <!-- 면책 안내문 -->
           <div class="flex gap-3 items-start mt-3 mb-6 px-3 py-3 border border-amber/30 bg-amber/[0.08] rounded-btn">
-            <!-- badge: 안내 아이콘 뱃지 --><span class="text-amber shrink-0 mt-0.5 text-base inline-flex items-center justify-center w-[22px] h-[22px] border border-amber/30 rounded-full">ℹ</span>
+            <!-- 아이콘은 첫 줄(text-base × leading-relaxed = 1.625rem)의 가운데에 맞춘다.
+                 고정 보정값(mt-0.5)은 글자·아이콘 크기가 바뀌면 어긋난다. -->
+            <span class="flex h-[1.625rem] shrink-0 items-center">
+              <!-- badge: 안내 아이콘 뱃지 --><span class="text-amber text-base inline-flex items-center justify-center w-[22px] h-[22px] border border-amber/30 rounded-full">ℹ</span>
+            </span>
             <div class="flex flex-col gap-1.5">
               <p class="m-0 text-base leading-relaxed text-ink-2">
                 이 파일은 학교생활기록부 작성을 돕기 위한 <strong>참고용 자료</strong>입니다.<br>
