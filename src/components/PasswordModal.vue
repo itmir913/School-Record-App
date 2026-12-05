@@ -123,6 +123,8 @@ const dialogRef = vueRef(null)
 useModalFocus(dialogRef)
 </script>
 
+<!-- BaseModal을 쓰지 않는다: BaseModal은 ESC·닫기 단추로 언제나 닫히는데, 이 모달은
+     잠금 해제 진행 중(loading)에는 닫기를 막아야 한다. 같은 클래스(modal-*)로 모양만 맞춘다. -->
 <template>
   <div class="modal-overlay z-[100]">
     <div class="modal-container max-w-[520px]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="passwordmodal-title" tabindex="-1">

@@ -144,7 +144,7 @@ const navGroups = [
 <template>
   <aside
       class="flex flex-col glass-soft border-r border-glass-edge text-ink-3 transition-[width] duration-150 ease-out overflow-hidden shrink-0"
-      :class="collapsed ? 'w-15' : 'w-60'"
+      :class="collapsed ? 'w-(--rail-w)' : 'w-60'"
   >
 
     <!--
@@ -152,7 +152,7 @@ const navGroups = [
       스크롤 없이 보여야 하는데, 모든 항목을 h-control(40px)로 두면 그 높이를 넘는다.
       대신 모든 항목(위·아래)을 같은 키·여백·글자로 맞춰 한 계열로 보이게 한다.
     -->
-    <nav aria-label="섹션" class="scrollbar-hidden flex-1 py-1.5 px-2 flex flex-col overflow-y-auto">
+    <nav aria-label="섹션" :class="collapsed ? 'px-1' : 'px-2'" class="scrollbar-hidden flex-1 py-1.5 flex flex-col overflow-y-auto">
       <template v-for="(group, gi) in navGroups" :key="gi">
         <div v-if="gi > 0" class="sidebar-divider my-1.5 mx-1 shrink-0"/>
         <button type="button"
@@ -176,7 +176,7 @@ const navGroups = [
     </nav>
 
     <!-- 하단: 파일 정보 + 저장 -->
-    <div class="flex flex-col px-2 pb-1.5 pt-0">
+    <div class="flex flex-col pb-1.5 pt-0" :class="collapsed ? 'px-1' : 'px-2'">
       <div class="sidebar-divider mb-1.5 mx-1"/>
 
       <!-- 파일 경로 버튼 -->

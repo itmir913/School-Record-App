@@ -624,8 +624,26 @@ async function focusActivityCell(actId, studentId) {
   }
   const el = document.querySelector(`[data-cell-key="${cellKey(actId, studentId)}"]`)
   if (!el) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-  el.focus()
+  // scrollIntoView는 틀고정(sticky) 열·머리 행을 모른다. 'nearest'로는 셀이 고정 열 밑에
+  // 가려진 채 멈추므로, 고정 영역 바로 오른쪽(아래)에 셀이 붙도록 직접 스크롤한다.
+  const td = el.closest('td')
+  // 틀고정이 꺼져 있으면 가리는 것이 없으니 기본 동작으로 충분하다.
+  const scroller = freezeColumns.value ? td?.closest('.overflow-auto') : null
+  if (td && scroller) {
+    const box = scroller.getBoundingClientRect()
+    const cell = td.getBoundingClientRect()
+    const frozen = td.parentElement.querySelector('.freeze-border-right')
+    const left = frozen ? frozen.getBoundingClientRect().right : box.left
+    const thead = scroller.querySelector('thead')
+    const top = thead ? thead.getBoundingClientRect().bottom : box.top
+    const dx = cell.left - left
+    // 세로는 이미 보이면 움직이지 않는다 — 같은 학생 행 안에서 열만 옮겨 가는 경우가 대부분이다.
+    const dy = cell.top < top ? cell.top - top : (cell.bottom > box.bottom ? Math.min(cell.top - top, cell.bottom - box.bottom) : 0)
+    scroller.scrollTo({ left: scroller.scrollLeft + dx, top: scroller.scrollTop + dy, behavior: 'smooth' })
+  } else {
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+  }
+  el.focus({ preventScroll: true })
 }
 
 const historyModal = ref(null)
@@ -906,14 +924,19 @@ function isNewGroup(students, index) {
               <div class="preview-inner">
                 <template v-for="(seg, i) in studentPreviewSpans(student.id)" :key="seg.act.id">
                   <span v-if="i > 0" class="whitespace-pre-wrap">{{ configStore.exportCSeparator ?? ' ' }}</span>
-                  <button
-                      type="button"
-                      class="act-hl-base inline text-left whitespace-pre-wrap cursor-pointer hover:opacity-75 transition-opacity duration-100"
+                  <!-- button이 아니라 span이다: button은 display:inline을 줘도 통째로 한 덩어리(inline-block)로
+                       놓여, 활동마다 상자가 되고 문장이 이어 흐르지 않는다. 키보드 조작은 role·tabindex로 준다. -->
+                  <span
+                      role="button"
+                      tabindex="0"
+                      class="act-hl-base whitespace-pre-wrap cursor-pointer hover:opacity-75 transition-opacity duration-100 focus-visible:outline-2 focus-visible:outline-blue"
                       :class="getActivityColorClass(seg.act.id)"
                       :title="seg.act.name"
                       :aria-label="`${seg.act.name} 셀로 이동`"
                       @click="focusActivityCell(seg.act.id, student.id)"
-                  >{{ seg.content }}</button>
+                      @keydown.enter.prevent="focusActivityCell(seg.act.id, student.id)"
+                      @keydown.space.prevent="focusActivityCell(seg.act.id, student.id)"
+                  >{{ seg.content }}</span>
                 </template>
               </div>
             </td>

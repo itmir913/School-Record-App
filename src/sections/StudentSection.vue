@@ -80,15 +80,15 @@ async function handleDeleted() {
 </script>
 
 <template>
-  <div>
-    <div class="flex flex-col h-full overflow-hidden box-border">
+  <div class="flex flex-col h-full overflow-hidden box-border">
 
       <!-- 섹션 헤더 -->
       <div class="page-hdr">
-        <div>
+        <div class="min-w-0">
           <h2 class="page-title">학생(Students) 관리</h2>
           <div>
             <p class="page-desc">학교생활기록부 작성을 위한 학생 명단을 설정합니다.</p>
+            <p class="page-desc">학생 정보를 등록하신 후, '영역(Area)' 탭에서 각 학생을 배정해 주세요.</p>
           </div>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
@@ -110,8 +110,6 @@ async function handleDeleted() {
       </div>
 
       <div class="page-body">
-        <p class="text-base text-ink-4 mt-0 mb-4">학생 정보를 등록하신 후, '영역(Area)' 탭에서 각 학생을 배정해 주세요.</p>
-
         <!-- 로딩 -->
         <div v-if="studentStore.loading">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
@@ -182,7 +180,6 @@ async function handleDeleted() {
           </table>
         </div>
       </div>
-    </div>
 
     <!-- 일괄 추가 모달 -->
     <transition

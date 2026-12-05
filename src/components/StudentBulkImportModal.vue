@@ -1,9 +1,7 @@
 ﻿<script setup>
 import {computed, ref} from 'vue'
-import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload, X} from '@lucide/vue'
-import {useEscapeKey} from '../composables/useEscapeKey.js'
-import { useModalFocus } from '../composables/useModalFocus.js'
-import { ref as vueRef } from 'vue'
+import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
+import BaseModal from './BaseModal.vue'
 import {Workbook} from 'exceljs'
 import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
@@ -16,8 +14,6 @@ import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 const COL_ALIASES = STUDENT_COL_ALIASES
 
 const emit = defineEmits(['close', 'imported'])
-
-useEscapeKey(() => emit('close'))
 
 const studentStore = useStudentStore()
 const fileStore = useFileStore()
@@ -227,13 +223,10 @@ async function doImport() {
   }
 }
 
-const dialogRef = vueRef(null)
-useModalFocus(dialogRef)
 </script>
 
 <template>
-  <div class="modal-overlay">
-    <div class="modal-container max-w-[860px] max-h-[85vh] overflow-hidden" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="studentbulkimportmodal-title" tabindex="-1">
+  <BaseModal title="학생 일괄 추가" max-width="860px" @close="emit('close')">
 
       <!-- 항상 DOM에 존재하는 숨김 파일 입력 -->
       <input
@@ -243,14 +236,6 @@ useModalFocus(dialogRef)
           class="hidden"
           @change="onFileChange"
       />
-
-      <!-- 헤더 -->
-      <div class="modal-hdr">
-        <h2 id="studentbulkimportmodal-title" class="modal-title">학생 일괄 추가</h2>
-        <button type="button" class="modal-close" aria-label="닫기" title="닫기" @click="emit('close')">
-          <X :size="18"/>
-        </button>
-      </div>
 
       <!-- 바디 -->
       <div class="flex-1 overflow-y-auto min-h-0 px-6 py-5 [scrollbar-gutter:stable] flex flex-col gap-4">
@@ -400,8 +385,8 @@ useModalFocus(dialogRef)
 
       </div>
 
-      <!-- 푸터 -->
-      <div class="flex items-center justify-end gap-2 px-6 pt-4 pb-5 border-t border-line shrink-0">
+      <template #footer>
+        <div class="flex items-center justify-end gap-2 w-full">
         <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
         <button type="button"
             class="btn-primary"
@@ -411,7 +396,7 @@ useModalFocus(dialogRef)
           <Upload :size="15"/>
           {{ importing ? '가져오는 중...' : `${allMapped ? validRows.length : 0}명 가져오기` }}
         </button>
-      </div>
-    </div>
-  </div>
+        </div>
+      </template>
+  </BaseModal>
 </template>

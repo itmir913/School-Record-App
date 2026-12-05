@@ -29,10 +29,19 @@ async function openRelease() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 확인 중 -->
-    <div v-if="update.status === 'checking'" class="flex flex-col items-center gap-4 py-7 text-ink-4 text-base">
-      <div class="w-7 h-7 border-2 border-line-2 border-t-blue rounded-full animate-spin"/>
-      <p class="m-0">최신 버전을 확인하는 중…</p>
+    <!-- 확인 중: 결과 카드와 같은 틀(아이콘 자리 + 두 줄)로 그려 상태가 바뀌어도 높이가 흔들리지 않게 한다. -->
+    <div
+        v-if="update.status === 'checking'"
+        role="status"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-glass-hover border-line text-ink-3"
+    >
+      <span class="shrink-0 mt-px w-6 h-6 flex items-center justify-center" aria-hidden="true">
+        <span class="w-5 h-5 border-2 border-line-2 border-t-blue rounded-full animate-spin"/>
+      </span>
+      <div>
+        <p class="text-base font-semibold m-0 mb-1">확인하는 중…</p>
+        <p class="text-base opacity-75 m-0 leading-relaxed">최신 버전을 확인하고 있습니다.</p>
+      </div>
     </div>
 
     <!-- 최신 버전 -->
@@ -73,7 +82,8 @@ async function openRelease() {
       </div>
     </div>
 
-    <div v-if="update.status !== 'checking'" class="flex gap-2.5">
+    <!-- 단추 줄은 확인 중에도 남긴다(비활성) — 사라지면 아래 내용이 위아래로 출렁인다. -->
+    <div class="flex gap-2.5">
       <button type="button"
           v-if="update.status === 'found'"
           class="btn-primary flex-1"
@@ -84,9 +94,10 @@ async function openRelease() {
       </button>
       <button type="button"
           class="btn-secondary flex-1"
+          :disabled="update.status === 'checking'"
           @click="update.checkUpdate()"
       >
-        다시 확인
+        {{ update.status === 'checking' ? '확인 중…' : '다시 확인' }}
       </button>
     </div>
 

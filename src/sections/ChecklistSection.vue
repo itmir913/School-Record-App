@@ -274,7 +274,7 @@ async function doExport() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">체크리스트 내보내기(Checklist Export)</h2>
-        <p class="page-desc truncate">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
+        <p class="page-desc">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
       </div>
     </div>
 
@@ -298,7 +298,7 @@ async function doExport() {
         <!-- 영역 -->
         <section class="flex flex-col gap-3">
           <h4 class="text-base font-semibold text-ink-2 m-0">영역</h4>
-          <p role="alert" v-if="exportError && areaStore.areas.length === 0" class="text-base text-red m-0">{{ exportError }}</p>
+          <p role="alert" v-if="exportError && areaStore.areas.length === 0" class="msg-error m-0">{{ exportError }}</p>
           <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
           <div v-else class="grid grid-cards-220 gap-3">
             <UiChoiceCard
@@ -430,7 +430,7 @@ async function doExport() {
             </div>
           </div>
 
-          <p role="alert" v-if="exportError" class="text-base text-red mt-3 m-0">{{ exportError }}</p>
+          <p role="alert" v-if="exportError" class="msg-error m-0 mt-3">{{ exportError }}</p>
 
           <button type="button"
               class="btn-primary"

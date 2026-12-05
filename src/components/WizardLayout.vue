@@ -22,7 +22,8 @@ watch(() => props.currentStep, () => {
 <template>
   <div class="flex-1 overflow-hidden flex flex-col">
     <div class="wizard-band flex items-center justify-end gap-2 px-10 py-3 border-b border-glass-edge shrink-0">
-      <!-- 스텝 번호. 테두리는 항상 1px이고 색만 바뀐다(현재=파랑, 완료=체크, 예정=흐림). 테두리 색 클래스를 기본값과 함께 두면 Tailwind 출력 순서상 기본값이 이겨 현재 단계가 구분되지 않으므로 상태별로 하나만 붙인다. -->
+      <!-- 스텝 번호. 테두리는 항상 1px이고 색만 바뀐다(현재=파랑, 완료=체크, 예정=흐림). 테두리 색 클래스를 기본값과 함께 두면 Tailwind 출력 순서상 기본값이 이겨 현재 단계가 구분되지 않으므로 상태별로 하나만 붙인다.
+           글자 크기 text-caption은 배지 예외다 — 32px 원 안의 한두 자리 숫자라 본문 크기면 원을 넘친다. -->
       <div
           v-for="n in stepCount"
           :key="n"
@@ -34,12 +35,12 @@ watch(() => props.currentStep, () => {
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-10 py-8 [scrollbar-gutter:stable]" ref="bodyRef">
+    <div class="page-body" ref="bodyRef">
       <slot/>
     </div>
 
     <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
-      <button class="btn-secondary" :disabled="currentStep === 1" @click="emit('prev')">
+      <button type="button" class="btn-secondary" :disabled="currentStep === 1" @click="emit('prev')">
         <ArrowLeft :size="15"/>
         이전
       </button>
