@@ -720,12 +720,16 @@ onMounted(() => {
                걸린다. 아랫줄의 7:3은 표의 열 너비와 무관한 안쪽 격자라, 윗줄 칸 너비를
                바꿔도 흔들리지 않는다. -->
           <table class="min-w-full table-fixed border-collapse text-base [&_tbody:hover_td]:bg-glass-hover [&_tbody:last-child_td]:border-b-0">
+            <!-- 앞 넷은 들어갈 글자가 정해져 있어 고정 폭이다(학년·반·번호는 세 자리까지,
+                 이름은 외국인 학생 이름까지). 남는 폭은 영역과 활동이 4:6으로 나눈다 —
+                 활동 이름이 조금 더 길다. 영역에 퍼센트를 주고 활동을 비워 두면 나머지를
+                 활동이 받으므로, 표가 넓어져도 비율이 유지된다. -->
             <colgroup>
-              <col class="w-12">
-              <col class="w-12">
               <col class="w-14">
-              <col class="w-24">
-              <col class="w-40">
+              <col class="w-14">
+              <col class="w-16">
+              <col class="w-28">
+              <col class="w-[28%]">
               <col>
             </colgroup>
             <thead class="bg-surface">

@@ -1,9 +1,7 @@
 <script setup>
 import {ref, computed, watch} from 'vue'
 import {Lock, Eye, EyeOff, AlertTriangle} from '@lucide/vue'
-import {useEscapeKey} from '../composables/useEscapeKey.js'
-import { useModalFocus } from '../composables/useModalFocus.js'
-import { ref as vueRef } from 'vue'
+import BaseModal from './BaseModal.vue'
 
 const props = defineProps({
   // 'unlock' | 'setup' | 'change'
@@ -14,11 +12,8 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'cancel'])
 
-// 진행 중에는 취소를 막는다 — 취소 버튼도 같은 조건으로 비활성화되어 있다.
-// ESC만 열어두면 잠금 해제 도중에 파일이 닫혀 열기 절차가 중간에 끊긴다.
-useEscapeKey(() => {
-  if (!props.loading) emit('cancel')
-})
+// ESC는 BaseModal이 받고, 진행 중에는 escape-disabled로 막는다 — ESC만 열어두면
+// 잠금 해제 도중에 파일이 닫혀 열기 절차가 중간에 끊긴다.
 
 const password = ref('')
 const newPassword = ref('')
@@ -51,6 +46,12 @@ const passwordPlaceholder = computed(() => {
   if (props.mode === 'change') return '현재 비밀번호'
   if (props.mode === 'setup') return `비밀번호 입력 (최소 ${MIN_PASSWORD_LENGTH}자)`
   return '비밀번호 입력'
+})
+
+const description = computed(() => {
+  if (props.mode === 'unlock') return '이 파일은 암호화되어 있습니다.'
+  if (props.mode === 'setup') return '암호화 비밀번호를 입력하세요.'
+  return '현재 비밀번호와 새 비밀번호를 입력하세요.'
 })
 
 const submitLabel = computed(() => {
@@ -119,27 +120,22 @@ function handleCancel() {
   emit('cancel')
 }
 
-const dialogRef = vueRef(null)
-useModalFocus(dialogRef)
 </script>
 
-<!-- BaseModal을 쓰지 않는다: BaseModal은 ESC·닫기 단추로 언제나 닫히는데, 이 모달은
-     잠금 해제 진행 중(loading)에는 닫기를 막아야 한다. 같은 클래스(modal-*)로 모양만 맞춘다. -->
+<!-- 머리의 닫기(X)를 두지 않고, 진행 중에는 ESC도 막는다 — 잠금 해제 도중에 창이 닫히면
+     파일 열기 절차가 중간에 끊긴다. 나가는 길은 바닥의 '뒤로 가기'(취소) 하나다.
+     이 모달은 다른 모달 위에 뜨므로 오버레이를 z-[100]으로 올린다. -->
 <template>
-  <div class="modal-overlay z-[100]">
-    <div class="modal-container max-w-[520px]" ref="dialogRef" role="dialog" aria-modal="true" aria-labelledby="passwordmodal-title" tabindex="-1">
-
-      <div class="modal-hdr justify-start gap-4">
-        <div class="flex items-center justify-center size-10 rounded-btn bg-glass-hover text-ink-3 shrink-0">
-          <Lock :size="20"/>
-        </div>
-        <div>
-          <h2 id="passwordmodal-title" class="modal-title">{{ title }}</h2>
-          <p v-if="mode === 'unlock'" class="text-base text-ink-4 m-0">이 파일은 암호화되어 있습니다.</p>
-          <p v-else-if="mode === 'setup'" class="text-base text-ink-4 m-0">암호화 비밀번호를 입력하세요.</p>
-          <p v-else class="text-base text-ink-4 m-0">현재 비밀번호와 새 비밀번호를 입력하세요.</p>
-        </div>
-      </div>
+  <BaseModal
+      :title="title"
+      :description="description"
+      max-width="520px"
+      overlay-class="z-[100]"
+      :show-close="false"
+      :escape-disabled="loading"
+      @close="handleCancel"
+  >
+    <template #icon><Lock :size="20"/></template>
 
       <div class="px-6 py-5">
       <!-- 비밀번호 분실 경고 (setup 모드) -->
@@ -238,15 +234,16 @@ useModalFocus(dialogRef)
 
       </div>
 
-      <div class="modal-ftr justify-end gap-2">
-        <button type="button" class="btn-secondary" @click="handleCancel" :disabled="loading">
-          {{ mode === 'unlock' ? '뒤로 가기' : '취소' }}
-        </button>
-        <button type="button" class="btn-primary" @click="handleSubmit" :disabled="loading">
-          <span v-if="loading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>
-          <span v-else>{{ submitLabel }}</span>
-        </button>
-      </div>
-    </div>
-  </div>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="handleCancel" :disabled="loading">
+            {{ mode === 'unlock' ? '뒤로 가기' : '취소' }}
+          </button>
+          <button type="button" class="btn-primary" @click="handleSubmit" :disabled="loading">
+            <span v-if="loading" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>
+            <span v-else>{{ submitLabel }}</span>
+          </button>
+        </div>
+      </template>
+  </BaseModal>
 </template>
