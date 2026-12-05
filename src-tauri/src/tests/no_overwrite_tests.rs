@@ -312,9 +312,13 @@ fn 이름이_아주_긴_파일도_내보내진다() {
     // write_new_file은 최종 이름에 ".<pid>.part"를 덧붙인 임시 이름을 쓴다. 그만큼
     // 경로가 길어지므로, 긴 이름에서 임시 파일 생성이 막히면 내보내기 자체가 실패한다
     // (이전 구현에는 없던 실패 모드다). 파일 이름 상한(255자)에 가까운 이름으로 확인한다.
+    // 길이 단위가 플랫폼마다 다르다 — 리눅스는 파일 이름이 **255바이트**, Windows는
+    // 255 UTF-16 단위다. 한글은 UTF-8로 3바이트라 100자(300바이트)면 리눅스에서
+    // ENAMETOOLONG으로 떨어진다(실제로 CI가 그렇게 깨졌다). 두 상한 모두에 들어가면서
+    // 임시 이름(".<pid>.part", 11자 남짓)을 붙여도 넘지 않는 길이로 잡는다.
     let dir = temp_dir("long-name");
-    let stem = "가".repeat(100); // UTF-8로 300바이트, 문자 수로는 100자
-    let path = dir.join(format!("{stem}.xlsx"));
+    let stem = "가".repeat(70); // UTF-8로 210바이트
+    let path = dir.join(format!("{stem}.xlsx")); // 215바이트, 임시 이름까지 약 226바이트
 
     let data = {
         use base64::Engine;
