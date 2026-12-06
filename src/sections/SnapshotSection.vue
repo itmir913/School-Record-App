@@ -132,8 +132,8 @@ onMounted(loadSnapshots)
 
     <div class="page-body flex flex-col gap-8">
       <!-- 지금 저장 -->
-      <section class="card flex flex-col gap-3">
-        <h3 class="text-lg font-semibold text-ink m-0">지금 저장</h3>
+      <section class="flex flex-col gap-3">
+        <h3 class="text-lg font-semibold text-ink m-0">지금 저장하기</h3>
         <form class="flex items-center gap-2" @submit.prevent="handleCreate">
           <label class="flex-1 flex flex-col gap-2">
             <span class="sr-only">메모 (선택)</span>

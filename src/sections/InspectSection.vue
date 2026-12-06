@@ -622,7 +622,8 @@ onMounted(() => {
 
       <!-- ─── Step 3: 점검 범위 선택 ──────────────────────────── -->
       <div v-if="step === 3" class="flex flex-col gap-8">
-        <div>
+        <!-- 단계 소개 → 첫 묶음은 24px(다른 단계와 같다). 바깥 gap-8에서 8px를 뺀다 -->
+        <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 점검 범위 선택</h3>
           <p class="text-base text-ink-4 m-0">유의어를 점검할 생기부 범위를 선택하세요.</p>
         </div>

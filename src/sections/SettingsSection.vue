@@ -137,7 +137,7 @@ async function handlePasswordSubmit(payload) {
             <Sun v-if="config.theme === 'light'" :size="20"/>
             <Moon v-else :size="20"/>
           </div>
-          <div>
+          <div class="flex flex-col gap-1.5">
             <h3 class="text-lg font-semibold text-ink m-0">테마</h3>
             <p class="text-base text-ink-4 m-0">화면 색상 모드를 선택합니다.</p>
           </div>
@@ -158,7 +158,7 @@ async function handlePasswordSubmit(payload) {
           <div class="flex items-center justify-center size-10 rounded-btn shrink-0 bg-glass-hover text-ink-3">
             <FileOutput :size="20"/>
           </div>
-          <div>
+          <div class="flex flex-col gap-1.5">
             <h3 class="text-lg font-semibold text-ink m-0">내보내기 옵션</h3>
             <p class="text-base text-ink-4 m-0">내보내기 형식별 기본 설정입니다.</p>
           </div>
@@ -192,7 +192,7 @@ async function handlePasswordSubmit(payload) {
             <Shield v-if="config.encryptionEnabled" :size="20"/>
             <ShieldOff v-else :size="20"/>
           </div>
-          <div>
+          <div class="flex flex-col gap-1.5">
             <h3 class="text-lg font-semibold text-ink m-0">데이터 암호화</h3>
             <p class="text-base text-ink-4 m-0">학생 개인정보와 학교생활기록부 내용을 암호화하여 보호합니다.</p>
           </div>
