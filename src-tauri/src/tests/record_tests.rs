@@ -1,6 +1,7 @@
 use crate::commands::record::{
     bulk_import_records_impl, bulk_quick_replace_impl, get_area_grid_impl, get_record_history_impl,
-    preview_import_records_impl, save_snapshot_internal, upsert_record_impl,
+    preview_import_records_impl, save_snapshot_internal, update_history_note_impl,
+    upsert_record_impl,
 };
 use crate::types::ImportRecordInput;
 use super::{insert_activity, insert_area, insert_record, insert_student, setup_test_db};
@@ -911,4 +912,98 @@ fn test_bulk_import_existing_named_student_not_counted_as_updated() {
 
     assert_eq!(result.students_created, 0);
     assert_eq!(result.students_updated, 0);
+}
+
+// ── update_history_note ────────────────────────────────────────
+
+fn raw_note(conn: &rusqlite::Connection, id: i64) -> Option<String> {
+    conn.query_row(
+        "SELECT note FROM ActivityRecordHistory WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn test_update_history_note_changes_note_only() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
+    save_snapshot_internal(&conn, act_id, stu_id, Some("처음 메모"), None).unwrap();
+    let id = get_record_history_impl(&conn, act_id, stu_id, 10, 0, None).unwrap()[0].id;
+    // changed_at의 기본값은 datetime('now')(초 단위)라 같은 초 안에서는 편집이 이 값을
+    // 다시 써도 눈에 띄지 않는다. 과거 리터럴로 고정해 두고 비교해야 단정이 의미가 있다.
+    conn.execute(
+        "UPDATE ActivityRecordHistory SET changed_at = '2020-01-02 03:04:05' WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+
+    update_history_note_impl(&conn, id, Some("고친 메모".into()), None).unwrap();
+
+    let after = get_record_history_impl(&conn, act_id, stu_id, 10, 0, None).unwrap();
+    assert_eq!(after.len(), 1, "메모 편집은 행을 늘리지 않는다");
+    assert_eq!(after[0].note.as_deref(), Some("고친 메모"));
+    assert_eq!(after[0].content, "내용");
+    // 복원이 changed_at으로 시점을 가르므로 이 값이 움직이면 안 된다.
+    assert_eq!(after[0].changed_at, "2020-01-02 03:04:05");
+}
+
+#[test]
+fn test_update_history_note_can_add_note_to_automatic_entry() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
+    save_snapshot_internal(&conn, act_id, stu_id, None, None).unwrap();
+    let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, None).unwrap();
+    assert_eq!(entries[0].note, None, "자동 항목은 메모가 없다");
+
+    update_history_note_impl(&conn, entries[0].id, Some("새로 붙인 메모".into()), None).unwrap();
+
+    assert_eq!(raw_note(&conn, entries[0].id).as_deref(), Some("새로 붙인 메모"));
+}
+
+#[test]
+fn test_update_history_note_none_clears_to_null() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
+    save_snapshot_internal(&conn, act_id, stu_id, Some("지울 메모"), None).unwrap();
+    let id = get_record_history_impl(&conn, act_id, stu_id, 10, 0, None).unwrap()[0].id;
+
+    update_history_note_impl(&conn, id, None, None).unwrap();
+
+    assert_eq!(raw_note(&conn, id), None, "빈 입력은 NULL로 저장된다");
+}
+
+#[test]
+fn test_update_history_note_nonexistent_id_is_error() {
+    let conn = setup_test_db();
+    let err = update_history_note_impl(&conn, 9999, Some("메모".into()), None).unwrap_err();
+    assert!(err.contains("히스토리를 찾을 수 없습니다"), "got: {err}");
+    assert!(err.contains("9999"), "got: {err}");
+}
+
+#[test]
+fn test_update_history_note_encrypted_stores_ciphertext_reads_plaintext() {
+    let conn = setup_test_db();
+    let key = Some(enc_key());
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "내용", key).unwrap();
+    save_snapshot_internal(&conn, act_id, stu_id, Some("처음"), key).unwrap();
+    let id = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap()[0].id;
+
+    update_history_note_impl(&conn, id, Some("고친 평문 메모".into()), key).unwrap();
+
+    let stored = raw_note(&conn, id).expect("메모가 저장돼 있어야 한다");
+    assert_ne!(stored, "고친 평문 메모", "DB에는 암호문이 들어가야 한다");
+    assert!(!stored.contains("고친"), "암호문에 평문이 비치면 안 된다");
+    let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
+    assert_eq!(entries[0].note.as_deref(), Some("고친 평문 메모"));
+    assert_eq!(entries[0].content, "내용");
 }

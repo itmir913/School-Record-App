@@ -1,5 +1,7 @@
 use crate::commands::record::upsert_record_impl;
-use crate::commands::snapshot::{create_snapshot_impl, get_snapshots_impl, restore_snapshot_impl};
+use crate::commands::snapshot::{
+    create_snapshot_impl, get_snapshots_impl, restore_snapshot_impl, update_snapshot_memo_impl,
+};
 use super::{insert_activity, insert_student, setup_test_db};
 
 // ── create_snapshot ────────────────────────────────────────────
@@ -554,4 +556,103 @@ fn test_create_snapshot_after_enable_encryption_adds_no_history() {
     create_snapshot_impl(&conn, None, key).unwrap();
     std::fs::remove_dir_all(&tmp_dir).ok();
     assert_eq!(count(&conn), 1, "암호화 전환만으로 히스토리 행이 늘면 안 된다");
+}
+
+// ── update_snapshot_memo ───────────────────────────────────────
+
+fn raw_memo(conn: &rusqlite::Connection, id: i64) -> Option<String> {
+    conn.query_row("SELECT memo FROM Snapshot WHERE id = ?1", [id], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn test_update_snapshot_memo_changes_memo_only() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
+    let snap = create_snapshot_impl(&conn, Some("처음 메모".into()), None).unwrap();
+    // 복원이 created_at으로 시점을 가르므로, 편집이 이 값을 움직이면 안 된다.
+    conn.execute(
+        "UPDATE Snapshot SET created_at = '2020-01-02 03:04:05' WHERE id = ?1",
+        [snap.id],
+    )
+    .unwrap();
+    let history_before: i64 = conn
+        .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
+        .unwrap();
+
+    update_snapshot_memo_impl(&conn, snap.id, Some("고친 메모".into()), None).unwrap();
+
+    let items = get_snapshots_impl(&conn, None).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].memo.as_deref(), Some("고친 메모"));
+    assert_eq!(items[0].created_at, "2020-01-02 03:04:05");
+    let content: String = conn
+        .query_row("SELECT content FROM ActivityRecord", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(content, "내용", "메모 편집은 기록 내용을 건드리지 않는다");
+    let history_after: i64 = conn
+        .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(history_after, history_before, "메모 편집은 히스토리 행을 만들지 않는다");
+}
+
+#[test]
+fn test_update_snapshot_memo_can_add_memo_to_snapshot_without_one() {
+    let conn = setup_test_db();
+    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    assert_eq!(raw_memo(&conn, snap.id), None);
+
+    update_snapshot_memo_impl(&conn, snap.id, Some("새로 붙인 메모".into()), None).unwrap();
+
+    assert_eq!(raw_memo(&conn, snap.id).as_deref(), Some("새로 붙인 메모"));
+}
+
+#[test]
+fn test_update_snapshot_memo_none_clears_to_null() {
+    let conn = setup_test_db();
+    let snap = create_snapshot_impl(&conn, Some("지울 메모".into()), None).unwrap();
+
+    update_snapshot_memo_impl(&conn, snap.id, None, None).unwrap();
+
+    assert_eq!(raw_memo(&conn, snap.id), None, "빈 입력은 NULL로 저장된다");
+    assert_eq!(get_snapshots_impl(&conn, None).unwrap()[0].memo, None);
+}
+
+#[test]
+fn test_update_snapshot_memo_nonexistent_id_is_error() {
+    let conn = setup_test_db();
+    let err = update_snapshot_memo_impl(&conn, 9999, Some("메모".into()), None).unwrap_err();
+    assert!(err.contains("스냅샷을 찾을 수 없습니다"), "got: {err}");
+    assert!(err.contains("9999"), "got: {err}");
+}
+
+#[test]
+fn test_update_snapshot_memo_encrypted_stores_ciphertext_reads_plaintext() {
+    let conn = setup_test_db();
+    let key = Some(crate::crypto::derive_key("password", &[42u8; 16]));
+    let snap = create_snapshot_impl(&conn, Some("처음".into()), key).unwrap();
+
+    update_snapshot_memo_impl(&conn, snap.id, Some("고친 평문 메모".into()), key).unwrap();
+
+    let stored = raw_memo(&conn, snap.id).expect("메모가 저장돼 있어야 한다");
+    assert_ne!(stored, "고친 평문 메모", "DB에는 암호문이 들어가야 한다");
+    assert!(!stored.contains("고친"), "암호문에 평문이 비치면 안 된다");
+    let items = get_snapshots_impl(&conn, key).unwrap();
+    assert_eq!(items[0].memo.as_deref(), Some("고친 평문 메모"));
+}
+
+#[test]
+fn test_restore_snapshot_does_not_revert_edited_memo() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act_id, stu_id, "스냅샷 시점", None).unwrap();
+    let snap = create_snapshot_impl(&conn, Some("원래 메모".into()), None).unwrap();
+    update_snapshot_memo_impl(&conn, snap.id, Some("고친 메모".into()), None).unwrap();
+
+    restore_snapshot_impl(&conn, snap.id).unwrap();
+
+    assert_eq!(raw_memo(&conn, snap.id).as_deref(), Some("고친 메모"));
 }

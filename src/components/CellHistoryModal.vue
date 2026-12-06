@@ -4,6 +4,7 @@ import { useRecordStore } from '../stores/record.js'
 import { Check, Copy, Pin } from '@lucide/vue'
 import DiffView from './DiffView.vue'
 import UiSegmented from './ui/UiSegmented.vue'
+import UiInlineEdit from './ui/UiInlineEdit.vue'
 import BaseModal from './BaseModal.vue'
 
 // 'content' = 버전별 내용 그대로, 'diff' = 직전 버전과의 차이
@@ -43,6 +44,39 @@ async function openNoteForm() {
 const noteInput = ref('')
 const saving = ref(false)
 const saveError = ref('')
+
+// 항목별 메모 편집. 한 번에 한 항목만 연다. 오류는 그 항목 아래에 붙이고 목록 전체
+// 오류(historyError)와 섞지 않는다.
+const editingNoteId = ref(null)
+const savingNoteId = ref(null)
+const noteErrorId = ref(null)
+const noteError = ref('')
+
+function setNoteEditing(id, on) {
+  editingNoteId.value = on ? id : null
+  noteErrorId.value = null
+  noteError.value = ''
+}
+
+async function saveEntryNote(entry, value) {
+  if (savingNoteId.value !== null) return
+  savingNoteId.value = entry.id
+  noteErrorId.value = null
+  noteError.value = ''
+  try {
+    const stored = await recordStore.updateHistoryNote(entry.id, value)
+    // loadHistory(true)를 부르지 않는다 — "더 불러오기"로 쌓은 페이지가 전부 날아간다.
+    // 해당 항목의 note만 제자리 갱신한다.
+    const target = entries.value.find(e => e.id === entry.id)
+    if (target) target.note = stored
+    editingNoteId.value = null
+  } catch (e) {
+    noteErrorId.value = entry.id
+    noteError.value = String(e)
+  } finally {
+    savingNoteId.value = null
+  }
+}
 
 async function loadHistory(reset = false) {
   if (reset) {
@@ -111,16 +145,15 @@ function formatDate(str) {
 
 async function saveManualSnapshot() {
   if (saving.value) return
-  const note = noteInput.value.trim()
   saving.value = true
   saveError.value = ''
   try {
+    // 메모는 선택 사항이다. 빈 값을 null로 바꾸는 것은 스토어가 한다 — 새 이력은 메모
+    // 없이 기록되고, 이미 있는 이력의 메모는 COALESCE로 유지된다.
     await recordStore.saveHistorySnapshot({
       activityId: props.activityId,
       studentId: props.studentId,
-      // 메모는 선택 사항이다. 빈 값은 null로 보낸다.
-      // 새 이력은 메모 없이 기록되고, 이미 있는 이력의 메모는 COALESCE로 유지된다.
-      note: note || null,
+      note: noteInput.value,
     })
     noteInput.value = ''
     showNoteForm.value = false
@@ -231,14 +264,28 @@ async function saveManualSnapshot() {
           <div class="flex items-center gap-2 px-4 py-2 bg-base border-b border-line">
             <span class="size-2 rounded-full bg-ink-5 shrink-0"></span>
             <!-- caption: 히스토리 날짜 --><span class="text-caption tabular-nums text-ink-3">{{ formatDate(entry.changed_at) }}</span>
-            <!-- caption: 메모 텍스트 --><span v-if="entry.note" class="inline-flex items-center gap-1 text-caption text-ink-2 min-w-0"><Pin :size="14" class="shrink-0" aria-hidden="true"/><span class="truncate">{{ entry.note }}</span></span>
-            <span v-else class="badge">자동</span>
+            <!-- 메모(핀) 자리가 제자리 편집이다. 메모가 없는 `자동` 항목도 메모를 붙일 수 있다.
+                 연필이 ml-auto를 받아 연필과 복사 단추가 오른쪽 끝에 붙는다. -->
+            <UiInlineEdit
+                :value="entry.note"
+                :editing="editingNoteId === entry.id"
+                :saving="savingNoteId === entry.id"
+                placeholder="메모를 입력하세요 (선택)"
+                edit-label="메모"
+                @update:editing="setNoteEditing(entry.id, $event)"
+                @save="saveEntryNote(entry, $event)"
+            >
+              <template #display>
+                <!-- caption: 메모 텍스트 --><span v-if="entry.note" class="inline-flex items-center gap-1 text-caption text-ink-2 min-w-0"><Pin :size="14" class="shrink-0" aria-hidden="true"/><span class="truncate">{{ entry.note }}</span></span>
+                <span v-else class="badge">자동</span>
+              </template>
+            </UiInlineEdit>
             <!-- 이 버전의 문구를 복사한다. 복원 대신 복사를 두는 사유: 셀 편집은 히스토리를
                  남기지 않으므로(CLAUDE.md 설계 결정) 덮어쓰면 지금 내용을 되찾을 수 없다.
                  복사해 붙여 넣으면 사용자가 무엇을 바꾸는지 보면서 고칠 수 있다. -->
             <button
                 type="button"
-                class="btn-ghost-sm ml-auto"
+                class="btn-ghost-sm"
                 :aria-label="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
                 :title="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
                 @click="copyEntry(entry)"
@@ -250,6 +297,9 @@ async function saveManualSnapshot() {
           <div class="px-4 py-3 bg-surface">
             <DiffView v-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ entry.content }}</span>
+          </div>
+          <div v-if="noteErrorId === entry.id" class="px-4 pb-3 bg-surface">
+            <p class="msg-error mt-1 mb-0" role="alert">{{ noteError }}</p>
           </div>
         </div>
 

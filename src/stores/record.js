@@ -54,8 +54,17 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('get_record_history', {activityId, studentId, limit, offset})
     }
 
+    // 메모의 빈 값 정규화는 스토어 한 곳에서 한다(생성·편집 모두). 컴포넌트는 입력값을
+    // 그대로 넘기고, Rust는 받은 Option을 그대로 쓴다.
     async function saveHistorySnapshot({activityId, studentId, note}) {
-        await invoke('save_history_snapshot', {activityId, studentId, note})
+        await invoke('save_history_snapshot', {activityId, studentId, note: note?.trim() || null})
+    }
+
+    // 저장된 값(정규화한 뒤)을 돌려준다. 호출자가 목록의 해당 항목을 제자리 갱신하는 데 쓴다.
+    async function updateHistoryNote(historyId, note) {
+        const stored = note?.trim() || null
+        await invoke('update_history_note', {historyId, note: stored})
+        return stored
     }
 
     async function previewImportRecords(records) {
@@ -84,5 +93,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, upsertRecord, fetchRecordHistory, saveHistorySnapshot, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

@@ -2,6 +2,7 @@
 import {nextTick, onMounted, ref} from 'vue'
 import {useSnapshotStore} from '../stores/snapshot.js'
 import {RotateCcw} from '@lucide/vue'
+import UiInlineEdit from '../components/ui/UiInlineEdit.vue'
 
 // 복원이 끝나면 부모(WorkspaceView)가 다른 화면을 다시 마운트하도록 알린다.
 const emit = defineEmits(['restored'])
@@ -19,6 +20,11 @@ const restoreDone = ref(false)
 const memoInput = ref('')
 const confirmRestoreId = ref(null)
 const confirmBtn = ref(null)
+// 메모 편집은 한 번에 한 행만 연다. 저장·오류는 그 행 아래에 붙인다(생성 오류와 섞지 않는다).
+const editingMemoId = ref(null)
+const savingMemoId = ref(null)
+const memoErrorId = ref(null)
+const memoError = ref('')
 
 // 확인 단계로 넘어가면 포커스를 '복원 확인'으로 옮긴다(원래 버튼은 사라진다).
 async function askRestore(id) {
@@ -47,13 +53,38 @@ async function handleCreate() {
   createError.value = ''
   restoreDone.value = false
   try {
-    await snapshotStore.createSnapshot(memoInput.value.trim())
+    await snapshotStore.createSnapshot(memoInput.value)
     memoInput.value = ''
     await loadSnapshots()
   } catch (e) {
     createError.value = String(e)
   } finally {
     creating.value = false
+  }
+}
+
+function setMemoEditing(id, on) {
+  editingMemoId.value = on ? id : null
+  memoErrorId.value = null
+  memoError.value = ''
+}
+
+async function saveMemo(snap, value) {
+  if (savingMemoId.value !== null) return
+  savingMemoId.value = snap.id
+  memoErrorId.value = null
+  memoError.value = ''
+  try {
+    const stored = await snapshotStore.updateSnapshotMemo(snap.id, value)
+    // 목록을 다시 불러오지 않는다 — 복원 확인 단계와 완료 메시지가 흔들린다. 제자리 갱신만 한다.
+    const target = snapshots.value.find(s => s.id === snap.id)
+    if (target) target.memo = stored
+    editingMemoId.value = null
+  } catch (e) {
+    memoErrorId.value = snap.id
+    memoError.value = String(e)
+  } finally {
+    savingMemoId.value = null
   }
 }
 
@@ -141,12 +172,25 @@ onMounted(loadSnapshots)
           >
             <div class="flex items-center gap-4 min-h-control">
               <span class="text-base text-ink-2 tabular-nums shrink-0">{{ formatDate(snap.created_at) }}</span>
-              <span class="text-base text-ink-3 flex-1 min-w-0 truncate">{{ snap.memo || '' }}</span>
+              <UiInlineEdit
+                  :value="snap.memo"
+                  :editing="editingMemoId === snap.id"
+                  :saving="savingMemoId === snap.id"
+                  :readonly="confirmRestoreId === snap.id"
+                  placeholder="메모 (선택)"
+                  edit-label="메모"
+                  @update:editing="setMemoEditing(snap.id, $event)"
+                  @save="saveMemo(snap, $event)"
+              >
+                <template #display>
+                  <span class="text-base text-ink-3 flex-1 min-w-0 truncate">{{ snap.memo || '' }}</span>
+                </template>
+              </UiInlineEdit>
               <template v-if="confirmRestoreId !== snap.id">
                 <button
                     type="button"
                     class="btn-secondary shrink-0"
-                    :disabled="restoring"
+                    :disabled="restoring || editingMemoId === snap.id"
                     @click="askRestore(snap.id)"
                 >
                   <RotateCcw :size="16"/>
@@ -165,6 +209,7 @@ onMounted(loadSnapshots)
                 >{{ restoring ? '복원 중...' : '복원 확인' }}</button>
               </template>
             </div>
+            <p v-if="memoErrorId === snap.id" class="msg-error mt-1 mb-0" role="alert">{{ memoError }}</p>
             <template v-if="confirmRestoreId === snap.id">
               <p class="text-base text-amber m-0">이 시점으로 복원합니다. <strong><u>스냅샷으로 저장하지 않은 모든 편집 내용이 삭제</u></strong>되고 과거 스냅샷 시점으로 덮어써집니다.</p>
               <p v-if="restoreError" class="msg-error m-0" role="alert">{{ restoreError }}</p>
