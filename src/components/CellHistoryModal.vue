@@ -171,11 +171,12 @@ async function saveManualSnapshot() {
   <!-- 히스토리는 생기부 문장 전체를 여러 판 늘어놓고 비교하는 화면이라 이 앱에서 가장
        넓은 모달이다. 680px에서는 한 판이 여러 줄로 접혀 판끼리 비교가 되지 않았다.
        기본 창(1360px)에서는 max-width 95vw가 먼저 걸려 실제로 1292px까지 쓴다.
-       높이는 .modal-container의 공통 상한을 그대로 받는다 — 판이 한둘뿐인 셀에서는
-       내용만큼만 자란다. 셀 편집 위에 뜨므로 겹침 순서를 올린다. -->
+       높이는 공통 상한(min(95vh, 100vh - 3rem))에 고정한다 — 판을 비교하려면 한 화면에
+       많은 판이 보여야 하고, 판 수에 따라 모달 높이가 출렁이지 않게 한다. 셀 편집 위에 뜨므로 겹침 순서를 올린다. -->
   <BaseModal
       width="1280px"
       max-width="95vw"
+      height="min(95vh, calc(100vh - 3rem))"
       overlay-class="!z-[1000]"
       @close="emit('close')"
   >

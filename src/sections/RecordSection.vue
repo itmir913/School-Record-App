@@ -1,7 +1,7 @@
 ﻿<script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
-import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Pin, PinOff, Search} from '@lucide/vue'
+import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
@@ -575,6 +575,79 @@ async function copyStudentRecord(studentId) {
   }
 }
 
+// 셀의 카메라 단추: 그 셀의 현재 버전을 변경 기록(ActivityRecordHistory)에 메모 없이
+// 남긴다. 히스토리 모달의 '현재 버전 저장'과 같은 동작이고, 전체 스냅샷과는 다르다.
+// 이 화면에는 아직 저장되지 않은 입력(디바운스 대기)이 있을 수 있어 먼저 그것을 저장한다.
+// 그러지 않으면 방금 친 내용이 빠진 판이 기록된다.
+const historySaveStates = ref(new Map()) // cellKey → 'saving' | 'done' | 'error'
+// 배너는 하나라 마지막으로 실패한 셀의 오류만 담는다. 주인(셀 키)을 함께 두어, 다른 셀의
+// 시작·되돌림이 남의 오류를 지우지 않게 한다.
+const historySaveError = ref('')
+let historySaveErrorKey = null
+let historySaveUnmounted = false
+
+function clearHistorySaveError(key) {
+  if (historySaveErrorKey !== key) return
+  historySaveError.value = ''
+  historySaveErrorKey = null
+}
+const historySaveAnnounce = ref('')
+// 셀마다 되돌림 타이머 하나. 새 상태로 바뀌면 이전 타이머를 지운다 — 남겨 두면
+// 앞 클릭의 타이머가 뒤 클릭의 'saving'을 지워 요청 중에 단추가 다시 눌린다.
+const historySaveTimers = new Map()
+
+function setHistorySaveState(key, state, revertMs = 0) {
+  // 저장 중에 화면을 떠나면 끝난 뒤 새 타이머를 만들지 않는다.
+  if (historySaveUnmounted) return
+  clearTimeout(historySaveTimers.get(key))
+  historySaveTimers.delete(key)
+  const m = new Map(historySaveStates.value)
+  if (state) m.set(key, state)
+  else m.delete(key)
+  historySaveStates.value = m
+  if (state && revertMs) {
+    historySaveTimers.set(key, setTimeout(() => {
+      historySaveTimers.delete(key)
+      setHistorySaveState(key, null)
+      if (state === 'error') clearHistorySaveError(key)
+    }, revertMs))
+  }
+}
+
+async function saveCellHistory(activityId, studentId) {
+  const key = cellKey(activityId, studentId)
+  if (historySaveStates.value.get(key) === 'saving') return
+  setHistorySaveState(key, 'saving')
+  clearHistorySaveError(key)
+  historySaveAnnounce.value = ''
+  try {
+    // 실패 원인이 다르면 문구도 다르게 — 입력 저장 실패를 기록 실패로 오해하지 않게.
+    try {
+      await flushPendingDebounces()
+    } catch (e) {
+      throw new Error(`입력한 내용을 먼저 저장하지 못해 현재 버전을 기록하지 않았습니다: ${e?.message ?? e}`)
+    }
+    try {
+      await recordStore.saveHistorySnapshot({activityId, studentId, note: null})
+    } catch (e) {
+      throw new Error(`현재 버전을 기록하지 못했습니다: ${e?.message ?? e}`)
+    }
+    // 직전 기록과 내용이 같으면 Rust가 새 행을 만들지 않지만, 그 판은 이미 기록돼 있으므로 성공이다.
+    setHistorySaveState(key, 'done', 1500)
+    historySaveAnnounce.value = '현재 버전을 기록했습니다'
+  } catch (e) {
+    setHistorySaveState(key, 'error', 4000)
+    historySaveError.value = e.message
+    historySaveErrorKey = key
+    historySaveAnnounce.value = e.message
+  }
+}
+
+onBeforeUnmount(() => {
+  historySaveUnmounted = true
+  for (const t of historySaveTimers.values()) clearTimeout(t)
+})
+
 const nameColLeft = computed(() => collapsePersonalInfo.value ? 'left-0' : 'left-144px')
 const previewColLeft = computed(() => collapsePersonalInfo.value ? 'left-100px' : 'left-244px')
 const byteColLeft = computed(() => {
@@ -768,12 +841,14 @@ function isNewGroup(students, index) {
         <p class="text-base text-red m-0">{{ saveError }}</p>
       </div>
 
+      <span class="sr-only" aria-live="polite">{{ historySaveAnnounce }}</span>
+
       <!-- 설정 저장/로드·클립보드 복사 실패 알림 -->
       <div
-          v-if="settingError || configStore.preferencesError || copyError"
+          v-if="settingError || configStore.preferencesError || copyError || historySaveError"
           class="px-6 py-2 border-b border-line-2 shrink-0 bg-amber/[0.08]"
       >
-        <p class="text-base text-amber m-0">{{ settingError || configStore.preferencesError || copyError }}</p>
+        <p class="text-base text-amber m-0">{{ settingError || configStore.preferencesError || copyError || historySaveError }}</p>
       </div>
 
       <!-- 빈 상태: 영역 미선택 -->
@@ -1001,6 +1076,18 @@ function isNewGroup(students, index) {
                       @click.stop="openHistory(act, student)"
                   >
                     <History :size="16"/>
+                  </button>
+                  <button type="button"
+                      class="btn-ghost-sm"
+                      :disabled="historySaveStates.get(cellKey(act.id, student.id)) === 'saving'"
+                      :aria-busy="historySaveStates.get(cellKey(act.id, student.id)) === 'saving'"
+                      :title="historySaveStates.get(cellKey(act.id, student.id)) === 'done' ? '현재 버전을 기록했습니다' : '현재 버전 저장'"
+                      aria-label="현재 버전 저장"
+                      @click.stop="saveCellHistory(act.id, student.id)"
+                  >
+                    <Check v-if="historySaveStates.get(cellKey(act.id, student.id)) === 'done'" :size="16" class="text-green"/>
+                    <CircleAlert v-else-if="historySaveStates.get(cellKey(act.id, student.id)) === 'error'" :size="16" class="text-red"/>
+                    <Camera v-else :size="16"/>
                   </button>
                 </div>
               </template>
