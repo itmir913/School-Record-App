@@ -355,7 +355,7 @@ pub fn save_snapshot_internal(
     // 가장 최근 행의 note만 이번 작업 이름으로 갱신한다. note는 "이 상태가 마지막으로
     // 어떤 작업 직전에 보존됐는가"를 가리키므로 최신 작업 이름이 맞다. 그 행의 note가
     // 사용자가 직접 쓴 메모였다면 덮인다 — 감사에서 "메모 손실"로 반복 보고되는
-    // 지점이지만 바꾸지 말 것.
+    // 지점이지만 바꾸지 말 것. 직접 편집한 메모도 보호하지 않는다(#62에서 확정).
     if inserted == 0 {
         conn.execute(
             "UPDATE ActivityRecordHistory SET note = COALESCE(?3, note)
@@ -385,6 +385,43 @@ pub fn save_history_snapshot(
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     save_snapshot_internal(conn, activity_id, student_id, note.as_deref(), key)
+}
+
+/// 히스토리 한 행의 메모(`note`)만 고친다. `content`와 `changed_at`은 그대로 둔다 —
+/// 복원이 `changed_at`으로 시점을 가르므로 메모를 고친다고 그 행의 시점이 움직이면 안 된다.
+/// `note`는 평문으로 받아 저장 직전에 암호화한다. `None`이면 메모를 지운다(NULL).
+pub fn update_history_note_impl(
+    conn: &Connection,
+    history_id: i64,
+    note: Option<String>,
+    key: Option<[u8; 32]>,
+) -> Result<(), String> {
+    let stored_note = note.as_deref().map(|n| maybe_encrypt(n, key)).transpose()?;
+    let rows = conn
+        .execute(
+            "UPDATE ActivityRecordHistory SET note = ?1 WHERE id = ?2",
+            rusqlite::params![stored_note, history_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if rows == 0 {
+        return Err(format!("히스토리를 찾을 수 없습니다. id={history_id}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn update_history_note(
+    history_id: i64,
+    note: Option<String>,
+    state: State<DbState>,
+    crypto: State<CryptoStateHandle>,
+) -> Result<(), String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard
+        .as_ref()
+        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    let key = resolve_data_key(conn, &crypto)?;
+    update_history_note_impl(conn, history_id, note, key)
 }
 
 pub fn bulk_import_records_impl(

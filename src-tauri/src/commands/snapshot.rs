@@ -105,6 +105,29 @@ pub fn get_snapshots_impl(
     Ok(items)
 }
 
+/// 스냅샷의 메모만 고친다. `created_at`은 그대로 둔다 — 복원이 이 시각으로 히스토리를
+/// 거르므로 메모를 고친다고 시점이 움직이면 안 된다. 복원은 `ActivityRecord.content`만
+/// 되돌리고 메모는 건드리지 않으므로, 고친 메모는 복원으로 사라지지 않는다.
+/// `memo`는 평문으로 받아 저장 직전에 암호화한다. `None`이면 메모를 지운다(NULL).
+pub fn update_snapshot_memo_impl(
+    conn: &Connection,
+    snapshot_id: i64,
+    memo: Option<String>,
+    key: Option<[u8; 32]>,
+) -> Result<(), String> {
+    let stored_memo = memo.as_deref().map(|m| maybe_encrypt(m, key)).transpose()?;
+    let rows = conn
+        .execute(
+            "UPDATE Snapshot SET memo = ?1 WHERE id = ?2",
+            rusqlite::params![stored_memo, snapshot_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if rows == 0 {
+        return Err(format!("스냅샷을 찾을 수 없습니다. id={snapshot_id}"));
+    }
+    Ok(())
+}
+
 pub fn restore_snapshot_impl(conn: &Connection, snapshot_id: i64) -> Result<i64, String> {
     // 암호화 컬럼(ActivityRecord.content)에 쓰면서 키를 받지 않는 유일한 경로다.
     // 지금은 암호문을 암호문 그대로 옮기므로 표현이 섞이지 않지만, 그건 이 함수가
@@ -175,6 +198,21 @@ pub fn get_snapshots(
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     get_snapshots_impl(conn, key)
+}
+
+#[tauri::command]
+pub fn update_snapshot_memo(
+    snapshot_id: i64,
+    memo: Option<String>,
+    state: State<DbState>,
+    crypto: State<CryptoStateHandle>,
+) -> Result<(), String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard
+        .as_ref()
+        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    let key = resolve_data_key(conn, &crypto)?;
+    update_snapshot_memo_impl(conn, snapshot_id, memo, key)
 }
 
 #[tauri::command]

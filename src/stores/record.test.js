@@ -117,3 +117,74 @@ describe('fetchAreaGrid — 늦게 도착한 응답 처리', () => {
     expect(store.loading).toBe(false)
   })
 })
+
+describe('saveHistorySnapshot — 생성 경로도 스토어에서 정규화한다', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+    invokeMock.mockResolvedValue(undefined)
+  })
+
+  it('앞뒤 공백을 자른다', async () => {
+    const store = useRecordStore()
+
+    await store.saveHistorySnapshot({ activityId: 1, studentId: 2, note: '  만들 때 메모 ' })
+
+    expect(invokeMock).toHaveBeenCalledWith('save_history_snapshot', {
+      activityId: 1,
+      studentId: 2,
+      note: '만들 때 메모',
+    })
+  })
+
+  it.each([['', '빈 문자열'], ['   ', '공백뿐'], [null, 'null'], [undefined, 'undefined']])(
+    '%j(%s)는 null로 보낸다',
+    async (input) => {
+      const store = useRecordStore()
+
+      await store.saveHistorySnapshot({ activityId: 1, studentId: 2, note: input })
+
+      expect(invokeMock).toHaveBeenCalledWith('save_history_snapshot', {
+        activityId: 1,
+        studentId: 2,
+        note: null,
+      })
+    },
+  )
+})
+
+describe('updateHistoryNote — 빈 값 정규화와 오류', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+    invokeMock.mockResolvedValue(undefined)
+  })
+
+  it('앞뒤 공백을 자르고 정규화된 값을 돌려준다', async () => {
+    const store = useRecordStore()
+
+    const stored = await store.updateHistoryNote(3, '  고친 메모 ')
+
+    expect(invokeMock).toHaveBeenCalledWith('update_history_note', { historyId: 3, note: '고친 메모' })
+    expect(stored).toBe('고친 메모')
+  })
+
+  it.each([['', '빈 문자열'], ['   ', '공백뿐'], [null, 'null'], [undefined, 'undefined']])(
+    '%j(%s)는 null로 보내 메모를 지운다',
+    async (input) => {
+      const store = useRecordStore()
+
+      const stored = await store.updateHistoryNote(3, input)
+
+      expect(invokeMock).toHaveBeenCalledWith('update_history_note', { historyId: 3, note: null })
+      expect(stored).toBeNull()
+    },
+  )
+
+  it('실패를 삼키지 않는다', async () => {
+    invokeMock.mockRejectedValueOnce('히스토리를 찾을 수 없습니다. id=3')
+    const store = useRecordStore()
+
+    await expect(store.updateHistoryNote(3, '메모')).rejects.toContain('히스토리를 찾을 수 없습니다')
+  })
+})

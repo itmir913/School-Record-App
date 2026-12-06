@@ -17,8 +17,12 @@ use crate::commands::crypto::{
     encrypt_columns_introduced_in, is_purge_pending, resolve_data_key,
 };
 use crate::commands::project::{backup_project_impl, migrate_schema_impl};
-use crate::commands::record::{get_record_history_impl, save_snapshot_internal};
-use crate::commands::snapshot::{create_snapshot_impl, get_snapshots_impl};
+use crate::commands::record::{
+    get_record_history_impl, save_snapshot_internal, update_history_note_impl,
+};
+use crate::commands::snapshot::{
+    create_snapshot_impl, get_snapshots_impl, update_snapshot_memo_impl,
+};
 use crate::crypto::decrypt;
 use crate::db;
 use crate::state::{CryptoState, CryptoStateHandle, DbPathState, DbState};
@@ -377,6 +381,13 @@ fn test_writes_after_migration_do_not_block_disable() {
         Some("마이그레이션 뒤 스냅샷"),
         "만든 직후 목록에 보여줄 값은 평문이어야 한다"
     );
+    // 편집 경로(#62)도 같은 관문을 지나야 한다. save_snapshot_internal이 넣은 행이 이
+    // 셀의 가장 최근 행이고 create_snapshot_impl은 내용이 같아 행을 더하지 않으므로,
+    // 가장 최근 행의 note를 고치면 위에서 쓴 note를 덮는다 — 아래 단정이 그에 맞다.
+    let latest = get_record_history_impl(&conn, act, stu, 10, 0, key).unwrap()[0].id;
+    update_history_note_impl(&conn, latest, Some("편집한 메모".to_string()), key).unwrap();
+    update_snapshot_memo_impl(&conn, created.id, Some("편집한 스냅샷 메모".to_string()), key)
+        .unwrap();
 
     // 여기가 핵심 — 평문이 하나라도 섞였다면 복호화가 실패해 Err가 된다.
     disable_encryption_impl(&conn, &crypto, &path_state).unwrap();
@@ -385,13 +396,13 @@ fn test_writes_after_migration_do_not_block_disable() {
         .into_iter()
         .filter_map(|(_, v)| v)
         .collect();
-    assert!(notes.contains(&"마이그레이션 뒤 메모".to_string()));
+    assert!(notes.contains(&"편집한 메모".to_string()));
     assert!(notes.contains(&"첫 메모".to_string()));
     let memos: Vec<String> = raw_col(&conn, "Snapshot", "memo")
         .into_iter()
         .filter_map(|(_, v)| v)
         .collect();
-    assert!(memos.contains(&"마이그레이션 뒤 스냅샷".to_string()));
+    assert!(memos.contains(&"편집한 스냅샷 메모".to_string()));
     assert!(memos.contains(&"스냅샷 메모".to_string()));
 
     let _ = std::fs::remove_dir_all(dir);
