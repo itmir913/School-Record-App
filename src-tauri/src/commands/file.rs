@@ -17,3 +17,30 @@ pub fn write_bytes_file(path: String, data: String) -> Result<(), String> {
 
     write_new_file(std::path::Path::new(&path), &bytes)
 }
+
+/// 홈 화면 최근 파일 목록이 한 번에 묻는 경로의 상한. 목록은 최대 10개라
+/// 넉넉히 잡되, 프론트엔드가 무엇을 보내든 파일 시스템을 끝없이 훑지 않게 한다.
+pub(crate) const PATHS_EXIST_MAX: usize = 50;
+
+/// 경로마다 그 자리에 일반 파일이 있는지 같은 순서로 돌려준다.
+///
+/// 판단만 하고 열거나 만들지 않는다. 디렉터리나 접근할 수 없는 경로는 "없음"으로
+/// 본다 — 홈 화면이 그 항목을 열 수 없다고 표시하는 데만 쓰고, 실제로 열 때의
+/// 오류는 열기 흐름이 따로 보고한다.
+pub(crate) fn paths_exist_impl(paths: &[String]) -> Result<Vec<bool>, String> {
+    if paths.len() > PATHS_EXIST_MAX {
+        return Err(format!(
+            "한 번에 확인할 수 있는 경로는 {}개까지입니다.",
+            PATHS_EXIST_MAX
+        ));
+    }
+    Ok(paths
+        .iter()
+        .map(|p| !p.is_empty() && std::path::Path::new(p).is_file())
+        .collect())
+}
+
+#[tauri::command]
+pub fn paths_exist(paths: Vec<String>) -> Result<Vec<bool>, String> {
+    paths_exist_impl(&paths)
+}
