@@ -1,5 +1,5 @@
 <script setup>
-import {onMounted, ref} from 'vue'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {open, save} from '@tauri-apps/plugin-dialog'
 import {openUrl} from '@tauri-apps/plugin-opener'
@@ -11,13 +11,60 @@ import UpdateModal from '../components/UpdateModal.vue'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {getNotesToShow} from '../data/releaseNotes'
 import TitleBar from '../components/TitleBar.vue'
-import {ChevronRight, ExternalLink, FolderOpen, Plus, RefreshCw, TriangleAlert} from '@lucide/vue'
+import RecentPathLabel from '../components/RecentPathLabel.vue'
+import {useRecentStore} from '../stores/recentStore'
+import {splitPath} from '../utils/pathLabel'
+import {ChevronRight, Clock, ExternalLink, FileText, FolderOpen, Lock, Plus, RefreshCw, Trash2, TriangleAlert, X} from '@lucide/vue'
 
 const router = useRouter()
 const project = useProjectStore()
 const config = useConfigStore()
 const update = useUpdateStore()
+const recent = useRecentStore()
+// 왼쪽 오류 상자: 왼쪽 동작(새 파일 만들기·파일 열기)의 실패만 담는다.
 const error = ref('')
+// 최근 파일 항목을 열다 실패한 사유. 그 항목 아래에 적는다(path → 문구).
+const recentErrors = ref({})
+
+const recentRows = computed(() => recent.items.map(it => ({
+  ...it,
+  ...splitPath(it.path),
+  when: formatWhen(it.openedAt),
+  missing: recent.missing[it.path] === true,
+})))
+const hasRecent = computed(() => recentRows.value.length > 0)
+
+/** 마지막으로 연 시각을 짧게. 오늘이면 시각, 어제, 그 뒤로는 며칠·몇 주·몇 개월 전. */
+function formatWhen(ts) {
+  const d = new Date(ts)
+  const now = new Date()
+  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000)
+  if (days <= 0) return d.toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit'})
+  if (days === 1) return '어제'
+  if (days < 7) return `${days}일 전`
+  if (days < 30) return `${Math.floor(days / 7)}주 전`
+  if (days < 365) return `${Math.floor(days / 30)}개월 전`
+  return `${Math.floor(days / 365)}년 전`
+}
+
+// 목록이 열 아래로 넘칠 때만 아래 끝을 흐리게 해 더 있다는 것을 보인다.
+const listEl = ref(null)
+const listFadeBottom = ref(false)
+function updateListFade() {
+  const el = listEl.value
+  listFadeBottom.value = !!el && el.scrollTop + el.clientHeight < el.scrollHeight - 2
+}
+watch(recentRows, () => nextTick(updateListFade))
+
+/** 열기에 성공한 파일을 최근 목록에 남긴다. 실패해도 열기는 막지 않고 작업 화면 배너로 알린다. */
+function recordRecent(locked) {
+  try {
+    recent.record(project.filePath, {locked})
+  } catch (e) {
+    project.openWarnings.push(`최근 파일 목록에 남기지 못했습니다. ${e}`)
+  }
+}
 
 const showUpdateModal = ref(false)
 
@@ -32,8 +79,12 @@ const releaseNotesToShow = ref([])
 const busy = ref(false)
 
 // 화면 아래 버전 표기에 쓴다. 네트워크 요청이 아니라 앱 자신의 버전을 읽는 것이다.
-onMounted(() => {
+onMounted(async () => {
   update.loadCurrentVersion()
+  recent.load()
+  await recent.refreshExistence()
+  await nextTick()
+  updateListFade()
 })
 
 async function handleNew() {
@@ -48,6 +99,8 @@ async function handleNew() {
     })
     if (!path) return
     await project.newProject(path)
+    // 새 파일은 암호화되지 않은 채로 만들어진다.
+    recordRecent(false)
     router.push('/workspace')
   } catch (e) {
     error.value = String(e)
@@ -68,6 +121,7 @@ async function handleOpen() {
 
 async function openSelectedFile() {
   error.value = ''
+  recentErrors.value = {}
   // 대화상자 실패는 열기 실패와 따로 받는다. 아래 catch로 보내면 아무것도 열지
   // 않았는데 closeProject를 부르게 된다.
   let path
@@ -82,6 +136,26 @@ async function openSelectedFile() {
     return
   }
   if (!path) return
+  await openPath(path, (msg) => { error.value = msg })
+}
+
+/** 최근 파일 목록의 항목을 연다. 실패는 그 항목 아래에 적는다. */
+async function handleOpenRecent(path) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  recentErrors.value = {}
+  try {
+    await openPath(path, (msg) => { recentErrors.value = {[path]: `열지 못했습니다: ${msg}`} })
+  } finally {
+    busy.value = false
+  }
+  // 실패했다면 그새 파일이 사라졌을 수 있다. 표시를 다시 맞춘다.
+  if (recentErrors.value[path]) await recent.refreshExistence()
+}
+
+/** 고른 경로를 연다. 실패 문구는 report로 넘겨, 부른 자리(왼쪽 상자·목록 항목)에 적게 한다. */
+async function openPath(path, report) {
   try {
     await project.openProject(path)
     await config.refreshEncryptionStatus()
@@ -96,7 +170,7 @@ async function openSelectedFile() {
     // 라우터 가드는 통과시키므로, 작업 화면으로 가는 진입점이 하나만 더 생겨도
     // 마이그레이션에 실패한 파일로 화면이 열린다.
     project.closeProject()
-    error.value = String(e)
+    report(String(e))
   }
 }
 
@@ -108,6 +182,10 @@ async function showReleaseNotesOrNavigate() {
   // 사본이 영구히 남는다. 마이그레이션 각 단계는 원자적이라 실패해도 그 단계의
   // 변경이 남지 않으므로, 변환 전 사본이 막아줄 사고가 없다.
   await project.migrateSchema()
+
+  // 마이그레이션이 끝난 뒤의 단계라 열기를 막지 않는다(실패는 배너로).
+  // 암호화 여부는 openPath가 방금 이 파일에 대해 읽은 값이다.
+  recordRecent(config.encryptionEnabled === true)
 
   // 변환 뒤에 파일 안의 옛 흔적이 정리됐는지 확인한다. 정리는 실패해도 열기를
   // 막지 않지만(다음에 열 때 다시 시도한다), 실패한 동안 파일에는 암호화되기 전의
@@ -201,58 +279,138 @@ function handlePasswordCancel() {
          파일을 열면 그 파일(DB)의 값이 덮는다. -->
     <TitleBar show-theme @error="(m) => { error = m }"/>
     <div class="home-page">
-      <!-- 유리 카드. 창 바탕의 무늬가 비친다(#52). 홈은 뒤가 멈춰 있어 흐림 비용이 없다. -->
-      <main class="home-card">
+      <!-- 유리 카드. 창 바탕의 무늬가 비친다(#52). 홈은 뒤가 멈춰 있어 흐림 비용이 없다.
+           최근 파일이 있으면 카드가 넓어지고 세로 구분선 오른쪽에 목록 열이 붙는다(#58).
+           창이 좁으면 목록 열을 통째로 숨겨 지금 홈과 같아진다 — 아래로 내려 보내지 않는다. -->
+      <main class="home-card" :class="hasRecent ? 'home-card--recent' : ''">
 
-        <!-- 앱 이름 -->
-        <div class="flex flex-col items-center gap-4 mb-8 text-center">
-          <img class="w-[68px] h-[68px] block" src="/app-icon.svg" alt="">
-          <div>
-            <h1 class="text-xl font-semibold text-ink m-0">All-in-One 학교생활기록부 에디터</h1>
-            <p class="text-base text-ink-4 mt-1 mb-0">학생부를 체계적으로 작성하기 위한 교육용 프로그램</p>
+        <!-- 왼쪽: 최근 파일이 없을 때의 홈 그대로 -->
+        <div class="home-main">
+          <!-- 앱 이름 -->
+          <div class="flex flex-col items-center gap-4 mb-8 text-center">
+            <img class="w-[72px] h-[72px] block" src="/app-icon.svg" alt="">
+            <div>
+              <h1 class="text-xl font-semibold text-ink m-0">All-in-One 학교생활기록부 에디터</h1>
+              <p class="text-base text-ink-4 mt-1 mb-0">학생부를 체계적으로 작성하기 위한 교육용 프로그램</p>
+            </div>
           </div>
-        </div>
 
-        <!-- 주 동작 하나, 보조 동작 하나 -->
-        <div class="flex flex-col gap-3">
-          <button type="button" class="btn-primary home-action w-full justify-start h-12" :disabled="busy" @click="handleNew">
-            <Plus :size="20" aria-hidden="true"/>
-            새 파일 만들기
-            <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
-          </button>
+          <!-- 주 동작 하나, 보조 동작 하나 -->
+          <div class="flex flex-col gap-3">
+            <button type="button" class="btn-primary home-action w-full justify-start h-12" :disabled="busy" @click="handleNew">
+              <Plus :size="20" aria-hidden="true"/>
+              새 파일 만들기
+              <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
+            </button>
 
-          <button type="button" class="btn-secondary home-action w-full justify-start h-12" :disabled="busy" @click="handleOpen">
-            <FolderOpen :size="20" aria-hidden="true"/>
-            파일 열기
-            <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
-          </button>
-        </div>
-
-        <!-- 에러 -->
-        <transition name="err">
-          <div v-if="error" role="alert" class="flex items-start gap-2 mt-4 px-4 py-3 rounded-btn text-base text-red leading-normal home-error">
-            <TriangleAlert class="shrink-0 mt-px" :size="18" aria-hidden="true"/>
-            {{ error }}
+            <button type="button" class="btn-secondary home-action w-full justify-start h-12" :disabled="busy" @click="handleOpen">
+              <FolderOpen :size="20" aria-hidden="true"/>
+              파일 열기
+              <ChevronRight class="home-arrow ml-auto" :size="18" aria-hidden="true"/>
+            </button>
           </div>
-        </transition>
 
-        <!-- 부가 링크 -->
-        <div class="flex gap-3 mt-8 pt-6 border-t border-line">
-          <button type="button" class="btn-secondary flex-1 justify-center" @click="showUpdateModal = true">
-            <RefreshCw :size="16" aria-hidden="true"/>
-            업데이트 확인
-          </button>
-          <button type="button" class="btn-secondary flex-1 justify-center" @click="openUrl('https://luminousky.com/teacher-utility-kit/neis-editor/')">
-            <ExternalLink :size="16" aria-hidden="true"/>
-            프로그램 소개
-          </button>
+          <!-- 에러: 왼쪽 동작의 실패, 그리고 최근 목록 자체(읽기·저장·확인)의 실패 -->
+          <transition name="err">
+            <div v-if="error || recent.error" role="alert" class="flex items-start gap-2 mt-4 px-4 py-3 rounded-btn text-base text-red leading-normal home-error">
+              <TriangleAlert class="shrink-0 mt-px" :size="18" aria-hidden="true"/>
+              <span class="flex flex-col gap-1">
+                <span v-if="error">{{ error }}</span>
+                <span v-if="recent.error">{{ recent.error }}</span>
+              </span>
+            </div>
+          </transition>
+
+          <!-- 부가 링크 -->
+          <div class="flex gap-3 mt-8 pt-6 border-t border-line">
+            <button type="button" class="btn-secondary flex-1 justify-center" @click="showUpdateModal = true">
+              <RefreshCw :size="16" aria-hidden="true"/>
+              업데이트 확인
+            </button>
+            <button type="button" class="btn-secondary flex-1 justify-center" @click="openUrl('https://luminousky.com/teacher-utility-kit/neis-editor/')">
+              <ExternalLink :size="16" aria-hidden="true"/>
+              프로그램 소개
+            </button>
+          </div>
+
+          <!-- 최근 파일 기록 켜기/끄기. 목록 열이 숨어도(기록 없음·끔·좁은 창) 다시 켤 수 있게 왼쪽에 둔다.
+               이 컴퓨터의 웹뷰 저장소에만 남는 값이다(DB 설정 아님). 끄면 묻지 않고 기존 기록도 지운다. -->
+          <div class="flex items-center gap-3 mt-5">
+            <span id="recent-switch-label" class="flex-1 text-base text-ink-3">최근 파일 기억하기</span>
+            <button
+                type="button"
+                role="switch"
+                class="ui-switch"
+                :aria-checked="recent.enabled"
+                aria-labelledby="recent-switch-label"
+                @click="recent.setEnabled(!recent.enabled)"
+            >
+              <span class="ui-switch-thumb"/>
+            </button>
+          </div>
+
+          <!-- caption: 버전 표기 -->
+          <p class="text-caption text-ink-4 text-center mt-6 mb-0">
+            v{{ update.currentVersion }} |
+            <a class="text-ink-4 underline" href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">Educational Use Only</a>
+          </p>
         </div>
 
-        <!-- caption: 버전 표기 -->
-        <p class="text-caption text-ink-4 text-center mt-6 mb-0">
-          v{{ update.currentVersion }} |
-          <a class="text-ink-4 underline" href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">Educational Use Only</a>
-        </p>
+        <!-- 오른쪽: 최근 파일. 넘치면 이 열 안에서만 스크롤한다. -->
+        <section v-if="hasRecent" class="home-recent" aria-labelledby="recent-title">
+          <div class="flex items-center gap-2 mb-2 pl-2.5">
+            <Clock :size="16" class="text-ink-4" aria-hidden="true"/>
+            <h2 id="recent-title" class="text-base font-semibold text-ink-2 m-0">최근 파일</h2>
+            <button
+                type="button"
+                class="recent-icon-btn ml-auto"
+                aria-label="최근 목록 비우기 (파일은 지워지지 않음)"
+                title="최근 목록 비우기 (파일은 지워지지 않음)"
+                @click="recent.clear()"
+            >
+              <Trash2 :size="16" aria-hidden="true"/>
+            </button>
+          </div>
+
+          <ul ref="listEl" class="recent-list" :class="listFadeBottom ? 'recent-list--fade' : ''" @scroll="updateListFade">
+            <li v-for="it in recentRows" :key="it.path" class="recent-row" :class="it.missing ? 'recent-row--missing' : ''">
+              <button
+                  type="button"
+                  class="recent-open"
+                  :disabled="it.missing || busy"
+                  :title="it.missing ? '파일을 찾을 수 없습니다 — 옮겨졌거나 삭제되었을 수 있습니다' : it.path"
+                  @click="handleOpenRecent(it.path)"
+              >
+                <FileText :size="18" class="shrink-0" :class="it.missing ? 'text-ink-5' : 'text-ink-4'" aria-hidden="true"/>
+                <span class="flex flex-col min-w-0 flex-1 text-left">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <span class="truncate text-base font-medium" :class="it.missing ? 'text-ink-5 line-through' : 'text-ink'">{{ it.name }}</span>
+                    <span v-if="it.missing" class="sr-only">(파일을 찾을 수 없음)</span>
+                    <Lock v-if="it.locked" :size="13" class="shrink-0 text-ink-4" aria-label="암호화된 파일"/>
+                  </span>
+                  <!-- caption: 경로·시각 보조 정보. 찾을 수 없는 파일은 경로에만 취소선을 긋는다(시각은 사실이다). -->
+                  <span class="flex items-center gap-2 min-w-0 text-caption text-ink-5">
+                    <span class="min-w-0 flex-1" :class="it.missing ? 'line-through' : ''"><RecentPathLabel :dir="it.dir"/></span>
+                    <span class="shrink-0">{{ it.when }}</span>
+                  </span>
+                </span>
+              </button>
+              <button
+                  type="button"
+                  class="recent-icon-btn recent-remove"
+                  :aria-label="`${it.name} 목록에서 제거 (파일은 지워지지 않음)`"
+                  title="목록에서 제거 (파일은 지워지지 않음)"
+                  @click="recent.remove(it.path)"
+              >
+                <X :size="16" aria-hidden="true"/>
+              </button>
+              <!-- 이 항목을 열다 실패한 사유. 파일 이름 시작 위치에 맞춰 들여 쓴다. -->
+              <p v-if="recentErrors[it.path]" role="alert" class="recent-row-error">
+                {{ recentErrors[it.path] }}
+              </p>
+            </li>
+          </ul>
+        </section>
       </main>
     </div>
 
@@ -286,20 +444,90 @@ function handlePasswordCancel() {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  padding: 24px;
 }
 
 .home-card {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 440px;
+  max-width: 480px;
   background-color: var(--c-glass);
   backdrop-filter: var(--c-glass-blur);
   -webkit-backdrop-filter: var(--c-glass-blur);
   border: 1px solid var(--c-glass-edge);
   border-radius: var(--radius-modal);
-  padding: 40px 36px 32px;
+  padding: 44px 40px 34px;
   box-shadow: inset 0 1px 0 var(--c-glass-hi), 0 24px 80px var(--c-modal-shadow);
+}
+
+/* 최근 파일이 있을 때: 왼쪽은 한 열 카드의 내용 폭 그대로, 오른쪽에 목록 열 */
+.home-card--recent {
+  max-width: 1000px;
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  column-gap: 40px;
+}
+.home-recent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 32px;
+  border-left: 1px solid var(--c-line);
+  /* 높이는 왼쪽 열이 정한다. 목록은 그 안에서만 스크롤한다(height 0 + min-height 100%). */
+  height: 0;
+  min-height: 100%;
+}
+/* 창이 좁으면 목록 열을 통째로 숨기고 지금 홈으로 돌아간다(아래로 내려 보내지 않는다). */
+@media (max-width: 1080px) {
+  .home-card--recent { display: block; max-width: 480px; }
+  .home-recent { display: none; }
+}
+
+.recent-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+/* 아래로 더 있을 때만 끝을 흐린다 — 반쯤 잘린 행이 끝인지 이어지는지 알 수 있게. */
+.recent-list--fade {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+.recent-row { display: flex; flex-wrap: wrap; align-items: center; border-radius: var(--radius-btn); }
+.recent-row:hover, .recent-row:focus-within { background-color: var(--c-glass-hover); }
+.recent-open {
+  display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0;
+  padding: 0.5rem 0.5rem 0.5rem 0.625rem;
+  background: none; border: 0; border-radius: var(--radius-btn); cursor: pointer; color: inherit; font: inherit;
+}
+.recent-open:disabled { cursor: default; }
+.recent-open:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
+/* 목록 머리의 휴지통과 행의 ×가 같은 세로선에 오도록 둘 다 오른쪽 여백을 같게 둔다. */
+.recent-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: 0 0 auto; margin-right: 0.375rem;
+  border: 0; border-radius: var(--radius-btn); background: none; color: var(--c-ink-4); cursor: pointer;
+}
+.recent-icon-btn:hover { background-color: var(--c-glass-hover); color: var(--c-ink); }
+.recent-icon-btn:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
+.recent-remove { opacity: 0; }
+.recent-row:hover .recent-remove,
+.recent-row:focus-within .recent-remove,
+.recent-row--missing .recent-remove { opacity: 1; }
+/* 아이콘(18px) + 간격(0.75rem) + 왼쪽 여백만큼 들여 써 파일 이름과 같은 선에서 시작한다. */
+.recent-row-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 calc(28px + 0.375rem) 0.5rem calc(0.625rem + 18px + 0.75rem);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--c-red);
 }
 
 .home-arrow {

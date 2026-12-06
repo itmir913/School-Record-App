@@ -1,7 +1,5 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
-import {getCurrentWindow} from '@tauri-apps/api/window'
-import {LogicalSize} from '@tauri-apps/api/dpi'
 import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
@@ -48,19 +46,8 @@ const sectionMap = {
 const currentSection = computed(() => sectionMap[activeSection.value])
 
 onMounted(async () => {
-  try {
-    const win = getCurrentWindow()
-    // 창은 tauri.conf.json에서 처음부터 리사이즈 가능하다(최소 760×580). 여기서는
-    // 작업 화면에 필요한 하한만 올린다 — 표와 사이드바가 들어가려면 더 넓어야 한다.
-    await win.setMinSize(new LogicalSize(900, 600))
-    // 기록 화면의 도구줄이 한 줄에 들어가도록 잡은 크기. 영역 선택은 제목 표시줄로
-    // 옮겨 폭 상한이 있으므로 이름 길이와 무관하다. 논리 픽셀이라 배율 100%의
-    // 1366×768에 들어간다.
-    await win.setSize(new LogicalSize(1360, 720))
-    await win.center()
-  } catch {
-    // 창 리사이즈 실패는 비치명적이므로 무시
-  }
+  // 창 크기는 tauri.conf.json이 처음부터 작업 화면 크기(1360×720, 최소 900×600)로 띄운다.
+  // 홈과 같은 크기라 여기서 다시 맞추지 않는다 — 사용자가 바꾼 크기를 파일을 열 때마다 되돌리지 않기 위해서다.
   try {
     await config.loadAll()
   } catch (e) {

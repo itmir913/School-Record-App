@@ -55,6 +55,7 @@ fn main() {
             bulk_quick_replace,
             get_activity_records,
             write_bytes_file,
+            paths_exist,
             create_snapshot,
             get_snapshots,
             restore_snapshot,
