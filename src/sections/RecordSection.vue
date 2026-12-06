@@ -10,6 +10,7 @@ import CellHistoryModal from '../components/CellHistoryModal.vue'
 import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
 import UiToggleButton from '../components/ui/UiToggleButton.vue'
+import UiBytePie from '../components/ui/UiBytePie.vue'
 
 const areaStore = useAreaStore()
 const recordStore = useRecordStore()
@@ -1021,6 +1022,12 @@ function isNewGroup(students, index) {
                 class="td-fixed bg-base py-1.5 px-2.5 border-b border-line-2 border-r border-line-2 align-top text-center w-[90px] min-w-[90px] max-w-[90px]"
                 :class="[freezeColumns ? 'sticky z-[2] freeze-border-right' : '', byteColLeft, studentRowBgClass(student.id)]"
             >
+              <UiBytePie
+                  v-if="byteLimit"
+                  class="mx-auto mb-1"
+                  :value="studentTotalBytes(student.id)"
+                  :limit="byteLimit"
+              />
               <span
                   v-if="byteLimit"
                   class="text-meta tabular-nums block leading-tight"

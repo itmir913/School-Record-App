@@ -40,6 +40,12 @@ html {
   --c-hue-area:     #b794f6;
   --c-hue-activity: #ec7bd9;
   --c-hue-record:   #fb923c;
+  /* 바이트 고리의 구간 색. 유리 위에서 빛나 보이도록 밝고 채도가 높되, 눈이 아프지 않게
+     순수 형광보다 한 단계 누그러뜨린 값이다. 글자색(--c-amber 등)과는 쓰임이 달라 따로 둔다. */
+  --c-glow-yellow:  #ffd23f;
+  --c-glow-blue:    #4da3ff;
+  --c-glow-green:   #3ee08f;
+  --c-glow-red:     #ff4d6d;
   --c-overlay:      rgba(4, 6, 12, 0.75);
   --c-modal-shadow: rgba(0, 0, 0, 0.70);
   --c-overlimit-bg: color-mix(in srgb, var(--c-red) 22%, var(--c-base));
@@ -117,6 +123,10 @@ html {
   --c-hue-area:     #6d28d9;
   --c-hue-activity: #a3168f;
   --c-hue-record:   #b4470f;
+  --c-glow-yellow:  #d99a00;
+  --c-glow-blue:    #2f8cff;
+  --c-glow-green:   #10a862;
+  --c-glow-red:     #f43f5e;
   --c-overlay:      rgba(0, 0, 0, 0.50);
   --c-modal-shadow: rgba(0, 0, 0, 0.12);
   --c-overlimit-bg: color-mix(in srgb, var(--c-red) 18%, var(--c-base));
