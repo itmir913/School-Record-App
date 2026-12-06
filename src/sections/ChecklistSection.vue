@@ -289,8 +289,9 @@ async function doExport() {
     >
 
       <!-- Step 1: 영역 선택 -->
-      <div v-if="step === 1" class="flex flex-col gap-8">
-        <div>
+      <div v-if="step === 1">
+        <!-- 단계 안내 → 첫 묶음 24px, 묶음 → 묶음 32px. 내보내기 등 다른 단계 화면과 같은 규칙이다. -->
+        <div class="mb-6">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 영역(Area) 선택</h3>
           <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 선택하세요.</p>
         </div>
@@ -314,7 +315,7 @@ async function doExport() {
         </section>
 
         <!-- 옵션 -->
-        <section class="flex flex-col gap-3">
+        <section class="flex flex-col gap-3 mt-8">
           <h4 class="text-base font-semibold text-ink-2 m-0">옵션</h4>
           <div class="card">
             <label class="flex items-center justify-between gap-4 cursor-pointer">

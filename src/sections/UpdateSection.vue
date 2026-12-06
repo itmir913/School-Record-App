@@ -25,7 +25,7 @@ const update = useUpdateStore()
 
       <!-- 업데이트 -->
       <section class="flex flex-col gap-4">
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1.5">
           <h3 class="text-lg font-semibold text-ink m-0">업데이트</h3>
           <p class="text-base text-ink-4 m-0">
             현재 버전 v{{ update.currentVersion }}
@@ -36,7 +36,7 @@ const update = useUpdateStore()
 
       <!-- 개발자 정보 -->
       <section class="flex flex-col gap-4">
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1.5">
           <h3 class="text-lg font-semibold text-ink m-0">개발자 정보</h3>
           <p class="text-base text-ink-4 m-0">문의나 제안은 아래로 보내주시면 됩니다.</p>
         </div>
@@ -45,7 +45,7 @@ const update = useUpdateStore()
 
       <!-- 릴리즈 노트 (최신이 위) -->
       <section class="flex flex-col gap-4">
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1.5">
           <h3 class="text-lg font-semibold text-ink m-0">업데이트 기록</h3>
         </div>
         <ReleaseNoteList :notes="RELEASE_NOTES"/>
