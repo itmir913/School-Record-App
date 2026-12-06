@@ -80,25 +80,135 @@ pub fn part_path(dest: &Path) -> PathBuf {
 
 /// 완성된 임시 파일을 최종 이름으로 옮긴다. **기존 파일은 어떤 경우에도 덮지 않는다(#55).**
 ///
-/// `rename`은 대상이 있으면 덮어쓴다(Windows `MoveFileEx` 동작). 그래서 먼저 `hard_link`를
-/// 쓴다 — 대상이 있으면 `AlreadyExists`로 거절하는 한 번의 호출이라, 확인과 쓰기 사이의
-/// 틈이 없다. 링크가 걸린 뒤 임시 이름을 지우면 결과는 rename과 같다.
+/// `std::fs::rename`은 대상이 있으면 덮어쓴다. 그래서 먼저 `atomic_link`를 쓴다 — 대상이
+/// 있으면 거절하는 한 번의 호출이라 확인과 쓰기 사이의 틈이 없다(Windows는
+/// `MoveFileExW` 무치환, 그 밖은 `hard_link`).
 ///
-/// **하드링크는 파일 시스템 기능이다.** exFAT·FAT32(USB 메모리·SD카드)나 동기화 폴더에서는
-/// 지원되지 않는다. 교사가 생기부 파일을 USB에 두는 것은 흔하고, 백업 실패는 배너로 끝나지
-/// 않는다 — 암호화 켜기·끄기·비밀번호 변경이 그 실패로 중단된다. 그래서 링크를 못 걸면
-/// 존재를 확인하고 `rename`으로 옮긴다.
+/// 1단이 실패하면 존재를 확인하고 `rename`으로 옮기는 폴백이 받는다. **그 폴백에는
+/// 확인과 옮김 사이의 틈이 남는다** — `AlreadyExists`가 아닌 모든 1단 실패에서 열리므로,
+/// 파일 시스템 미지원만이 아니라 백신·동기화 클라이언트의 일시적 공유 위반 같은 것도
+/// 여기로 온다. 실제 피해는 그 마이크로초 사이에 다른 쓰기가 같은 이름을 만들어야 생기므로
+/// 사실상 없다.
 ///
-/// 폴백에는 확인과 옮김 사이의 틈이 남는다. **그 틈은 `AlreadyExists`가 아닌 모든 링크
-/// 실패에서 열린다** — 파일 시스템 미지원만이 아니라 백신·동기화 클라이언트의 일시적 공유
-/// 위반, 링크 수 한도 같은 것도 여기로 온다. 실제 피해는 그 마이크로초 사이에 다른 쓰기가
-/// 같은 이름을 만들어야 생기므로 사실상 없지만, "미지원 파일 시스템에서만"이라고 적으면
-/// 다음 사람이 틈의 범위를 잘못 안다. 틈을 아주 없애려면 플랫폼의 원자적 no-replace
-/// rename(Windows `MoveFileExW`)이 필요하고, 그것은 별도 작업이다.
+/// 폴백을 없애지 않는 이유는 **백업 실패가 배너로 끝나지 않기 때문이다** — 암호화 켜기·
+/// 끄기·비밀번호 변경이 백업 실패로 중단된다. 1단이 거절되는 환경에서 그대로 포기하면
+/// 그 환경에서는 암호화 기능을 아예 쓸 수 없게 된다(#55에서 실제로 그랬다).
 ///
 /// 실패하면 임시 파일을 치운다. 지우는 것은 언제나 **자기가 만든 것**뿐이다.
 pub fn place_no_overwrite(temp: &Path, dest: &Path) -> Result<(), String> {
-    place_with_linker(temp, dest, |t, d| std::fs::hard_link(t, d))
+    place_with_linker(temp, dest, atomic_link)
+}
+
+/// 임시 이름을 최종 이름으로 올리는 1단. **대상이 있으면 반드시 실패해야 한다.**
+///
+/// Windows에서는 `MoveFileExW`를 `MOVEFILE_REPLACE_EXISTING` **없이** 부른다(#65).
+/// 한 번의 호출로 끝나는 원자적 이동이라
+/// - 옮긴 뒤 지울 두 번째 이름이 없다. 하드링크 방식은 링크를 건 뒤 `.part`를 지워야
+///   했고, 그 삭제가 실패하면(백신·동기화 클라이언트가 방금 쓴 파일을 쥐는 일) 링크 쌍이
+///   사용자 폴더에 영구히 남았다.
+/// - FAT·exFAT에서도 성립한다. 하드링크는 파일 시스템 기능이라 USB·SD카드에서 실패했고,
+///   그때마다 확인 후 rename하는 폴백(틈이 있는 경로)으로 내려갔다.
+///
+/// 그 밖의 플랫폼은 `hard_link`가 같은 성질을 준다(APFS·HFS+·ext4). 어느 쪽이든 실패하면
+/// 부르는 쪽이 폴백으로 내려간다 — 새 경로가 거절돼도 동작이 전보다 나빠지지 않는다.
+fn atomic_link(temp: &Path, dest: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        match move_file_no_replace(temp, dest) {
+            Ok(()) => Ok(()),
+            // 이름이 선점된 것은 그대로 올린다. 다른 방법으로 다시 시도할 일이 아니다.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+            // 그 밖의 실패에는 하드링크로 한 번 더 간다. **긴 경로가 그 경우다** —
+            // `MoveFileExW`를 직접 부르면 MAX_PATH(260)를 넘는 경로에서
+            // ERROR_PATH_NOT_FOUND로 떨어지지만, std는 내부에서 `\\?\` 접두를 붙여
+            // 성공한다. 이 단이 없으면 긴 경로가 #55보다 나빠진다(원자적 1단 →
+            // 틈 있는 폴백). 하드링크도 '대상이 있으면 실패'라 약속은 그대로다.
+            Err(_) => std::fs::hard_link(temp, dest),
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        match move_file_no_replace_unix(temp, dest) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+            // 커널·파일 시스템이 이 호출을 모르면(오래된 리눅스, 일부 FS) 하드링크로 간다.
+            Err(_) => std::fs::hard_link(temp, dest),
+        }
+    }
+
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    {
+        std::fs::hard_link(temp, dest)
+    }
+}
+
+/// 맥·리눅스의 "대상이 있으면 실패하는" 이동.
+///
+/// 하드링크로 올리면 **두 이름이 생겨 하나를 지워야 한다.** 그 삭제가 실패하면(백신·동기화
+/// 클라이언트가 방금 쓴 파일을 쥐는 일) 사용자 폴더에 `.part`가 영구히 남고 아무도 알려
+/// 주지 않는다 — CLAUDE.md가 금지한 조용한 실패다. 한 번의 호출로 옮기면 **지울 두 번째
+/// 이름이 애초에 없다.**
+///
+/// macOS는 `renamex_np(RENAME_EXCL)`(10.12+), 리눅스는 `renameat2(RENAME_NOREPLACE)`
+/// (커널 3.15+, glibc 2.28+)를 쓴다. 둘 다 없으면 호출이 실패하고 부르는 쪽이 하드링크로
+/// 내려간다 — 동작이 전보다 나빠지지 않는다.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn move_file_no_replace_unix(temp: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let to_c = |p: &Path| {
+        CString::new(p.as_os_str().as_bytes())
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))
+    };
+    let from = to_c(temp)?;
+    let to = to_c(dest)?;
+
+    // SAFETY: 두 CString은 널로 끝나는 유효한 경로이고 호출이 끝날 때까지 살아 있다.
+    let rc = unsafe {
+        #[cfg(target_os = "macos")]
+        {
+            libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        }
+    };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// `MoveFileExW`를 `MOVEFILE_REPLACE_EXISTING` **없이** 부른다. 대상이 있으면
+/// `ERROR_ALREADY_EXISTS`(183)로 실패하고, 그 코드는 `AlreadyExists`로 매핑된다.
+///
+/// `temp`와 `dest`는 `part_path`가 같은 디렉터리에 만들므로 볼륨을 넘지 않는다
+/// (`MOVEFILE_COPY_ALLOWED`가 필요 없다).
+#[cfg(windows)]
+fn move_file_no_replace(temp: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
+    let wide = |p: &Path| -> Vec<u16> {
+        p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    };
+    let (from, to) = (wide(temp), wide(dest));
+
+    // SAFETY: 두 버퍼는 널로 끝나는 유효한 UTF-16이고 호출이 끝날 때까지 살아 있다.
+    let ok = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// 링크 시도를 주입받는 본체. **폴백 경로를 테스트하기 위해 나눠 두었다** — 하드링크가
@@ -112,7 +222,12 @@ where
 
     match link(temp, dest) {
         Ok(()) => {
-            std::fs::remove_file(temp).ok();
+            // 1단이 '옮기는' 방식이면 임시 이름은 이미 없다(Windows MoveFileExW,
+            // macOS renamex_np, 리눅스 renameat2). 하드링크로 내려간 경우에만 남으므로
+            // 그때만 치운다. 지우지 못해도 최종 파일은 정상이다.
+            if temp.exists() {
+                std::fs::remove_file(temp).ok();
+            }
             return Ok(());
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {

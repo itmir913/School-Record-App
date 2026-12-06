@@ -16,8 +16,18 @@ name: "Gate"
 # 벽시계가 합이 아니라 가장 긴 조각(Rust)이 된다. 하나가 빨개도 나머지는 끝까지 돌도록
 # 잡을 나눠 두었다.
 #
-# 준비 단계(toolchain·apt·node)가 조각마다 다르므로 matrix 하나로 묶지 않는다 —
+# 준비 단계(toolchain·apt·node)가 조각마다 다르므로 **조각끼리는** matrix로 묶지 않는다 —
 # 묶으면 Rust 잡이 쓰지 않는 node_modules를, TS 잡이 쓰지 않는 webkit2gtk를 받는다.
+#
+# **Rust 조각은 운영체제별로 돌린다**(2026-12-06). 파일을 옮기는 경로가 플랫폼마다 다른
+# 호출을 쓴다 — Windows는 `MoveFileExW`(무치환), 그 밖은 `hard_link`. 리눅스 한 곳에서만
+# 돌리면 그 분기도, `#[cfg(windows)]` 단언도 **CI에서 한 줄도 실행되지 않는다.** 실제로
+# 리눅스는 파일 이름 상한이 255바이트, Windows는 255 UTF-16 단위라 같은 테스트가 한쪽에서만
+# 깨진 적이 있다(#65). 배포 대상이 Windows와 macOS이므로 그 둘에서 도는 것이 관문의 뜻에
+# 맞는다. 공개 저장소라 러너 사용료는 들지 않고, 벽시계는 가장 느린 운영체제가 된다.
+#
+# TS 조각은 한 곳에서만 돈다. vitest는 Node 위에서 돌고 플랫폼에 의존하는 코드가 없다 —
+# 늘리면 시간만 세 배가 된다.
 
 on:
   workflow_call:
@@ -28,8 +38,13 @@ on:
 
 jobs:
   rust:
-    name: Rust
-    runs-on: ubuntu-22.04
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # 한 운영체제가 빨개도 나머지는 끝까지 돌린다 — 어디서만 깨지는지가 바로 보여야 한다.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -40,7 +55,9 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: install dependencies
+      # 리눅스에서만 필요하다. tauri가 그쪽에서 webkit2gtk를 링크한다.
+      - name: install dependencies (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
