@@ -375,17 +375,17 @@ async function processFile(file) {
           :disabled="parsing"
           class="w-full bg-transparent text-center border border-dashed rounded-card py-12 px-6 flex flex-col items-center gap-2 transition-colors"
           :class="parsing
-            ? 'cursor-default border-green/30 bg-green/[3%]'
+            ? 'cursor-default border-green-edge bg-green/[3%]'
             : dragging
-              ? 'border-blue/50 bg-blue/[4%] cursor-pointer'
-              : 'border-line cursor-pointer hover:border-blue/50 hover:bg-glass-hover'"
+              ? 'border-blue-edge bg-blue/[4%] cursor-pointer'
+              : 'border-line cursor-pointer hover:border-blue-edge hover:bg-glass-hover'"
           @dragover="onDragOver"
           @dragleave="onDragLeave"
           @drop="onDrop"
           @click="!parsing && fileInputRef.click()"
       >
         <FileSpreadsheet v-if="!parsing" :size="36" class="text-ink-5"/>
-        <Users v-else :size="36" class="text-green opacity-70"/>
+        <Users v-else :size="36" class="text-green"/>
         <span class="block text-base text-ink-5 m-0">
           <template v-if="parsing">학생 명단을 분석하는 중...</template>
           <template v-else>

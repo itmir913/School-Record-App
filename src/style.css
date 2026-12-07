@@ -18,20 +18,24 @@ html {
   --c-base:    #0f1115;
   --c-surface: #161920;
   --c-raised:  #20242d;
-  --c-line:    #2b313a;
-  --c-line-2:  #3d4552;
-  --c-blue:    #3b5bdb;
-  --c-blue-2:  #6b8cff;
+  /* 대비 (이슈 #79, WCAG 2.1 AA, 두 테마 공통): 경계선 토큰은 가장 불리한 배경(--c-raised·유리면·
+     컨트롤 면)에서도 3:1 이상, 글자는 4.5:1 이상. 위계는 배경마다
+     --c-line ≤ --c-glass-edge ≤ --c-glass-edge-strong ≤ --c-ctl-border. 화면에서 /50 같은 알파나
+     opacity로 토큰을 흐리지 말 것 — 대비가 기준 아래로 떨어진다. 값을 바꾸면 대비를 다시 계산할 것. */
+  --c-line:    #6a6e74;
+  --c-line-2:  #737882;
+  --c-blue:    #4a68de;
+  --c-blue-2:  #7191ff;
   --c-ink:     #e8eaee;
   --c-ink-2:   #d3d8e0;
-  --c-ink-3:   #adb5c2;
-  --c-ink-4:   #99a2b1;
-  --c-ink-5:   #8a93a3;
+  --c-ink-3:   #b8bfcb;
+  --c-ink-4:   #a9b1bd;
+  --c-ink-5:   #a2a9b6;
   /* 창 바탕의 무늬. 비칠 무늬가 있어야 유리가 유리로 보인다 — 단색 위의
    * backdrop-filter는 아무것도 바꾸지 않는다. 구조는 sheetsift와 같고, 색은 강조색(파랑)과 같은 계열인 파랑+보라다 — 초록은 성공 상태색과 겹친다. */
   --c-wash-a:  #171c30;
   --c-wash-b:  #1c182e;
-  --c-red:     #f87171;
+  --c-red:     #fa9b9b;
   --c-green:   #34d399;
   --c-amber:   #fbbf24;
   --c-violet:  var(--c-hue-area);
@@ -49,6 +53,15 @@ html {
   --c-overlay:      rgba(4, 6, 12, 0.75);
   --c-modal-shadow: rgba(0, 0, 0, 0.70);
   --c-overlimit-bg: color-mix(in srgb, var(--c-red) 22%, var(--c-base));
+  /* 강조색 경계(테두리·포커스 링). 색조 바탕 위에서도 3:1이 되는 농도다(이슈 #79).
+     화면에서 강조색에 /20 같은 알파를 직접 붙이면 대비가 무너지므로 이 토큰을 쓴다. */
+  --c-blue-edge:  color-mix(in srgb, var(--c-blue-2) 71%, transparent);
+  --c-red-edge:   color-mix(in srgb, var(--c-red) 60%, transparent);
+  --c-green-edge: color-mix(in srgb, var(--c-green) 58%, transparent);
+  --c-amber-edge: color-mix(in srgb, var(--c-amber) 54%, transparent);
+  --c-focus:      var(--c-blue-2);
+  /* 흰 글자를 얹는 빨간 면(btn-danger-fill). 글자색 --c-red는 다크에서 밝아 흰 글자가 4.5:1에 못 미친다. */
+  --c-red-fill:   #c53030;
 
   /* ── 유리 (이슈 #52) ──────────────────────────────
      값의 출발점은 sheetsift `tokens.css`의 유리 토큰이다. 면색만 이 앱의 바탕
@@ -60,8 +73,8 @@ html {
      - 표의 열 머리에는 쓰지 않는다. 그 자리는 불투명하게 남긴다. */
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
-  --c-glass-edge:        rgb(255 255 255 / 8%);
-  --c-glass-edge-strong: rgb(255 255 255 / 19%);
+  --c-glass-edge:        rgb(255 255 255 / 40%);
+  --c-glass-edge-strong: rgb(255 255 255 / 44%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
   --c-glass-hover:       rgb(255 255 255 / 12%);
@@ -71,13 +84,13 @@ html {
    * 입체) 하고, 옅은 그림자로 띄운다. 꺼진 토글·보조 단추·입력·스테퍼·select가 모두 쓴다. */
   --c-ctl-bg:          rgb(255 255 255 / 6%);
   --c-ctl-bg-hover:    rgb(255 255 255 / 11%);
-  --c-ctl-border:      rgb(255 255 255 / 20%);
+  --c-ctl-border:      rgb(255 255 255 / 48%);
   /* 체크·라디오·스위치 테두리 — 그것만이 경계 단서라 배경 대비 3:1 이상 (WCAG 1.4.11) */
-  --c-ctl-mark:        #6e7787;
+  --c-ctl-mark:        #818997;
   /* 아래 변. 다크에서 검정을 덮으면 바탕(#0f1115)보다 어두워져 대비가 1.1도 안 되고,
-     입체가 아니라 변이 잘려 보인다. 위·옆(20%)보다 옅은 흰색으로 두어 '위에서 빛이 온다'는
+     입체가 아니라 변이 잘려 보인다. 위·옆(--c-ctl-border)보다 옅은 흰색으로 두어 '위에서 빛이 온다'는
      차이는 남기되 선은 보이게 한다. */
-  --c-ctl-border-low:  rgb(255 255 255 / 12%);
+  --c-ctl-border-low:  rgb(255 255 255 / 37%);
   --c-ctl-shadow:      inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 2px rgb(0 0 0 / 30%);
 
   /* 하위 호환 별칭 — 파일 마이그레이션 완료 시 순차 제거 */
@@ -102,8 +115,8 @@ html {
   --c-base:         #f4f5f7;
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
-  --c-line:         #dce0e6;
-  --c-line-2:       #c3cad4;
+  --c-line:         #84868a;
+  --c-line-2:       #777b81;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
   --c-ink:          #14161a;
@@ -111,12 +124,12 @@ html {
   --c-ink-3:        #454b56;
   --c-ink-4:        #545b68;
   /* 흰 면 위 4.5:1 이상. 이전 값(#9a958d)은 2.9로 힌트 글자가 흐렸다. */
-  --c-ink-5:        #5f6673;
+  --c-ink-5:        #575d69;
   --c-wash-a:       #e4e9f8;
   --c-wash-b:       #ebe7f8;
-  --c-red:          #b91c1c;
-  --c-green:        #065f46;
-  --c-amber:        #855d00;
+  --c-red:          #971717;
+  --c-green:        #065b43;
+  --c-amber:        #7a5500;
   --c-violet:       var(--c-hue-area);
   /* 흰 면 위 4.5:1 이상 */
   --c-hue-student:  #0e7490;
@@ -130,20 +143,26 @@ html {
   --c-overlay:      rgba(0, 0, 0, 0.50);
   --c-modal-shadow: rgba(0, 0, 0, 0.12);
   --c-overlimit-bg: color-mix(in srgb, var(--c-red) 18%, var(--c-base));
+  --c-blue-edge:  color-mix(in srgb, var(--c-blue-2) 67%, transparent);
+  --c-red-edge:   color-mix(in srgb, var(--c-red) 64%, transparent);
+  --c-green-edge: color-mix(in srgb, var(--c-green) 70%, transparent);
+  --c-amber-edge: color-mix(in srgb, var(--c-amber) 77%, transparent);
+  --c-focus:      var(--c-blue-2);
+  --c-red-fill:   var(--c-red);
 
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
-  --c-glass-edge:        rgb(24 30 60 / 9%);
-  --c-glass-edge-strong: rgb(24 30 60 / 28%);
+  --c-glass-edge:        rgb(24 30 60 / 55%);
+  --c-glass-edge-strong: rgb(24 30 60 / 59%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
   --c-ctl-bg:            rgb(255 255 255 / 82%);
   /* 흰색 82% → 100%는 합성하면 253 → 255라 대비가 1.01이다(사실상 변화 없음).
      다크는 흰색 6% → 11%로 1.17쯤 벌어지므로, 라이트도 잉크를 옅게 덮어 같은 폭을 만든다. */
   --c-ctl-bg-hover:      color-mix(in srgb, var(--c-ink) 8%, #ffffff);
-  --c-ctl-border:        rgb(24 30 60 / 24%);
-  --c-ctl-border-low:    rgb(24 30 60 / 30%);
-  --c-ctl-mark:          #7d8696;
+  --c-ctl-border:        rgb(24 30 60 / 59%);
+  --c-ctl-border-low:    rgb(24 30 60 / 64%);
+  --c-ctl-mark:          #707887;
   --c-ctl-shadow:        0 1px 2px rgb(24 30 60 / 8%);
 }
 
@@ -184,6 +203,11 @@ html {
   --color-red:     var(--c-red);
   --color-green:   var(--c-green);
   --color-amber:   var(--c-amber);
+  --color-blue-edge:  var(--c-blue-edge);
+  --color-red-edge:   var(--c-red-edge);
+  --color-green-edge: var(--c-green-edge);
+  --color-amber-edge: var(--c-amber-edge);
+  --color-focus:      var(--c-focus);
   --color-violet:  var(--c-violet);
   --color-hue-student:  var(--c-hue-student);
   --color-hue-area:     var(--c-hue-area);
@@ -253,7 +277,7 @@ html {
   transition: background-color 120ms ease, color 120ms ease;
 }
 .titlebar-ic:hover { background-color: var(--c-glass-hover); color: var(--c-ink); }
-.titlebar-ic:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
+.titlebar-ic:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 
 .titlebar-name {
   margin: 0 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--c-ink-2); white-space: nowrap;
@@ -401,7 +425,7 @@ input[type="password"]::-ms-clear {
   @apply text-base font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap shrink-0;
   border-radius: var(--radius-btn);
 }
-.btn-primary:hover:not(:disabled) { background-color: var(--c-blue-2); }
+.btn-primary:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-blue) 85%, #000 15%); }
 .btn-primary:disabled { @apply opacity-50 cursor-not-allowed; }
 
 .btn-action {
@@ -409,7 +433,7 @@ input[type="password"]::-ms-clear {
   @apply text-base font-medium cursor-pointer transition-colors duration-150 whitespace-nowrap shrink-0;
   border-radius: var(--radius-btn);
   background-color: color-mix(in srgb, var(--c-blue) 8%, transparent);
-  border-color: color-mix(in srgb, var(--c-blue-2) 45%, transparent);
+  border-color: var(--c-blue-edge);
 }
 .btn-action:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
 .btn-action:disabled { @apply opacity-50 cursor-not-allowed; }
@@ -432,18 +456,19 @@ input[type="password"]::-ms-clear {
 .btn-danger {
   @apply inline-flex items-center justify-center gap-2 h-control px-4 rounded-btn text-red text-base cursor-pointer;
   @apply transition-colors duration-150 whitespace-nowrap shrink-0;
-  border: 1px solid color-mix(in srgb, var(--c-red) 30%, transparent);
+  border: 1px solid var(--c-red-edge);
   background-color: color-mix(in srgb, var(--c-red) 10%, transparent);
 }
 .btn-danger:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-red) 18%, transparent); }
 .btn-danger:disabled { @apply opacity-50 cursor-not-allowed; }
 
 .btn-danger-fill {
-  @apply inline-flex items-center justify-center gap-2 h-control px-4 border-none bg-red text-white;
+  @apply inline-flex items-center justify-center gap-2 h-control px-4 border-none text-white;
+  background-color: var(--c-red-fill);
   @apply text-base font-semibold cursor-pointer transition-colors duration-150 whitespace-nowrap shrink-0;
   border-radius: var(--radius-btn);
 }
-.btn-danger-fill:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-red) 85%, #000 15%); }
+.btn-danger-fill:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-red-fill) 85%, #000 15%); }
 .btn-danger-fill:disabled { @apply opacity-50 cursor-not-allowed; }
 
 /* 아이콘만 있는 버튼. 정사각형 h-control. 이름은 title·aria-label로 준다. */
@@ -564,12 +589,12 @@ input[type="password"]::-ms-clear {
 .msg-error {
   @apply px-4 py-3 rounded-btn text-red text-base;
   background-color: color-mix(in srgb, var(--c-red)  8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-red) 20%, transparent);
+  border: 1px solid var(--c-red-edge);
 }
 .msg-success {
   @apply px-4 py-3 rounded-btn text-green text-base;
   background-color: color-mix(in srgb, var(--c-green)  7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-green) 25%, transparent);
+  border: 1px solid var(--c-green-edge);
 }
 
 /* ── Input ────────────────────────────────────────── */
@@ -583,9 +608,9 @@ input[type="password"]::-ms-clear {
 }
 /* 포커스는 다른 컨트롤과 같은 2px 링. 테두리 색만 바꾸면 유리 위에서 잘 안 보인다. */
 .ui-input:focus, .ui-input:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--c-blue) 60%, transparent);
+  outline: 2px solid var(--c-focus);
   outline-offset: 1px;
-  border-color: color-mix(in srgb, var(--c-blue) 60%, transparent);
+  border-color: var(--c-focus);
 }
 
 /* ── State box ────────────────────────────────────── */
@@ -593,7 +618,7 @@ input[type="password"]::-ms-clear {
   @apply flex items-center justify-center flex-col p-10 border border-line rounded-card bg-surface;
 }
 .state-box--error {
-  border-color: color-mix(in srgb, var(--c-red) 30%, transparent);
+  border-color: var(--c-red-edge);
 }
 
 /* ── Vue 모달 트랜지션 ────────────────────────────── */
@@ -654,8 +679,8 @@ input[type="password"]::-ms-clear {
 .toolbar-btn:hover:not(:disabled):not(.is-on) { background-color: var(--c-ctl-bg-hover); }
 .toolbar-btn.is-on {
   color: var(--c-blue-2);
-  border-color: color-mix(in srgb, var(--c-blue) 45%, transparent);
-  border-bottom-color: color-mix(in srgb, var(--c-blue) 60%, transparent);
+  border-color: var(--c-blue-edge);
+  border-bottom-color: var(--c-focus);
   background-color: color-mix(in srgb, var(--c-blue) 8%, transparent);
 }
 .toolbar-btn:disabled { @apply opacity-50 cursor-not-allowed; }
@@ -669,7 +694,7 @@ input[type="password"]::-ms-clear {
 .ui-check-input:focus-visible,
 .ui-radio-input:focus-visible,
 .ui-stepper-value:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--c-blue) 60%, transparent);
+  outline: 2px solid var(--c-focus);
   outline-offset: 2px;
 }
 
@@ -733,7 +758,7 @@ input[type="password"]::-ms-clear {
   color: var(--c-ink);
 }
 .ui-choice.is-disabled { opacity: 0.5; cursor: not-allowed; }
-.ui-choice:has(input:focus-visible) { outline: 2px solid color-mix(in srgb, var(--c-blue) 60%, transparent); outline-offset: 2px; }
+.ui-choice:has(input:focus-visible) { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 .ui-choice-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .ui-choice-title { font-size: 1rem; font-weight: 600; color: inherit; }
 .ui-choice-desc { font-size: 1rem; color: var(--c-ink-4); }
@@ -755,7 +780,7 @@ input[type="password"]::-ms-clear {
 .ui-seg-item:hover { color: var(--c-ink); }
 .ui-seg-item.is-checked { background-color: var(--c-surface); color: var(--c-ink); border-color: var(--c-glass-edge-strong); box-shadow: 0 1px 2px var(--c-glass-edge); }
 .ui-seg-input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.ui-seg-item:has(.ui-seg-input:focus-visible) { outline: 2px solid color-mix(in srgb, var(--c-blue) 60%, transparent); outline-offset: 1px; }
+.ui-seg-item:has(.ui-seg-input:focus-visible) { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 
 /* 숫자 스테퍼 */
 .ui-stepper {
@@ -779,7 +804,7 @@ input[type="password"]::-ms-clear {
 .act-col-collapsed { width: 80px; min-width: 80px; max-width: 80px; }
 
 /* ── 틀고정 바이트 열 구분선 ─────────────────────── */
-.freeze-border-right { border-right: 1px solid color-mix(in srgb, var(--c-blue) 35%, transparent) !important; }
+.freeze-border-right { border-right: 1px solid var(--c-blue-edge) !important; }
 
 /* ── 스티키 테이블 컬럼 오프셋 ──────────────────── */
 .left-48px  { left: 48px; }
@@ -795,10 +820,10 @@ input[type="password"]::-ms-clear {
 
 .act-hl-0  { background-color: hsl(4,   58%, 32%); }
 .act-hl-1  { background-color: hsl(28,  63%, 32%); }
-.act-hl-2  { background-color: hsl(52,  62%, 38%); }
-.act-hl-3  { background-color: hsl(80,  52%, 34%); }
-.act-hl-4  { background-color: hsl(142, 50%, 33%); }
-.act-hl-5  { background-color: hsl(170, 50%, 28%); }
+.act-hl-2  { background-color: hsl(52,  62%, 25%); }
+.act-hl-3  { background-color: hsl(80,  52%, 26%); }
+.act-hl-4  { background-color: hsl(142, 50%, 28%); }
+.act-hl-5  { background-color: hsl(170, 50%, 27%); }
 .act-hl-6  { background-color: hsl(198, 56%, 31%); }
 .act-hl-7  { background-color: hsl(220, 58%, 31%); }
 .act-hl-8  { background-color: hsl(248, 52%, 35%); }

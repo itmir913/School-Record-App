@@ -102,12 +102,12 @@ function handleDelete() {
 
         <!-- 삭제 경고 (편집 + 확인 단계) -->
         <div v-if="mode === 'edit' && confirmDelete"
-             class="bg-red/[7%] border border-red/25 rounded-btn p-4 flex flex-col gap-2 mt-auto">
+             class="bg-red/[7%] border border-red-edge rounded-btn p-4 flex flex-col gap-2 mt-auto">
           <div class="flex items-center gap-2">
             <AlertTriangle :size="16" class="text-red shrink-0"/>
             <span class="text-base font-semibold text-red">정말 삭제하시겠습니까?</span>
           </div>
-          <p class="text-base text-red/80 m-0 leading-relaxed">
+          <p class="text-base text-red m-0 leading-relaxed">
             이 활동을 삭제하면 이 활동에 속한 <strong class="text-red font-semibold">모든 학생의 생기부 문장과 스냅샷 정보가 모두 삭제</strong>되며, 스냅샷으로도 복구할 수 없습니다.
           </p>
         </div>

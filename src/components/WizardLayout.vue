@@ -28,7 +28,7 @@ watch(() => props.currentStep, () => {
           v-for="n in stepCount"
           :key="n"
           class="flex items-center justify-center size-8 shrink-0 rounded-full border bg-surface text-caption font-semibold tabular-nums transition-colors duration-200"
-          :class="currentStep === n ? 'border-blue text-blue' : currentStep > n ? 'border-line-2 text-ink' : 'border-line text-ink-5'"
+          :class="currentStep === n ? 'border-blue text-blue-2' : currentStep > n ? 'border-line-2 text-ink' : 'border-line text-ink-5'"
           :aria-current="currentStep === n ? 'step' : undefined"
       >
         {{ currentStep > n ? '✓' : n }}

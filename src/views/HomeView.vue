@@ -526,7 +526,7 @@ function handlePasswordCancel() {
 
 .home-error {
   background-color: color-mix(in srgb, var(--c-red) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-red) 30%, transparent);
+  border: 1px solid var(--c-red-edge);
 }
 
 .err-enter-from, .err-leave-to {

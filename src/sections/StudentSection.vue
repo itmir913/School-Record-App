@@ -98,7 +98,7 @@ function updateActive() {
 }
 
 // ── 좁은 폭: 본문 폭이 NARROW_PX 미만이면 1열(목차 없음, sticky 없음, 단일 표) ──
-// 목차 11rem + 간격 1.5rem + 좌우 여백 5rem ≈ 282px, 카드(번호|이름|수정)가 이름을
+// 목차 11rem + 간격 1.5rem + 좌우 여백 5rem ≈ 280px, 카드(번호|이름|수정)가 이름을
 // 접지 않고 읽히는 최소폭 ≈ 360px → 합 약 640px. 여유를 두어 720px.
 const NARROW_PX = 720
 const bodyRef = ref(null)
@@ -287,12 +287,12 @@ async function handleDeleted() {
                   class="group student-row"
               >
                 <template v-if="narrow">
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
                 </template>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
-                <td class="text-right w-12 px-4 py-3 border-b border-line/60 group-hover:bg-glass-hover tabular-nums">
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
+                <td class="text-right w-12 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">
                   <button
                       type="button"
                       class="btn-ghost-sm"

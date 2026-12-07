@@ -41,8 +41,8 @@ function isNewGroup(list, idx) {
 
       <!-- 에러 -->
       <div v-else-if="activityStore.recordsError"
-           class="mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red/20 rounded-btn">
-        <p class="text-base text-red/80 m-0">{{ activityStore.recordsError }}</p>
+           class="mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red-edge rounded-btn">
+        <p class="text-base text-red m-0">{{ activityStore.recordsError }}</p>
       </div>
 
       <!-- 빈 상태 -->
@@ -113,7 +113,7 @@ function isNewGroup(list, idx) {
 .tbl-td:last-child { border-right: none; }
 
 .row-group-start td {
-  border-top: 1px solid color-mix(in srgb, var(--c-blue) 30%, transparent);
+  border-top: 1px solid var(--c-blue-edge);
 }
 
 /* 한 줄이 길어 눈이 가로로 이동하는 표다. 어느 학생의 줄을 읽는 중인지 짚이도록

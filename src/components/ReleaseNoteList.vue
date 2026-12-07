@@ -39,7 +39,7 @@ const GROUPS = [
         </div>
       </template>
 
-      <hr v-if="index < notes.length - 1" class="border-0 border-t border-line-2 my-2 opacity-60"/>
+      <hr v-if="index < notes.length - 1" class="border-0 border-t border-line my-2"/>
     </template>
   </div>
 </template>
