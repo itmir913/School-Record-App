@@ -669,8 +669,8 @@ function resetWizard() {
                     <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">활동내용</th>
                   </tr></thead>
                   <tbody>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">현장체험학습</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방...</td></tr>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급자치회</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극 참여...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">현장체험학습</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을 탐방...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학급자치회</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극 참여...</td></tr>
                   <tr><td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">체육대회</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">다양한 종목에 참여...</td></tr>
                   </tbody>
                 </table>
@@ -699,8 +699,8 @@ function resetWizard() {
                     <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학급자치회</th>
                   </tr></thead>
                   <tbody>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을...</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극...</td></tr>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을...</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td></tr>
                   <tr><td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">5</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생E</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학급 행사 준비...</td></tr>
                   </tbody>
                 </table>
@@ -723,7 +723,7 @@ function resetWizard() {
         <button
             type="button"
             class="w-full bg-transparent border rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2"
-            :class="rawHeaders.length > 0 ? ['border-green/40', 'border-solid'] : dragging ? ['border-dashed','border-blue'] : ['border-dashed','border-line-2','hover:border-blue']"
+            :class="rawHeaders.length > 0 ? ['border-green-edge', 'border-solid'] : dragging ? ['border-dashed','border-blue'] : ['border-dashed','border-line-2','hover:border-blue']"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
             @drop="onDrop"
@@ -748,7 +748,7 @@ function resetWizard() {
               <tbody>
               <!-- 파일에서 읽은 줄을 훑는 표다. 행 단위 hover를 준다. -->
               <tr v-for="(row, i) in previewRows" :key="i" class="row-hover">
-                <td v-for="(cell, j) in row" :key="j" class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap max-w-[200px] overflow-hidden text-ellipsis">{{ cell }}</td>
+                <td v-for="(cell, j) in row" :key="j" class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap max-w-[200px] overflow-hidden text-ellipsis">{{ cell }}</td>
               </tr>
               </tbody>
             </table>
@@ -781,8 +781,8 @@ function resetWizard() {
                     <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">활동내용</th>
                   </tr></thead>
                   <tbody>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">현장체험학습</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을 탐방...</td></tr>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학급자치회</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극 참여...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">현장체험학습</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을 탐방...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학급자치회</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극 참여...</td></tr>
                   <tr><td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">체육대회</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">다양한 종목에 참여...</td></tr>
                   </tbody>
                 </table>
@@ -809,8 +809,8 @@ function resetWizard() {
                     <th class="py-1.5 px-2 bg-base text-ink-3 font-medium text-left border-b border-line whitespace-nowrap">학급자치회</th>
                   </tr></thead>
                   <tbody>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">지역 기관을...</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">회의에 적극...</td></tr>
-                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 border-b border-line/50 whitespace-nowrap"></td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을...</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극...</td></tr>
+                  <tr><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">2</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생B</td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td></tr>
                   <tr><td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">1</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">5</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학생E</td><td class="py-1 px-2 text-ink-3 whitespace-nowrap"></td><td class="py-1 px-2 text-ink-3 whitespace-nowrap">학급 행사 준비...</td></tr>
                   </tbody>
                 </table>
@@ -857,10 +857,10 @@ function resetWizard() {
                 </tr></thead>
                 <tbody>
                 <tr v-for="(r, i) in studentIdPreviewRows" :key="i" :class="{ 'sid-row-error': r.error }">
-                  <td class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap">{{ r.raw }}</td>
-                  <td class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap">{{ r.grade }}</td>
-                  <td class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap">{{ r.classNum }}</td>
-                  <td class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap">{{ r.number }}</td>
+                  <td class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap">{{ r.raw }}</td>
+                  <td class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap">{{ r.grade }}</td>
+                  <td class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap">{{ r.classNum }}</td>
+                  <td class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap">{{ r.number }}</td>
                 </tr>
                 </tbody>
               </table>
@@ -928,7 +928,7 @@ function resetWizard() {
           </div>
           <!-- 줄마다 연결할 활동을 고르는 목록이라, 어느 줄을 건드리는 중인지 짚여야 한다. -->
           <div v-for="actName in extractedActivities" :key="actName"
-               class="grid items-center gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-mapper transition-colors hover:bg-glass-hover">
+               class="grid items-center gap-3 py-3 px-4 border-b border-line last:border-b-0 grid-mapper transition-colors hover:bg-glass-hover">
             <span class="text-base text-ink-2">{{ actName }}</span>
             <span class="text-base text-ink-5 text-center">→</span>
             <select class="ui-input w-full cursor-pointer"
@@ -962,7 +962,7 @@ function resetWizard() {
 
           <!-- 학번을 해석하지 못해 빠진 행 안내 (조용히 사라지면 안 된다) -->
           <div v-if="skippedRowCount > 0"
-               class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber/25 text-base text-amber leading-[1.5] mb-3">
+               class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
             <AlertTriangle :size="16" class="shrink-0"/>
             <span>학년·반·번호를 읽을 수 없어 <strong>{{ skippedRowCount }}행</strong>이 제외되었습니다. 학번 형식과 열 지정을 확인해주세요.</span>
           </div>
@@ -997,11 +997,11 @@ function resetWizard() {
                   v-for="item in changedPreviewItems"
                   :key="item.key"
                   class="rounded-btn overflow-hidden transition-[opacity,border-color] duration-200 border"
-                  :class="checkedKeys.has(item.key) ? 'border-amber/30' : 'opacity-45 border-line'"
+                  :class="checkedKeys.has(item.key) ? 'border-amber-edge' : 'border-line'"
               >
                 <div
                     class="flex items-center gap-3 py-3 px-3 border-b"
-                    :class="checkedKeys.has(item.key) ? 'bg-amber/[0.05] border-amber/15' : 'bg-surface border-line'"
+                    :class="checkedKeys.has(item.key) ? 'bg-amber/[0.05] border-amber-edge' : 'bg-surface border-line'"
                 >
                   <UiCheck
                       class="shrink-0"
@@ -1051,19 +1051,19 @@ function resetWizard() {
 
         <div v-if="!importResult">
           <div class="border border-line rounded-btn overflow-hidden mb-6">
-            <div class="grid gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-detail-140">
+            <div class="grid gap-3 py-3 px-4 border-b border-line last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">파일</span>
               <span class="text-base text-ink-2">{{ fileName }}</span>
             </div>
-            <div class="grid gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-detail-140">
+            <div class="grid gap-3 py-3 px-4 border-b border-line last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">양식</span>
               <span class="text-base text-ink-2">{{ fileType === 'A' ? 'A타입 — 행 단위 활동 형식' : 'B타입 — 열 단위 활동 형식' }}</span>
             </div>
-            <div class="grid gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-detail-140">
+            <div class="grid gap-3 py-3 px-4 border-b border-line last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">데이터 행</span>
               <span class="text-base text-ink-2">{{ rawData.length }}행</span>
             </div>
-            <div class="grid gap-3 py-3 px-4 border-b border-line/70 last:border-b-0 grid-detail-140">
+            <div class="grid gap-3 py-3 px-4 border-b border-line last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">활동 수</span>
               <span class="text-base text-ink-2">{{ extractedActivities.length }}개</span>
             </div>
@@ -1127,7 +1127,7 @@ function resetWizard() {
               </tr></thead>
               <tbody>
               <tr v-for="(row, i) in previewRows" :key="i">
-                <td v-for="(cell, j) in row" :key="j" class="py-1.5 px-3 text-ink-2 border-b border-line/70 whitespace-nowrap max-w-[200px] overflow-hidden text-ellipsis">{{ cell }}</td>
+                <td v-for="(cell, j) in row" :key="j" class="py-1.5 px-3 text-ink-2 border-b border-line whitespace-nowrap max-w-[200px] overflow-hidden text-ellipsis">{{ cell }}</td>
               </tr>
               </tbody>
             </table>

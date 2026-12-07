@@ -92,7 +92,7 @@ onMounted(async () => {
       >
         <p class="text-base text-red m-0 flex-1">{{ recordStore.pendingSaveError }}</p>
         <button
-            class="bg-transparent border-none p-0 text-base text-red/70 cursor-pointer hover:text-red hover:underline"
+            class="bg-transparent border-none p-0 text-base text-red cursor-pointer hover:text-red hover:underline"
             @click="recordStore.pendingSaveError = ''"
         >닫기</button>
       </div>
@@ -105,7 +105,7 @@ onMounted(async () => {
       >
         <p class="text-base text-amber m-0 flex-1">{{ warning }}</p>
         <button
-            class="bg-transparent border-none p-0 text-base text-amber/70 cursor-pointer hover:text-amber hover:underline"
+            class="bg-transparent border-none p-0 text-base text-amber cursor-pointer hover:text-amber hover:underline"
             @click="project.openWarnings.splice(i, 1)"
         >닫기</button>
       </div>

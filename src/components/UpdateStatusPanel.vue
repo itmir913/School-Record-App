@@ -40,43 +40,43 @@ async function openRelease() {
       </span>
       <div>
         <p class="text-base font-semibold m-0 mb-1">확인하는 중…</p>
-        <p class="text-base opacity-75 m-0 leading-relaxed">최신 버전을 확인하고 있습니다.</p>
+        <p class="text-base m-0 leading-relaxed">최신 버전을 확인하고 있습니다.</p>
       </div>
     </div>
 
     <!-- 최신 버전 -->
     <div
         v-else-if="update.status === 'latest'"
-        class="flex items-start gap-3.5 p-5 rounded-card border bg-green/[0.08] border-green/20 text-green"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-green/[0.08] border-green-edge text-green"
     >
       <Check :size="24" class="shrink-0 mt-px"/>
       <div>
         <p class="text-base font-semibold m-0 mb-1">최신 버전입니다</p>
-        <p class="text-base opacity-75 m-0 leading-relaxed">현재 사용 중인 버전이 최신입니다.</p>
+        <p class="text-base m-0 leading-relaxed">현재 사용 중인 버전이 최신입니다.</p>
       </div>
     </div>
 
     <!-- 새 버전 있음 -->
     <div
         v-else-if="update.status === 'found'"
-        class="flex items-start gap-3.5 p-5 rounded-card border bg-amber/[0.08] border-amber/20 text-amber"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-amber/[0.08] border-amber-edge text-amber"
     >
       <AlertTriangle :size="24" class="shrink-0 mt-px"/>
       <div>
         <p class="text-base font-semibold m-0 mb-1">새 버전이 있습니다 — {{ update.latestVersion }}</p>
-        <p class="text-base opacity-75 m-0 leading-relaxed">GitHub에서 최신 버전을 내려받을 수 있습니다.</p>
+        <p class="text-base m-0 leading-relaxed">GitHub에서 최신 버전을 내려받을 수 있습니다.</p>
       </div>
     </div>
 
     <!-- 오류 -->
     <div
         v-else-if="update.status === 'error'"
-        class="flex items-start gap-3.5 p-5 rounded-card border bg-red/[0.08] border-red/20 text-red"
+        class="flex items-start gap-3.5 p-5 rounded-card border bg-red/[0.08] border-red-edge text-red"
     >
       <CircleAlert :size="24" class="shrink-0 mt-px"/>
       <div>
         <p class="text-base font-semibold m-0 mb-1">확인에 실패했습니다</p>
-        <p class="text-base opacity-75 m-0 leading-relaxed">
+        <p class="text-base m-0 leading-relaxed">
           인터넷 연결을 확인한 후 다시 시도해 주세요. 인터넷이 없어도 프로그램의 모든 기능은 그대로 사용하실 수 있습니다.
         </p>
       </div>
