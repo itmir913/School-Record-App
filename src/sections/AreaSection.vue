@@ -1,12 +1,13 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
-import {Layers, Plus} from '@lucide/vue'
+import {Layers, ListPlus, Plus} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useActivityStore} from '../stores/activity'
 import {useStudentStore} from '../stores/student'
 import AreaCard from '../components/AreaCard.vue'
 import AreaModal from '../components/AreaModal.vue'
 import AreaStudentModal from '../components/AreaStudentModal.vue'
+import DefaultAreaModal from '../components/DefaultAreaModal.vue'
 
 const areaStore = useAreaStore()
 const activityStore = useActivityStore()
@@ -29,6 +30,24 @@ const studentModalInitialIds = ref([])
 const areaStudentModalRef = ref(null)
 
 const saving = ref(false)
+
+// 기본 영역 추가 모달 상태
+const defaultModalVisible = ref(false)
+const defaultAreaModalRef = ref(null)
+const existingAreaNames = computed(() => areaStore.areas.map((a) => a.name))
+
+async function handleDefaultSaved(area) {
+  if (saving.value) return
+  saving.value = true
+  try {
+    await areaStore.addDefaultArea(area)
+    defaultModalVisible.value = false
+  } catch (e) {
+    defaultAreaModalRef.value?.setServerError(String(e))
+  } finally {
+    saving.value = false
+  }
+}
 
 onMounted(() => {
   // 자기 스토어의 실패는 화면에 렌더되지만, 교차 스토어(다른 섹션 소유)의 실패는
@@ -120,13 +139,19 @@ async function handleStudentSaved(studentIds) {
           <h2 class="page-title">영역(Area) 관리</h2>
           <p class="page-desc">자율활동, 진로활동, 동아리활동, 세부능력특기사항 등 생기부 대분류 영역을 설정합니다.</p>
         </div>
-        <button
-          class="btn-primary"
-          @click="openAddModal"
-        >
-          <Plus :size="18"/>
-          영역 추가
-        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" class="btn-secondary" @click="defaultModalVisible = true">
+            <ListPlus :size="18"/>
+            기본 영역 추가
+          </button>
+          <button
+            class="btn-primary"
+            @click="openAddModal"
+          >
+            <Plus :size="18"/>
+            영역 추가
+          </button>
+        </div>
       </div>
 
       <div class="page-body">
@@ -178,6 +203,18 @@ async function handleStudentSaved(studentIds) {
           @close="closeModal"
           @saved="handleSaved"
           @deleted="handleDeleted"
+      />
+    </transition>
+
+    <!-- 기본 영역 추가 모달 -->
+    <transition name="modal">
+      <DefaultAreaModal
+          ref="defaultAreaModalRef"
+          v-if="defaultModalVisible"
+          :existing-names="existingAreaNames"
+          :submitting="saving"
+          @close="defaultModalVisible = false"
+          @saved="handleDefaultSaved"
       />
     </transition>
 

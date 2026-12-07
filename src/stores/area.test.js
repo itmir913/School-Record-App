@@ -43,3 +43,27 @@ describe('saveArea는 저장과 활동 연결을 한 번의 호출로 끝낸다'
     expect(invokeMock).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('addDefaultArea', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+  })
+
+  it('고른 영역 하나만 넘기고 추가된 개수를 돌려준 뒤 목록을 다시 읽는다', async () => {
+    invokeMock.mockResolvedValueOnce(1).mockResolvedValueOnce([])
+    const added = await useAreaStore().addDefaultArea({ name: '자율활동', byteLimit: 1500 })
+
+    expect(added).toBe(1)
+    expect(invokeMock.mock.calls).toEqual([
+      ['apply_default_areas', { areas: [{ name: '자율활동', byteLimit: 1500 }] }],
+      ['get_areas'],
+    ])
+  })
+
+  it('실패는 그대로 던지고 목록을 다시 읽지 않는다', async () => {
+    invokeMock.mockRejectedValueOnce('실패')
+    await expect(useAreaStore().addDefaultArea({ name: '자율활동', byteLimit: 1500 })).rejects.toBe('실패')
+    expect(invokeMock).toHaveBeenCalledTimes(1)
+  })
+})

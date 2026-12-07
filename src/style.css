@@ -699,6 +699,7 @@ input[type="password"]::-ms-clear {
 .ui-choice-title { font-size: 1rem; font-weight: 600; color: inherit; }
 .ui-choice-desc { font-size: 1rem; color: var(--c-ink-4); }
 .ui-choice-title, .ui-choice-desc { word-break: keep-all; overflow-wrap: anywhere; }
+.ui-choice.ui-choice--hue { border-left: 4px solid var(--hue); }
 
 /* 세그먼트 */
 .ui-seg {

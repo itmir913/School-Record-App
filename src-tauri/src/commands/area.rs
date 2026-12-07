@@ -1,7 +1,7 @@
 use crate::commands::student::replace_area_activities;
 use crate::db::with_transaction;
 use crate::state::{DbState, constraint_err};
-use crate::types::{ActivityItem, AreaItem};
+use crate::types::{ActivityItem, AreaItem, DefaultAreaInput};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use tauri::State;
@@ -113,6 +113,31 @@ pub fn save_area_impl(
     })
 }
 
+/// 기본 영역을 한 트랜잭션으로 넣고, 새로 추가된 개수를 돌려준다.
+///
+/// 같은 이름(`Area.name` UNIQUE)이 이미 있으면 건너뛴다. 사용자가 바꾼 바이트 수를
+/// 덮어쓰지 않기 위해서다. 목록 내용은 프론트엔드 상수(`src/data/defaultAreas.ts`)가 정한다.
+pub fn apply_default_areas_impl(
+    conn: &Connection,
+    areas: &[DefaultAreaInput],
+) -> Result<usize, String> {
+    for area in areas {
+        validate_byte_limit(area.byte_limit)?;
+    }
+    with_transaction(conn, || {
+        let mut added = 0;
+        for area in areas {
+            added += conn
+                .execute(
+                    "INSERT OR IGNORE INTO Area (name, byte_limit) VALUES (?1, ?2)",
+                    rusqlite::params![area.name, area.byte_limit],
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(added)
+    })
+}
+
 pub fn delete_area_impl(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute("DELETE FROM Area WHERE id = ?1", rusqlite::params![id])
         .map_err(|e| e.to_string())?;
@@ -129,6 +154,18 @@ pub fn get_areas(state: State<DbState>) -> Result<Vec<AreaItem>, String> {
         .as_ref()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     get_areas_impl(conn)
+}
+
+#[tauri::command]
+pub fn apply_default_areas(
+    areas: Vec<DefaultAreaInput>,
+    state: State<DbState>,
+) -> Result<usize, String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard
+        .as_ref()
+        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    apply_default_areas_impl(conn, &areas)
 }
 
 #[tauri::command]

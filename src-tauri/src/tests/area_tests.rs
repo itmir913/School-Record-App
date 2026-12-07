@@ -250,3 +250,51 @@ fn test_save_area_edit_rolls_back_all_when_link_fails() {
     assert_eq!(areas[0].byte_limit, 500, "글자 수 변경도 되돌려야 한다");
     assert_eq!(area_links(&conn, id), vec![a1], "기존 연결 삭제도 되돌려야 한다");
 }
+
+// ── apply_default_areas_impl ─────────────────────────────────────
+
+fn default_input(name: &str, byte_limit: i64) -> crate::types::DefaultAreaInput {
+    crate::types::DefaultAreaInput { name: name.to_string(), byte_limit }
+}
+
+#[test]
+fn test_apply_default_areas_inserts_all_when_empty() {
+    let conn = setup_test_db();
+    let added = crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_input("자율활동", 1500), default_input("진로활동", 2100)],
+    )
+    .unwrap();
+    assert_eq!(added, 2);
+    let areas = get_areas_impl(&conn).unwrap();
+    let jinro = areas.iter().find(|a| a.name == "진로활동").unwrap();
+    assert_eq!(jinro.byte_limit, 2100);
+}
+
+#[test]
+fn test_apply_default_areas_skips_existing_without_overwriting_limit() {
+    let conn = setup_test_db();
+    create_area_impl(&conn, "자율활동", 900).unwrap();
+    let added = crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_input("자율활동", 1500), default_input("동아리활동", 1500)],
+    )
+    .unwrap();
+    assert_eq!(added, 1);
+    let areas = get_areas_impl(&conn).unwrap();
+    assert_eq!(areas.len(), 2);
+    let jayul = areas.iter().find(|a| a.name == "자율활동").unwrap();
+    assert_eq!(jayul.byte_limit, 900, "사용자가 바꾼 바이트 수를 덮어쓰면 안 된다");
+}
+
+#[test]
+fn test_apply_default_areas_rejects_invalid_limit_and_inserts_nothing() {
+    let conn = setup_test_db();
+    let err = crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_input("자율활동", 1500), default_input("잘못", 0)],
+    )
+    .unwrap_err();
+    assert!(err.contains("1 이상"), "에러 메시지: {err}");
+    assert!(get_areas_impl(&conn).unwrap().is_empty());
+}

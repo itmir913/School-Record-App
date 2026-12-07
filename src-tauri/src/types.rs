@@ -180,6 +180,13 @@ pub struct SynonymGroupFull {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultAreaInput {
+    pub name: String,
+    pub byte_limit: i64,
+}
+
+#[derive(Deserialize)]
 pub struct SeedGroupInput {
     pub name: String,
     pub words: Vec<String>,

@@ -33,6 +33,7 @@ fn main() {
             migrate_schema,
             get_areas,
             delete_area,
+            apply_default_areas,
             save_area,
             get_activities,
             create_activity,
