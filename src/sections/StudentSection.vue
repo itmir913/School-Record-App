@@ -50,7 +50,12 @@ function cardAt(i) {
 }
 
 function scrollToGroup(i) {
-  cardAt(i)?.scrollIntoView({behavior: 'smooth', block: 'start'})
+  // scrollIntoView는 문서 루트까지 스크롤해 앱 머리가 밀려 올라가므로 목록만 움직인다.
+  const list = listRef.value
+  const card = cardAt(i)
+  if (!list || !card) return
+  const top = card.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  list.scrollTo({top, behavior: 'smooth'})
 }
 
 // 활성 항목이 목차 밖이면 목차만 스크롤한다. scrollIntoView는 조상(목록·페이지)까지
