@@ -18,11 +18,11 @@ html {
   --c-base:    #0f1115;
   --c-surface: #161920;
   --c-raised:  #20242d;
-  /* 대비 (이슈 #79, WCAG 2.1 AA): 경계선은 가장 밝은 배경(--c-raised)·유리 위에서도 3:1 이상.
-     --c-line만 순수 장식 구분선이라 2:1 — 표 격자에 3:1을 주면 선이 글자와 다툰다.
-     위계: --c-line < --c-line-2·--c-glass-edge < --c-glass-edge-strong·--c-ctl-border. */
-  --c-line:    #4e535a;
-  --c-line-2:  #686e78;
+  /* 대비 (이슈 #79, WCAG 2.1 AA, 두 테마 공통): 경계선 토큰은 가장 불리한 배경(--c-raised·유리면·
+     컨트롤 면)에서도 3:1 이상, 글자는 4.5:1 이상. 위계는 --c-line ≤ --c-glass-edge ≤
+     --c-line-2·--c-glass-edge-strong·--c-ctl-border. 값을 바꾸면 대비를 다시 계산할 것. */
+  --c-line:    #6a6e74;
+  --c-line-2:  #737882;
   --c-blue:    #3b5bdb;
   --c-blue-2:  #6b8cff;
   --c-ink:     #e8eaee;
@@ -63,7 +63,7 @@ html {
      - 표의 열 머리에는 쓰지 않는다. 그 자리는 불투명하게 남긴다. */
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
-  --c-glass-edge:        rgb(255 255 255 / 34%);
+  --c-glass-edge:        rgb(255 255 255 / 35%);
   --c-glass-edge-strong: rgb(255 255 255 / 39%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
@@ -80,7 +80,7 @@ html {
   /* 아래 변. 다크에서 검정을 덮으면 바탕(#0f1115)보다 어두워져 대비가 1.1도 안 되고,
      입체가 아니라 변이 잘려 보인다. 위·옆(--c-ctl-border)보다 옅은 흰색으로 두어 '위에서 빛이 온다'는
      차이는 남기되 선은 보이게 한다. */
-  --c-ctl-border-low:  rgb(255 255 255 / 36%);
+  --c-ctl-border-low:  rgb(255 255 255 / 37%);
   --c-ctl-shadow:      inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 2px rgb(0 0 0 / 30%);
 
   /* 하위 호환 별칭 — 파일 마이그레이션 완료 시 순차 제거 */
@@ -105,8 +105,8 @@ html {
   --c-base:         #f4f5f7;
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
-  --c-line:         #dce0e6;
-  --c-line-2:       #c3cad4;
+  --c-line:         #84868a;
+  --c-line-2:       #777b81;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
   --c-ink:          #14161a;
@@ -136,16 +136,16 @@ html {
 
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
-  --c-glass-edge:        rgb(24 30 60 / 9%);
-  --c-glass-edge-strong: rgb(24 30 60 / 28%);
+  --c-glass-edge:        rgb(24 30 60 / 51%);
+  --c-glass-edge-strong: rgb(24 30 60 / 55%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
   --c-ctl-bg:            rgb(255 255 255 / 82%);
   /* 흰색 82% → 100%는 합성하면 253 → 255라 대비가 1.01이다(사실상 변화 없음).
      다크는 흰색 6% → 11%로 1.17쯤 벌어지므로, 라이트도 잉크를 옅게 덮어 같은 폭을 만든다. */
   --c-ctl-bg-hover:      color-mix(in srgb, var(--c-ink) 8%, #ffffff);
-  --c-ctl-border:        rgb(24 30 60 / 24%);
-  --c-ctl-border-low:    rgb(24 30 60 / 30%);
+  --c-ctl-border:        rgb(24 30 60 / 53%);
+  --c-ctl-border-low:    rgb(24 30 60 / 58%);
   --c-ctl-mark:          #7d8696;
   --c-ctl-shadow:        0 1px 2px rgb(24 30 60 / 8%);
 }
