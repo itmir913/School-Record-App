@@ -29,24 +29,9 @@ const recentErrors = ref({})
 const recentRows = computed(() => recent.items.map(it => ({
   ...it,
   ...splitPath(it.path),
-  when: formatWhen(it.openedAt),
   missing: recent.missing[it.path] === true,
 })))
 const hasRecent = computed(() => recentRows.value.length > 0)
-
-/** 마지막으로 연 시각을 짧게. 오늘이면 시각, 어제, 그 뒤로는 며칠·몇 주·몇 개월 전. */
-function formatWhen(ts) {
-  const d = new Date(ts)
-  const now = new Date()
-  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000)
-  if (days <= 0) return d.toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit'})
-  if (days === 1) return '어제'
-  if (days < 7) return `${days}일 전`
-  if (days < 30) return `${Math.floor(days / 7)}주 전`
-  if (days < 365) return `${Math.floor(days / 30)}개월 전`
-  return `${Math.floor(days / 365)}년 전`
-}
 
 // 목록이 열 아래로 넘칠 때만 아래 끝을 흐리게 해 더 있다는 것을 보인다.
 const listEl = ref(null)
@@ -388,10 +373,9 @@ function handlePasswordCancel() {
                     <span v-if="it.missing" class="sr-only">(파일을 찾을 수 없음)</span>
                     <Lock v-if="it.locked" :size="13" class="shrink-0 text-ink-4" aria-label="암호화된 파일"/>
                   </span>
-                  <!-- caption: 경로·시각 보조 정보. 찾을 수 없는 파일은 경로에만 취소선을 긋는다(시각은 사실이다). -->
-                  <span class="flex items-center gap-2 min-w-0 text-caption text-ink-5">
-                    <span class="min-w-0 flex-1" :class="it.missing ? 'line-through' : ''"><RecentPathLabel :dir="it.dir"/></span>
-                    <span class="shrink-0">{{ it.when }}</span>
+                  <!-- caption: 경로 보조 정보. -->
+                  <span class="min-w-0 text-caption text-ink-5" :class="it.missing ? 'line-through' : ''">
+                    <RecentPathLabel :dir="it.dir"/>
                   </span>
                 </span>
               </button>
