@@ -523,7 +523,8 @@ input[type="password"]::-ms-clear {
 .roster-body.is-narrow .roster-card { @apply overflow-hidden; }
 /* 고정된 동안 카드 위 테두리·모서리가 가려지므로 머리가 자기 것을 가진다. */
 .roster-card-head {
-  @apply sticky top-0 z-[1] bg-base border border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  @apply sticky top-0 z-[1] border border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  background-color: var(--c-base);
   margin: -1px -1px 0;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
