@@ -137,12 +137,12 @@ function handleDelete() {
       </div>
 
       <!-- 삭제 경고 -->
-      <div v-if="mode === 'edit' && confirmDelete" class="bg-red/[0.07] border border-red/25 rounded-btn p-4 flex flex-col gap-2">
+      <div v-if="mode === 'edit' && confirmDelete" class="bg-red/[0.07] border border-red-edge rounded-btn p-4 flex flex-col gap-2">
         <div class="flex items-center gap-2">
           <AlertTriangle :size="16" class="text-red shrink-0"/>
           <span class="text-base font-semibold text-red">정말 삭제하시겠습니까?</span>
         </div>
-        <p class="text-base text-red/80 m-0 leading-relaxed">
+        <p class="text-base text-red m-0 leading-relaxed">
           이 학생을 삭제하면 <strong class="text-red font-semibold">모든 활동 기록과 스냅샷 정보가 함께 삭제</strong>되며, 이후 스냅샷을 이용한 복구도 불가능합니다.
         </p>
       </div>

@@ -243,8 +243,8 @@ async function saveManualSnapshot() {
         <span class="sr-only" aria-live="polite">{{ copiedId !== null ? '문구를 복사했습니다' : '' }}</span>
 
         <!-- 현재 버전 -->
-        <div class="border border-green/50 rounded-card overflow-hidden shrink-0">
-          <div class="flex items-center gap-2 px-4 py-2 bg-green/[0.08] border-b border-green/30">
+        <div class="border border-green-edge rounded-card overflow-hidden shrink-0">
+          <div class="flex items-center gap-2 px-4 py-2 bg-green/[0.08] border-b border-green-edge">
             <span class="size-2 rounded-full bg-green shrink-0"></span>
             <!-- badge: 현재 버전 상태 뱃지 --><span class="text-caption font-semibold text-green">현재</span>
             <span class="badge badge--green">편집 중인 내용</span>

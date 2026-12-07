@@ -259,8 +259,8 @@ async function doImport() {
         <button
             type="button"
             v-if="!rawHeaders.length"
-            class="w-full bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue/50 hover:bg-glass-hover"
-            :class="dragging ? 'border-blue/50 bg-blue/4' : ''"
+            class="w-full bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue-edge hover:bg-glass-hover"
+            :class="dragging ? 'border-blue-edge bg-blue/4' : ''"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
             @drop="onDrop"
@@ -351,11 +351,11 @@ async function doImport() {
                   <tbody>
                   <!-- 붙여넣은 줄을 훑는 표다. 어느 줄을 보는 중인지 짚이게 한다. -->
                   <tr v-for="row in livePreviewRows" :key="row._row" class="row-hover">
-                    <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line/60">{{ row._row }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line/60" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line">{{ row._row }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
                   </tr>
                   </tbody>
                 </table>

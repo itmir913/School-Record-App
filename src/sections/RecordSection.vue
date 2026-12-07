@@ -534,7 +534,7 @@ function getCellBgClass(actId, studentId) {
   const state = getCellSavingState(actId, studentId)
   if (state === 'saving') return '!bg-blue/30'
   if (state === 'saved') return '!bg-green/30'
-  if (state === 'error') return '!bg-red/40 outline outline-2 outline-red/80'
+  if (state === 'error') return '!bg-red/40 outline outline-2 outline-red'
   if (isOverLimit(actId, studentId)) return 'cell-overlimit-bg'
   return ''
 }
@@ -909,7 +909,7 @@ function isNewGroup(students, index) {
                   freezeColumns ? 'sticky top-0 z-[5]' : '',
                   nameColLeft,
                   collapsePersonalInfo
-                    ? 'text-amber border-l-2 border-l-amber/50'
+                    ? 'text-amber border-l-2 border-l-amber-edge'
                     : 'text-ink-2'
                 ]"
             >
@@ -987,7 +987,7 @@ function isNewGroup(students, index) {
                 :class="[
                   freezeColumns ? 'sticky z-[2]' : '',
                   nameColLeft,
-                  collapsePersonalInfo ? 'border-l-2 border-l-amber/40' : '',
+                  collapsePersonalInfo ? 'border-l-2 border-l-amber-edge' : '',
                   studentRowBgClass(student.id)
                 ]"
             >{{ student.name }}</td>
@@ -1006,7 +1006,7 @@ function isNewGroup(students, index) {
                   <span
                       role="button"
                       tabindex="0"
-                      class="act-hl-base whitespace-pre-wrap cursor-pointer hover:opacity-75 transition-opacity duration-100 focus-visible:outline-2 focus-visible:outline-blue"
+                      class="act-hl-base whitespace-pre-wrap cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-blue-2"
                       :class="getActivityColorClass(seg.act.id)"
                       :title="seg.act.name"
                       :aria-label="`${seg.act.name} 셀로 이동`"
