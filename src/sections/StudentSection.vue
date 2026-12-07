@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, ref} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {Pencil, Plus, TableProperties, Users} from '@lucide/vue'
 import {useStudentStore} from '../stores/student'
 import StudentModal from '../components/StudentModal.vue'
@@ -33,6 +33,98 @@ const groupedStudents = computed(() => {
     seen.get(key).students.push(s)
   }
   return groups
+})
+
+const showRoster = computed(() =>
+    !studentStore.loading && !studentStore.error && studentStore.students.length > 0)
+
+const groupKey = (group) => `${group.grade}-${group.classNum}`
+
+// ── 바로가기·스크롤 스파이 (화면 상태만 다룬다) ──
+const tocRef = ref(null)
+const listRef = ref(null)
+const activeIndex = ref(0)
+
+function cardAt(i) {
+  return listRef.value?.querySelector(`[data-group-index="${i}"]`) ?? null
+}
+
+function scrollToGroup(i) {
+  // scrollIntoView는 문서 루트까지 스크롤해 앱 머리가 밀려 올라가므로 목록만 움직인다.
+  const list = listRef.value
+  const card = cardAt(i)
+  if (!list || !card) return
+  const top = card.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  list.scrollTo({top, behavior: 'smooth'})
+}
+
+// 활성 항목이 목차 밖이면 목차만 스크롤한다. scrollIntoView는 조상(목록·페이지)까지
+// 움직일 수 있어 쓰지 않는다.
+function revealTocItem(i) {
+  const toc = tocRef.value
+  if (!toc) return
+  if (i === 0) {
+    toc.scrollTop = 0 // 맨 위로 돌아오면 첫 학년 제목까지 보이게
+    return
+  }
+  const item = toc.querySelector(`[data-toc-index="${i}"]`)
+  if (!item) return
+  const top = item.offsetTop
+  const bottom = top + item.offsetHeight
+  if (top < toc.scrollTop) toc.scrollTop = top
+  else if (bottom > toc.scrollTop + toc.clientHeight) toc.scrollTop = bottom - toc.clientHeight
+}
+
+function updateActive() {
+  const list = listRef.value
+  if (!list) return
+  const count = groupedStudents.value.length
+  if (narrow.value || count === 0) return
+  let cur = 0
+  // 목록 맨 아래에 닿으면 마지막 반 — 마지막 카드가 짧으면 위 기준으로는 안 바뀐다.
+  if (list.scrollTop + list.clientHeight >= list.scrollHeight - 2) {
+    cur = count - 1
+  } else {
+    // 카드 윗변이 보이는 영역의 세로 중간선을 넘어 올라오면 그 반이 활성이다.
+    const midline = list.getBoundingClientRect().top + list.clientHeight / 2
+    for (let i = 0; i < count; i++) {
+      const card = cardAt(i)
+      if (card && card.getBoundingClientRect().top <= midline) cur = i
+      else break
+    }
+  }
+  if (cur !== activeIndex.value) activeIndex.value = cur
+  revealTocItem(cur)
+}
+
+// ── 좁은 폭: 본문 폭이 NARROW_PX 미만이면 1열(목차 없음, sticky 없음, 단일 표) ──
+// 목차 11rem + 간격 1.5rem + 좌우 여백 5rem ≈ 280px, 카드(번호|이름|수정)가 이름을
+// 접지 않고 읽히는 최소폭 ≈ 360px → 합 약 640px. 여유를 두어 720px.
+const NARROW_PX = 720
+const bodyRef = ref(null)
+const narrow = ref(false)
+let resizeObserver = null
+
+watch(bodyRef, (el) => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  if (!el) return
+  resizeObserver = new ResizeObserver(([entry]) => {
+    narrow.value = entry.target.getBoundingClientRect().width < NARROW_PX
+  })
+  resizeObserver.observe(el)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
+
+// 넓으면 반마다 카드 하나, 좁으면 모든 반이 카드 하나(표 하나)에 들어간다.
+const cardBlocks = computed(() => narrow.value
+    ? [{key: 'all', index: 0, groups: groupedStudents.value}]
+    : groupedStudents.value.map((group, index) => ({key: groupKey(group), index, groups: [group]})))
+
+watch([showRoster, groupedStudents, narrow], async () => {
+  await nextTick()
+  if (activeIndex.value >= groupedStudents.value.length) activeIndex.value = 0
+  updateActive()
 })
 
 function openAddModal() {
@@ -109,7 +201,7 @@ async function handleDeleted() {
         </div>
       </div>
 
-      <div class="page-body">
+      <div v-if="!showRoster" class="page-body">
         <!-- 로딩 -->
         <div v-if="studentStore.loading">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
@@ -121,7 +213,7 @@ async function handleDeleted() {
         </div>
 
         <!-- 빈 상태 -->
-        <div v-else-if="studentStore.students.length === 0"
+        <div v-else
              class="flex flex-col items-center justify-center gap-3 px-10 py-20 border border-dashed border-line rounded-modal">
           <Users :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 학생이 없습니다</p>
@@ -135,21 +227,55 @@ async function handleDeleted() {
           </button>
         </div>
 
-        <!-- 학생 테이블 -->
-        <div v-else class="bg-surface border border-line rounded-card overflow-hidden">
-          <table class="w-full border-collapse student-table">
-            <thead>
-            <tr>
-              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">학년</th>
-              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">반</th>
-              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">번호</th>
-              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">이름</th>
-              <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line"></th>
-            </tr>
-            </thead>
-            <tbody>
-            <template v-for="group in groupedStudents" :key="`${group.grade}-${group.classNum}`">
+      </div>
+
+      <!-- 명단: 넓으면 왼쪽 목차 + 반별 카드(번호|이름|수정),
+           좁으면 표 하나(학년|반|번호|이름|수정, 학급 머리 행). 같은 groupedStudents를 쓴다. -->
+      <div v-if="showRoster" ref="bodyRef" class="roster-body" :class="{'is-narrow': narrow}">
+        <nav v-if="!narrow" ref="tocRef" class="roster-toc" aria-label="학급 바로가기">
+          <template v-for="(group, i) in groupedStudents" :key="`toc-${groupKey(group)}`">
+            <div v-if="i === 0 || groupedStudents[i - 1].grade !== group.grade" class="roster-toc-grade">
+              {{ group.grade }}학년
+            </div>
+            <button
+                type="button"
+                class="roster-toc-link"
+                :class="{'is-active': i === activeIndex}"
+                :aria-current="i === activeIndex ? 'true' : undefined"
+                :data-toc-index="i"
+                @click="scrollToGroup(i)"
+            >
+              <span>{{ group.classNum }}반</span>
+              <span>{{ group.students.length }}</span>
+            </button>
+          </template>
+        </nav>
+
+        <div ref="listRef" class="roster-list" @scroll="updateActive">
+          <section
+              v-for="block in cardBlocks"
+              :key="block.key"
+              class="roster-card"
+              :data-group-index="block.index"
+          >
+            <div v-if="!narrow" class="roster-card-head">
+              {{ block.groups[0].grade }}학년 {{ block.groups[0].classNum }}반
+              <span class="text-base font-normal text-ink-5 ml-2 tabular-nums">{{ block.groups[0].students.length }}명</span>
+            </div>
+            <table class="w-full border-collapse">
+              <thead>
               <tr>
+                <template v-if="narrow">
+                  <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">학년</th>
+                  <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">반</th>
+                </template>
+                <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="{'bg-base': narrow}">번호</th>
+                <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="{'bg-base': narrow}">이름</th>
+                <th class="w-12 px-4 py-3 border-b border-line" :class="{'bg-base': narrow}"><span class="sr-only">수정</span></th>
+              </tr>
+              </thead>
+              <tbody v-for="group in block.groups" :key="groupKey(group)">
+              <tr v-if="narrow">
                 <td colspan="5" class="text-base font-semibold text-ink-2 px-4 py-2.5 bg-base border-t border-line border-b border-line">
                   {{ group.grade }}학년 {{ group.classNum }}반
                   <span class="text-base font-normal text-ink-5 ml-2 tabular-nums">{{ group.students.length }}명</span>
@@ -160,8 +286,10 @@ async function handleDeleted() {
                   :key="student.id"
                   class="group student-row"
               >
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                <template v-if="narrow">
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                </template>
                 <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
                 <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
                 <td class="text-right w-12 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">
@@ -175,9 +303,9 @@ async function handleDeleted() {
                   </button>
                 </td>
               </tr>
-            </template>
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </section>
         </div>
       </div>
 

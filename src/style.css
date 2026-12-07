@@ -515,6 +515,45 @@ input[type="password"]::-ms-clear {
   scrollbar-gutter: stable;
 }
 
+/* 학생 명단(#75): 왼쪽 목차 + 오른쪽 반별 카드. 두 열이 각자 스크롤한다. */
+.roster-body {
+  @apply flex-1 min-h-0 grid gap-6 px-10 py-8;
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+.roster-toc {
+  @apply relative min-h-0 overflow-y-auto pr-3 border-r border-line;
+}
+.roster-toc-grade { @apply text-base font-semibold text-ink-2 px-3 pt-3 pb-1; }
+.roster-toc-link {
+  @apply flex w-full justify-between items-center text-base text-ink-4 py-1.5 pr-3 pl-8;
+  @apply rounded-btn cursor-pointer tabular-nums bg-transparent border-none text-left transition-colors duration-150;
+}
+.roster-toc-link:hover { background-color: var(--c-glass-hover); }
+.roster-toc-link.is-active {
+  @apply font-semibold text-blue;
+  background-color: color-mix(in srgb, var(--c-blue) 14%, transparent);
+}
+.roster-list {
+  @apply min-h-0 overflow-y-auto pr-1;
+  scrollbar-gutter: stable;
+}
+/* overflow:hidden 금지 — 머리의 sticky가 죽는다. */
+.roster-card {
+  @apply bg-surface border border-line mb-4;
+  border-radius: var(--radius-card);
+  scroll-margin-top: 0;
+}
+/* 좁은 폭: 1열, 목차 없음, 표 하나. sticky 머리가 없으니 모서리는 잘라도 된다. */
+.roster-body.is-narrow { grid-template-columns: minmax(0, 1fr); }
+.roster-body.is-narrow .roster-card { @apply overflow-hidden; }
+/* 고정된 동안 카드 위 테두리·모서리가 가려지므로 머리가 자기 것을 가진다. */
+.roster-card-head {
+  @apply sticky top-0 z-[1] border border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  background-color: var(--c-base);
+  margin: -1px -1px 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
 /* 카드. 글자가 놓이는 면이라 불투명하다. */
 .card {
   @apply bg-surface border border-line p-6;
