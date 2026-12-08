@@ -41,12 +41,23 @@ pub(crate) fn new_project_impl(
         drop(conn);
         return Err(cleanup(e));
     }
+    // **키와 캐시를 먼저 지운다(#101).** DbState를 바꾼 뒤에 지우면, 지우기가 실패했을 때
+    // 이전 파일의 키를 단 채 새 파일이 열린 상태가 된다. 순서를 바꿔 그 창을 없앤다.
+    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남으므로 캐시도 함께.
+    // 실패하면 방금 만든 파일을 치우고 돌아간다 — 반제품을 남기지 않는다.
+    if let Err(e) = clear_crypto_state(crypto).and_then(|_| {
+        cache
+            .lock()
+            .map_err(|e| e.to_string())
+            .map(|mut c| c.invalidate())
+    }) {
+        // 연결을 먼저 닫아야 Windows에서 파일을 지울 수 있다.
+        drop(conn);
+        return Err(cleanup(e));
+    }
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);
     *db_path_state.0.lock().map_err(|e| e.to_string())? = Some(p.to_path_buf());
-    clear_crypto_state(crypto)?;
-    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남는다.
-    cache.lock().map_err(|e| e.to_string())?.invalidate();
     Ok(())
 }
 
@@ -72,12 +83,18 @@ pub(crate) fn open_project_impl(
     // "지금 정리" 버튼이 표시된다.
     let _ = crate::commands::crypto::resume_pending_purge(&conn);
 
+    // **키와 캐시를 먼저 지운다(#101).** DbState를 바꾼 뒤에 지우면, 지우기가 실패했을 때
+    // 이전 파일의 키를 단 채 새 파일이 열린 상태가 된다. 순서를 바꿔 그 창을 없앤다.
+    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남으므로 캐시도 함께.
+    //
+    // 키를 지운 뒤 아래 단계가 실패하면 이전 파일이 키 없이 남는다. 이후 그 파일의 작업은
+    // "잠김" 오류로 크게 실패하므로 조용하지 않다 — 이전 키를 단 새 파일보다 낫다.
+    clear_crypto_state(crypto)?;
+    cache.lock().map_err(|e| e.to_string())?.invalidate();
+
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);
     *db_path_state.0.lock().map_err(|e| e.to_string())? = Some(src.to_path_buf());
-    clear_crypto_state(crypto)?;
-    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남는다.
-    cache.lock().map_err(|e| e.to_string())?.invalidate();
     Ok(())
 }
 
@@ -189,13 +206,11 @@ pub fn migrate_schema_impl(
     if let Err(e) = result {
         // 단계마다 커밋하므로 여러 버전을 건너뛰는 파일은 중간 버전까지 적용됐을 수 있다.
         // "그대로입니다"라고 단정하면 사용자가 필요 없는 복구를 한다.
-        let now: u32 = conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .unwrap_or(from);
-        let state = if now == from {
-            "파일은 이전 상태 그대로입니다.".to_string()
-        } else {
-            format!("파일은 v{now}까지 적용된 상태입니다.")
+        // 조회마저 실패하면 어디까지 적용됐는지 알 수 없다. 아는 척하지 않는다.
+        let state = match conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0)) {
+            Ok(now) if now == from => "파일은 이전 상태 그대로입니다.".to_string(),
+            Ok(now) => format!("파일은 v{now}까지 적용된 상태입니다."),
+            Err(_) => "파일이 어느 단계까지 적용됐는지 확인하지 못했습니다.".to_string(),
         };
         // "외래키"로 매칭하면 db.rs의 "외래키 설정 복구에도 실패했습니다"까지 걸려,
         // 원인이 다른데 "다시 열어도 같은 결과"라는 잘못된 안내가 나간다.

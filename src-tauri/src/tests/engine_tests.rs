@@ -1,6 +1,6 @@
 use crate::engine::{
     apply_rules, apply_rules_cached, detect_conflicts, fetch_rules_from_db,
-    get_records_for_scope, validate_rules,
+    get_records_for_scope, validate_replacement_refs, validate_rules,
 };
 use crate::state::{ReplaceCache, MAX_CACHE_ENTRIES};
 use crate::types::ReplaceRule;
@@ -501,4 +501,68 @@ fn test_unique_backup_path_keeps_suffix() {
     assert!(name.contains("-pre-encrypt"), "접미사가 유지되어야 한다: {name}");
     assert!(name.ends_with(".db.backup"));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+// ── validate_replacement_refs / validate_rules의 그룹 참조 검사 (#103) ──
+
+fn refs_ok(pattern: &str, replacement: &str) -> bool {
+    let re = regex::Regex::new(pattern).unwrap();
+    validate_replacement_refs(&re, replacement).is_ok()
+}
+
+#[test]
+fn test_replacement_refs_accepts_valid_references() {
+    assert!(refs_ok(r"(\d+)", "$1"));
+    assert!(refs_ok(r"(\d+)", "${1}"));
+    assert!(refs_ok(r"(\d+)", "$$5"), "$$는 리터럴 $라 그룹 참조가 아니다");
+    assert!(refs_ok(r"(\d+)", "${1}은"));
+    assert!(refs_ok(r"(\d+)", "$1은"), "한글은 이름 문자가 아니라 $1에서 끝난다");
+    assert!(refs_ok(r"(?P<y>\d+)", "$y"));
+    assert!(refs_ok(r"(?P<y>\d+)", "${y}x"));
+    assert!(refs_ok(r"(\d+)", "$0"), "그룹 0은 전체 매치다");
+    assert!(refs_ok(r"a", "가격 $ 원"), "이름이 비면 리터럴");
+    assert!(refs_ok(r"a", "${열림"), "닫는 중괄호가 없으면 리터럴");
+    assert!(refs_ok(r"a", "그냥 텍스트"));
+}
+
+#[test]
+fn test_replacement_refs_rejects_missing_groups() {
+    for (pattern, replacement) in [
+        (r"(\d+)", "$2"),
+        (r"(\d+)", "$abc"),
+        (r"(\d+)", "$1a"),
+        (r"(\d+)", "${5}"),
+        (r"(?P<y>\d+)", "$z"),
+        (r"a", "$1"),
+    ] {
+        let re = regex::Regex::new(pattern).unwrap();
+        let err = validate_replacement_refs(&re, replacement)
+            .expect_err(&format!("{pattern} / {replacement}"));
+        assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
+        assert!(err.contains("${1}글자"), "해결 방법을 알려줘야 한다: {err}");
+    }
+}
+
+#[test]
+fn test_replacement_refs_error_names_the_offending_reference() {
+    let re = regex::Regex::new(r"(\d+)").unwrap();
+    let err = validate_replacement_refs(&re, "값 $1 $1a $abc").unwrap_err();
+    assert!(err.contains("'$1a'"), "첫 오류 참조를 보여줘야 한다: {err}");
+}
+
+#[test]
+fn test_validate_rules_rejects_missing_group_reference() {
+    let rules = vec![make_regex_rule(1, r"(\d+)", "$2", true, 0)];
+    let err = validate_rules(&rules).unwrap_err();
+    assert!(err.starts_with("정규식 규칙 (패턴 '(\\d+)'): "), "에러 메시지: {err}");
+    assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_validate_rules_skips_group_check_for_disabled_and_literal_rules() {
+    let rules = vec![
+        make_regex_rule(1, r"(\d+)", "$2", false, 0),
+        make_rule(2, r"(\d+)", "$2", true, 1),
+    ];
+    assert!(validate_rules(&rules).is_ok());
 }

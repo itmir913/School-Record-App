@@ -3,7 +3,7 @@ use crate::db::with_transaction;
 use crate::state::{DbState, constraint_err};
 use crate::types::{ActivityDetail, AreaRef};
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 pub fn get_activities_impl(conn: &Connection) -> Result<Vec<ActivityDetail>, String> {
@@ -69,11 +69,16 @@ pub fn create_activity_impl(conn: &Connection, name: &str) -> Result<i64, String
 }
 
 pub fn update_activity_impl(conn: &Connection, id: i64, name: &str) -> Result<(), String> {
-    conn.execute(
-        "UPDATE Activity SET name = ?1 WHERE id = ?2",
-        rusqlite::params![name, id],
-    )
-    .map_err(|e| constraint_err(&e, &format!("이미 같은 이름의 활동이 있습니다: {name}")))?;
+    let n = conn
+        .execute(
+            "UPDATE Activity SET name = ?1 WHERE id = ?2",
+            rusqlite::params![name, id],
+        )
+        .map_err(|e| constraint_err(&e, &format!("이미 같은 이름의 활동이 있습니다: {name}")))?;
+    // 값이 같은 UPDATE도 SQLite는 1행으로 센다. 0이면 그 id가 없다는 뜻이다.
+    if n == 0 {
+        return Err("수정할 활동을 찾을 수 없습니다(이미 삭제되었을 수 있습니다). 목록을 새로 고친 뒤 다시 시도하세요.".to_string());
+    }
 
     Ok(())
 }
@@ -133,12 +138,15 @@ pub(crate) fn replace_activity_areas(
     )
     .map_err(|e| e.to_string())?;
 
-    for area_id in area_ids.iter() {
+    // 같은 영역을 두 번 연결하는 요청은 "연결하겠다"는 뜻이 한 번이므로 오류가 아니라
+    // 하나로 합친다(순서는 처음 나온 대로).
+    let mut seen = HashSet::new();
+    for area_id in area_ids.iter().filter(|id| seen.insert(**id)) {
         conn.execute(
             "INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)",
             rusqlite::params![area_id, activity_id],
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| constraint_err(&e, "같은 항목이 두 번 연결되었습니다."))?;
     }
     Ok(())
 }

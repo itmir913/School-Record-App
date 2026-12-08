@@ -7,6 +7,7 @@ import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
+import {describeBulkResult} from '../utils/bulkImportResult'
 import {detectColumns, isBlankRow, parseCsv, readSheet} from '../services/spreadsheet'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
@@ -208,11 +209,11 @@ async function doImport() {
       number: r.number,
       name: r.name,
     }))
-    const {inserted, updated} = await studentStore.bulkUpsertStudents(students)
-    importResult.value = {inserted, updated, total: rows.length}
+    const bulk = await studentStore.bulkUpsertStudents(students)
+    importResult.value = {summary: describeBulkResult(bulk), total: rows.length}
     emit('imported')
   } catch (e) {
-    parseError.value = '가져오기 실패: ' + String(e)
+    parseError.value = '가져오기 실패: ' + (e?.message ?? String(e))
   } finally {
     importing.value = false
   }
@@ -372,15 +373,7 @@ async function doImport() {
         <!-- 가져오기 결과 -->
         <div v-if="importResult" class="msg-success flex items-center gap-2">
           <CheckCircle2 :size="15"/>
-          <template v-if="importResult.inserted > 0 && importResult.updated > 0">
-            {{ importResult.inserted }}명 추가, {{ importResult.updated }}명 업데이트됨.
-          </template>
-          <template v-else-if="importResult.inserted > 0">
-            {{ importResult.inserted }}명 추가됨.
-          </template>
-          <template v-else>
-            {{ importResult.updated }}명 업데이트됨.
-          </template>
+          {{ importResult.summary || '변경된 내용이 없습니다.' }}
         </div>
 
       </div>

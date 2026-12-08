@@ -66,12 +66,17 @@ pub type ReplaceCacheState = Mutex<ReplaceCache>;
 /// 번역하지 않으면 "CHECK constraint failed: Student" 같은 영문 원문이 그대로
 /// 교사에게 표시된다. CHECK 위반은 커맨드 진입부 검증이 먼저 막는 것이 원칙이고,
 /// 이 번역은 검증이 놓친 경우를 위한 방어선이다.
+///
+/// FOREIGN KEY 위반은 연결 대상(학생·활동·영역)이 화면을 연 뒤 다른 곳에서 삭제된
+/// 경우다. 어느 항목인지는 SQLite가 알려주지 않으므로 새로 고침을 안내한다.
 pub fn constraint_err(e: &rusqlite::Error, conflict_msg: &str) -> String {
     let text = e.to_string();
     if text.contains("UNIQUE constraint failed") {
         conflict_msg.to_string()
     } else if text.contains("CHECK constraint failed") {
         "입력값이 허용 범위를 벗어났습니다.".to_string()
+    } else if text.contains("FOREIGN KEY constraint failed") {
+        "삭제된 항목이 포함되어 있습니다. 목록을 새로 고친 뒤 다시 시도하세요.".to_string()
     } else {
         text
     }

@@ -53,6 +53,8 @@ pub struct StudentInput {
 pub struct BulkUpsertResult {
     pub inserted: i64,
     pub updated: i64,
+    /// 이미 있는 학번이고 이름도 같아 건드리지 않은 수.
+    pub unchanged: i64,
 }
 
 // ── 치환 규칙 관련 ───────────────────────────────────────────

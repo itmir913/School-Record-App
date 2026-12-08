@@ -298,3 +298,55 @@ fn test_apply_default_areas_rejects_invalid_limit_and_inserts_nothing() {
     assert!(err.contains("1 이상"), "에러 메시지: {err}");
     assert!(get_areas_impl(&conn).unwrap().is_empty());
 }
+
+// ── #96 없는 id 수정은 조용히 성공하지 않는다 ─────────────────────
+
+#[test]
+fn test_update_area_missing_id_errors() {
+    let conn = setup_test_db();
+    let err = update_area_impl(&conn, 9999, "없는 영역", 500).unwrap_err();
+    assert!(err.contains("수정할 영역을 찾을 수 없습니다"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_save_area_missing_id_errors_and_creates_no_links() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "봉사");
+    let err = save_area_impl(&conn, Some(9999), "유령", 500, &[act]).unwrap_err();
+    assert!(err.contains("수정할 영역을 찾을 수 없습니다"), "에러 메시지: {err}");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM AreaActivity", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+// ── #97 save_area의 중복·삭제된 활동 ─────────────────────────────
+
+#[test]
+fn test_save_area_duplicate_activity_ids_collapse_to_one_row() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "봉사");
+    let id = save_area_impl(&conn, None, "자율", 500, &[act, act]).unwrap();
+    assert_eq!(area_links(&conn, id), vec![act]);
+}
+
+#[test]
+fn test_save_area_missing_activity_does_not_create_area() {
+    let conn = setup_test_db();
+    let err = save_area_impl(&conn, None, "자율", 500, &[9999]).unwrap_err();
+    assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
+    assert!(get_areas_impl(&conn).unwrap().is_empty());
+}
+
+// ── #99 영역 안 활동은 이름순 ───────────────────────────────────
+
+#[test]
+fn test_get_areas_activities_sorted_by_name() {
+    let conn = setup_test_db();
+    let da = insert_activity(&conn, "다");
+    let ga = insert_activity(&conn, "가");
+    let na = insert_activity(&conn, "나");
+    save_area_impl(&conn, None, "자율", 500, &[da, ga, na]).unwrap();
+
+    let areas = get_areas_impl(&conn).unwrap();
+    let names: Vec<&str> = areas[0].activities.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, vec!["가", "나", "다"]);
+}

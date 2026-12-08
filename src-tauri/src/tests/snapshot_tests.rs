@@ -656,3 +656,135 @@ fn test_restore_snapshot_does_not_revert_edited_memo() {
 
     assert_eq!(raw_memo(&conn, snap.id).as_deref(), Some("고친 메모"));
 }
+
+// ── 히스토리 id 경계 (#102) ────────────────────────────────────
+//
+// 시각(changed_at)은 초 단위라, 스냅샷과 같은 초에 일어난 이후 변경이 복원에 섞인다.
+// 스냅샷은 만들 때의 히스토리 id 최댓값을 APP_CONFIGS에 적어 두고, 복원은 그 이하만 본다.
+
+fn upto_value(conn: &rusqlite::Connection, snapshot_id: i64) -> Option<String> {
+    conn.query_row(
+        "SELECT config_value FROM APP_CONFIGS WHERE config_key = ?1",
+        rusqlite::params![format!("snapshot_history_upto:{snapshot_id}")],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn current_content(conn: &rusqlite::Connection, act: i64, stu: i64) -> String {
+    conn.query_row(
+        "SELECT content FROM ActivityRecord WHERE activity_id=?1 AND student_id=?2",
+        rusqlite::params![act, stu],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn test_create_snapshot_records_history_boundary_as_max_id() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "발표");
+    let stu = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
+
+    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+
+    let max_id: i64 = conn
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM ActivityRecordHistory", [], |r| r.get(0))
+        .unwrap();
+    assert!(max_id > 0, "스냅샷이 현재 내용을 히스토리에 남겼어야 한다");
+    assert_eq!(upto_value(&conn, snap.id), Some(max_id.to_string()));
+}
+
+#[test]
+fn test_create_snapshot_on_empty_db_records_zero_boundary() {
+    let conn = setup_test_db();
+    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    assert_eq!(upto_value(&conn, snap.id), Some("0".to_string()));
+}
+
+#[test]
+fn test_restore_ignores_same_second_history_written_after_snapshot() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "발표");
+    let stu = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act, stu, "스냅샷 시점 내용", None).unwrap();
+    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+
+    // 스냅샷 **뒤에** 쌓인 히스토리이지만 시각은 스냅샷과 같은 초다. 시각으로만 거르면
+    // id가 더 큰 이 행이 뽑혀 스냅샷 시점이 아닌 내용으로 복원된다.
+    insert_history_at(&conn, act, stu, "스냅샷 뒤 내용", &snap.created_at);
+    upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
+
+    restore_snapshot_impl(&conn, snap.id).unwrap();
+
+    assert_eq!(current_content(&conn, act, stu), "스냅샷 시점 내용");
+}
+
+#[test]
+fn test_restore_without_boundary_key_falls_back_to_timestamp() {
+    // 이 기능 이전에 만든 스냅샷에는 경계 키가 없다. 옛 방식(시각 기준)으로 복원해야 한다.
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "발표");
+    let stu = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act, stu, "현재", None).unwrap();
+    insert_history_at(&conn, act, stu, "5월 내용", "2026-05-01 09:00:00");
+    insert_history_at(&conn, act, stu, "7월 내용", "2026-07-01 09:00:00");
+    conn.execute(
+        "INSERT INTO Snapshot (memo, created_at) VALUES ('6월', '2026-06-01 09:00:00')",
+        [],
+    )
+    .unwrap();
+    let snap_id: i64 = conn.query_row("SELECT id FROM Snapshot", [], |r| r.get(0)).unwrap();
+    assert_eq!(upto_value(&conn, snap_id), None);
+
+    restore_snapshot_impl(&conn, snap_id).unwrap();
+
+    assert_eq!(current_content(&conn, act, stu), "5월 내용");
+}
+
+#[test]
+fn test_restore_with_corrupt_boundary_is_error_and_changes_nothing() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "발표");
+    let stu = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
+    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
+    conn.execute(
+        "UPDATE APP_CONFIGS SET config_value = '숫자아님' WHERE config_key = ?1",
+        rusqlite::params![format!("snapshot_history_upto:{}", snap.id)],
+    )
+    .unwrap();
+
+    let err = restore_snapshot_impl(&conn, snap.id).unwrap_err();
+
+    assert!(err.contains("스냅샷 기준 정보가 손상되었습니다"), "에러 메시지: {err}");
+    assert!(err.contains(&format!("id={}", snap.id)), "에러 메시지: {err}");
+    assert_eq!(current_content(&conn, act, stu), "그 뒤에 쓴 내용");
+}
+
+#[test]
+fn test_create_snapshot_fails_whole_when_boundary_cannot_be_written() {
+    let conn = setup_test_db();
+    let act = insert_activity(&conn, "발표");
+    let stu = insert_student(&conn, 1, 1, 1, "홍길동");
+    upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
+    // 경계 키 쓰기만 실패하게 만든다.
+    conn.execute_batch(
+        "CREATE TRIGGER block_boundary BEFORE INSERT ON APP_CONFIGS
+         WHEN NEW.config_key LIKE 'snapshot_history_upto:%'
+         BEGIN SELECT RAISE(ABORT, '경계 쓰기 실패'); END;",
+    )
+    .unwrap();
+
+    let err = create_snapshot_impl(&conn, Some("메모".to_string()), None).err().expect("오류여야 한다");
+
+    assert!(err.contains("경계 쓰기 실패"), "에러 메시지: {err}");
+    let snapshots: i64 = conn.query_row("SELECT COUNT(*) FROM Snapshot", [], |r| r.get(0)).unwrap();
+    assert_eq!(snapshots, 0, "경계 없는 스냅샷이 남으면 시각 기준으로 복원되어 버린다");
+    let history: i64 = conn
+        .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(history, 0, "스냅샷이 실패하면 그 안에서 만든 히스토리도 되돌아가야 한다");
+}

@@ -4,8 +4,8 @@ use base64::Engine;
 use rusqlite::Connection;
 use crate::commands::config::set_config_impl;
 use crate::commands::crypto::{
-    change_encryption_password_impl, combine_all, disable_encryption_impl, enable_encryption_impl,
-    get_encryption_status_impl, is_purge_pending, purge_free_pages, resolve_data_key,
+    change_encryption_password_impl, disable_encryption_impl, enable_encryption_impl,
+    get_encryption_status_impl, is_encryption_enabled, is_purge_pending, post_commit_warnings, purge_free_pages, resolve_data_key,
     resume_pending_purge, retry_pending_purge_impl, unlock_encryption_impl,
     vacuum_into_backup, with_purge_marked_transaction,
 };
@@ -2492,34 +2492,107 @@ fn test_update_student_name_reencrypted_not_double_encrypted() {
     );
 }
 
-// ── combine_all: 마무리 작업 오류 합치기 ─────────────────────
+// ── post_commit_warnings: 커밋 뒤 마무리 실패는 경고다 (#100) ─────
 
 #[test]
-fn test_combine_all_reports_every_failure() {
+fn test_post_commit_warnings_collects_every_failure() {
     // 하나가 실패했다고 다음을 건너뛰면 평문 백업이나 free page 잔재가 남는다.
     // 모두 시도하고 실패한 것을 전부 알려야 한다.
-    let err = combine_all([
+    let warnings = post_commit_warnings([
         Err("키 실패".into()),
         Err("삭제 실패".into()),
         Err("정리 실패".into()),
-    ])
-    .unwrap_err();
-    assert!(err.contains("키 실패"), "에러 메시지: {err}");
-    assert!(err.contains("삭제 실패"), "에러 메시지: {err}");
-    assert!(err.contains("정리 실패"), "에러 메시지: {err}");
+    ]);
+    assert_eq!(warnings, vec!["키 실패", "삭제 실패", "정리 실패"]);
 }
 
 #[test]
-fn test_combine_all_reports_single_failure() {
+fn test_post_commit_warnings_skips_successes() {
     assert_eq!(
-        combine_all([Ok(()), Err("삭제 실패".into()), Ok(())]).unwrap_err(),
-        "삭제 실패"
+        post_commit_warnings([Ok(()), Err("삭제 실패".into()), Ok(())]),
+        vec!["삭제 실패"]
     );
 }
 
 #[test]
-fn test_combine_all_ok_when_all_succeed() {
-    assert!(combine_all([Ok(()), Ok(()), Ok(())]).is_ok());
+fn test_post_commit_warnings_empty_when_all_succeed() {
+    assert!(post_commit_warnings([Ok(()), Ok(()), Ok(())]).is_empty());
+}
+
+/// CryptoState 뮤텍스를 오염시킨다 — 다른 스레드가 락을 쥔 채 panic하면 이후 lock()이 Err가 된다.
+fn poison_crypto(crypto: &CryptoStateHandle) {
+    std::thread::scope(|s| {
+        let joined = s
+            .spawn(|| {
+                let _guard = crypto.lock().unwrap();
+                panic!("테스트용 뮤텍스 오염");
+            })
+            .join();
+        assert!(joined.is_err());
+    });
+    assert!(crypto.lock().is_err(), "뮤텍스가 오염되어야 한다");
+}
+
+#[test]
+fn test_enable_encryption_normal_path_has_no_warnings() {
+    let conn = setup_test_db();
+    let crypto = crypto_state(None);
+    let (db_path, tmp_dir) = setup_temp_db_path_state();
+    let warnings = enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    assert!(warnings.is_empty(), "경고: {warnings:?}");
+    std::fs::remove_dir_all(&tmp_dir).ok();
+}
+
+#[test]
+fn test_enable_encryption_post_commit_failure_is_ok_with_warning() {
+    let conn = setup_test_db();
+    insert_student(&conn, 1, 1, 1, "홍길동");
+    let crypto = crypto_state(None);
+    poison_crypto(&crypto);
+    let (db_path, tmp_dir) = setup_temp_db_path_state();
+
+    let warnings = enable_encryption_impl(&conn, &crypto, &db_path, "password")
+        .expect("커밋 뒤 키 적용 실패는 작업 실패가 아니다");
+
+    assert!(!warnings.is_empty());
+    assert!(warnings.iter().any(|w| w.contains("완료했지만")), "경고: {warnings:?}");
+    assert!(is_encryption_enabled(&conn).unwrap(), "암호화는 실제로 켜져 있어야 한다");
+    std::fs::remove_dir_all(&tmp_dir).ok();
+}
+
+#[test]
+fn test_change_password_normal_path_has_no_warnings() {
+    let conn = setup_test_db();
+    let crypto = crypto_state(None);
+    let (db_path, tmp_dir) = setup_temp_db_path_state();
+    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    let warnings =
+        change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw").unwrap();
+    assert!(warnings.is_empty(), "경고: {warnings:?}");
+    std::fs::remove_dir_all(&tmp_dir).ok();
+}
+
+#[test]
+fn test_change_password_post_commit_failure_is_ok_with_warning() {
+    let conn = setup_test_db();
+    let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    let crypto = crypto_state(None);
+    let (db_path, tmp_dir) = setup_temp_db_path_state();
+    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    poison_crypto(&crypto);
+
+    let warnings = change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw")
+        .expect("커밋 뒤 키 적용 실패는 작업 실패가 아니다");
+
+    assert!(warnings.iter().any(|w| w.contains("완료했지만")), "경고: {warnings:?}");
+    // 새 비밀번호가 실제로 유효하고, 데이터도 새 키로 읽혀야 한다.
+    let fresh = crypto_state(None);
+    unlock_encryption_impl(&conn, &fresh, "new_pw").unwrap();
+    let key = resolve_data_key(&conn, &fresh).unwrap().unwrap();
+    let students = get_students_impl(&conn, Some(key)).unwrap();
+    assert!(students.iter().any(|s| s.id == stu_id && s.name == "홍길동"));
+    assert!(unlock_encryption_impl(&conn, &crypto_state(None), "old_pw").is_err());
+    std::fs::remove_dir_all(&tmp_dir).ok();
 }
 
 // ── purge_free_pages: 평문 잔재 제거 ─────────────────────────

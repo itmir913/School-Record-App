@@ -445,20 +445,28 @@ pub(crate) fn backup_to_unique_path(
     ))
 }
 
-/// 마무리 작업들을 모두 시도하고 오류를 합친다.
+/// 커밋 **이후** 마무리 작업들의 실패를 경고 목록으로 모은다. 모두 성공하면 비어 있다.
+///
+/// 커밋이 끝났으면 작업 자체는 이미 성공이다. 이 실패들을 Err로 돌려주면 프론트엔드가
+/// 작업 전체가 실패한 것으로 보여, 사용자가 옛 비밀번호가 아직 유효하다고 믿게 된다
+/// (실제로는 새 비밀번호로 이미 바뀌었다). 그래서 실패가 아니라 경고로 돌려준다.
 ///
 /// 하나가 실패했다고 다음을 건너뛰면, 키 설정 실패가 평문 백업을 남기게 된다.
 /// 그 상태가 바로 이 마무리 작업들로 없애려던 상황이다.
 /// 배열 리터럴로 넘기므로 호출 시점에 모든 작업이 이미 실행된다.
-pub(crate) fn combine_all(
+pub(crate) fn post_commit_warnings(
     results: impl IntoIterator<Item = Result<(), String>>,
-) -> Result<(), String> {
-    let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
+) -> Vec<String> {
+    results.into_iter().filter_map(Result::err).collect()
+}
+
+/// 커밋 뒤 새 키를 이번 실행의 메모리에 올린다. 실패해도 파일은 이미 새 비밀번호로 바뀌었다.
+fn apply_new_key(crypto: &CryptoStateHandle, key: [u8; 32], what: &str) -> Result<(), String> {
+    set_crypto_state(crypto, key).map_err(|e| {
+        format!(
+            "{what}는 완료했지만 이번 실행에 새 키를 적용하지 못했습니다. 새 비밀번호로 잠금을 해제해주세요. ({e})"
+        )
+    })
 }
 
 /// 암호화 이전 평문이 남아 있는 free page를 실제로 덮어쓴다.
@@ -565,7 +573,7 @@ pub(crate) fn enable_encryption_impl(
     crypto: &CryptoStateHandle,
     db_path_state: &DbPathState,
     password: &str,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     ensure_migrated(conn)?;
     validate_new_password(password)?;
     if is_encryption_enabled(conn)? {
@@ -605,11 +613,12 @@ pub(crate) fn enable_encryption_impl(
     })
     .map_err(|e| format!("{e}\n복구용 평문 백업이 남아 있습니다: {}", backup.display()))?;
 
-    combine_all([
-        set_crypto_state(crypto, key),
+    // 여기부터는 커밋이 끝났다. 실패는 작업 실패가 아니라 경고다.
+    Ok(post_commit_warnings([
+        apply_new_key(crypto, key, "암호화"),
         remove_backup_after_success(&backup, "암호화"),
         purge_and_clear_pending(conn, "암호화"),
-    ])
+    ]))
 }
 
 pub(crate) fn disable_encryption_impl(
@@ -645,7 +654,7 @@ pub(crate) fn change_encryption_password_impl(
     db_path_state: &DbPathState,
     old_password: &str,
     new_password: &str,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     ensure_migrated(conn)?;
     validate_new_password(new_password)?;
     let (salt, verify_token) = encryption_material(conn)?;
@@ -675,11 +684,11 @@ pub(crate) fn change_encryption_password_impl(
 
     // 옛 키로 암호화된 페이지가 freelist에 남는다. 비밀번호를 바꾼 이유가 유출이라면
     // 그 잔재도 지워야 변경이 의미를 갖는다.
-    combine_all([
-        set_crypto_state(crypto, new_key),
+    Ok(post_commit_warnings([
+        apply_new_key(crypto, new_key, "비밀번호 변경"),
         remove_backup_after_success(&backup, "비밀번호 변경"),
         purge_and_clear_pending(conn, "비밀번호 변경"),
-    ])
+    ]))
 }
 
 fn db_conn<'a>(guard: &'a Option<Connection>) -> Result<&'a Connection, String> {
@@ -714,7 +723,7 @@ pub fn enable_encryption(
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let password = Zeroizing::new(password);
     let guard = db.0.lock().map_err(|e| e.to_string())?;
     enable_encryption_impl(db_conn(&guard)?, &crypto, &db_path, &password)
@@ -744,7 +753,7 @@ pub fn change_encryption_password(
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let old_password = Zeroizing::new(old_password);
     let new_password = Zeroizing::new(new_password);
     let guard = db.0.lock().map_err(|e| e.to_string())?;
