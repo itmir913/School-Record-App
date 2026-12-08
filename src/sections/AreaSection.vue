@@ -36,11 +36,11 @@ const defaultModalVisible = ref(false)
 const defaultAreaModalRef = ref(null)
 const existingAreaNames = computed(() => areaStore.areas.map((a) => a.name))
 
-async function handleDefaultSaved(area) {
+async function handleDefaultSaved(areas) {
   if (saving.value) return
   saving.value = true
   try {
-    await areaStore.addDefaultArea(area)
+    await areaStore.addDefaultAreas(areas)
     defaultModalVisible.value = false
   } catch (e) {
     defaultAreaModalRef.value?.setServerError(String(e))

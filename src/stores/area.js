@@ -81,9 +81,12 @@ export const useAreaStore = defineStore('area', () => {
         return areaId
     }
 
-    // 기본 영역 하나 추가(모달에서 고른 것). 같은 이름이 있으면 백엔드가 건너뛴다. 추가된 개수(0 또는 1)를 돌려준다.
-    async function addDefaultArea({name, byteLimit}) {
-        const added = await invoke('apply_default_areas', {areas: [{name, byteLimit}]})
+    // 모달에서 고른 기본 영역들을 한 번에 추가한다(백엔드가 한 트랜잭션으로 처리). 같은 이름이
+    // 있으면 백엔드가 건너뛴다. 추가된 개수를 돌려준다.
+    async function addDefaultAreas(areas) {
+        const added = await invoke('apply_default_areas', {
+            areas: areas.map(({name, byteLimit}) => ({name, byteLimit})),
+        })
         await fetchAreas()
         return added
     }
@@ -101,5 +104,5 @@ export const useAreaStore = defineStore('area', () => {
         await invoke('set_area_students', {areaId, studentIds})
     }
 
-    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, fetchAreas, saveArea, addDefaultArea, deleteArea, getAreaStudents, setAreaStudents}
+    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, fetchAreas, saveArea, addDefaultAreas, deleteArea, getAreaStudents, setAreaStudents}
 })
