@@ -20,7 +20,7 @@ tauri-build = { version = "2", features = [] }
 # 파일을 '대상이 있으면 실패하는' 방식으로 옮기는 데만 쓴다(#65). 이미 tauri가 끌어오는
 # 크레이트라 새로 컴파일되는 것이 없다. 버전은 Cargo.lock에 있는 것과 같은 줄기를 쓴다.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }
 
 # 맥·리눅스에서도 같은 일을 한다 — 대상이 있으면 실패하는 한 번의 이동.
 # libc 역시 이미 전이 의존성으로 들어와 있다.
