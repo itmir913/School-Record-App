@@ -28,7 +28,10 @@ function verticalPadding(el) {
 function cellOverhead(input) {
   const td = input.closest('td')
   if (!td) return 0
-  let extra = verticalPadding(td)
+  // 입력칸 자신의 위아래 바깥 여백(mb-1.5)도 행 높이에 들어간다. 빼면 3)의 픽셀 올림이
+  // 그만큼 어긋나 배율 125%·150%에서 행 경계가 다시 반 픽셀에 걸린다(6px × 1.25 = 7.5).
+  const ics = getComputedStyle(input)
+  let extra = verticalPadding(td) + parseFloat(ics.marginTop) + parseFloat(ics.marginBottom)
   for (const child of td.children) {
     if (child !== input) extra += child.offsetHeight
   }
