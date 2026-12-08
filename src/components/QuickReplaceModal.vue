@@ -103,10 +103,10 @@ async function applyReplace() {
 </script>
 
 <template>
+  <!-- 목록이 비동기로 차는 동안 출렁이지 않게 높이를 고정한다(상한과 같은 값). 주석은 태그 안에 둘 수 없다. -->
   <BaseModal
     title="빠른 텍스트 교체"
     max-width="95vw"
-    <!-- 목록이 비동기로 차는 동안 출렁이지 않게 높이를 고정한다(상한과 같은 값). -->
     height="min(95vh, calc(100vh - 3rem))"
     @close="emit('close')"
   >
