@@ -331,3 +331,14 @@ fn test_get_all_records_for_inspect_excludes_empty_content() {
     let records = get_all_records_for_inspect_impl(&conn, "all", vec![], None).unwrap();
     assert!(records.is_empty(), "content='' 기록은 제외되어야 함");
 }
+
+#[test]
+fn test_get_synonym_groups_sorted_by_name_not_insert_order() {
+    let conn = setup_test_db();
+    for name in ["적극", "성실", "배려"] {
+        let id = create_synonym_group_impl(&conn, name).unwrap();
+        add_synonym_word_impl(&conn, id, "단어").unwrap();
+    }
+    let names: Vec<String> = get_synonym_groups_impl(&conn).unwrap().into_iter().map(|g| g.name).collect();
+    assert_eq!(names, vec!["배려", "성실", "적극"]);
+}
