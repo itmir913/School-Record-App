@@ -10,7 +10,7 @@ import {Workbook} from 'exceljs'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
-import {Info} from '@lucide/vue'
+import {FileDown, Info, Loader2} from '@lucide/vue'
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -439,14 +439,6 @@ async function doExport() {
           </div>
 
           <p role="alert" v-if="exportError" class="msg-error m-0 my-3">{{ exportError }}</p>
-
-          <button type="button"
-              class="btn-primary"
-              :disabled="exporting"
-              @click="doExport"
-          >
-            {{ exporting ? '내보내는 중...' : '체크리스트 내보내기' }}
-          </button>
         </div>
       </div>
 
@@ -473,6 +465,14 @@ async function doExport() {
         </div>
       </div>
 
+      <!-- 마지막 단계: 하단 오른쪽 자리에 실행 단추 -->
+      <template v-if="step === 3" #action>
+        <button type="button" class="btn-primary" :disabled="exporting" @click="doExport">
+          <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
+          <FileDown v-else :size="16"/>
+          {{ exporting ? '내보내는 중...' : '체크리스트 내보내기' }}
+        </button>
+      </template>
     </WizardLayout>
 
   </div>

@@ -7,6 +7,7 @@ import {
   Check,
   Eye,
   FileDown,
+  Loader2,
   Pencil,
   Play,
   Plus,
@@ -619,15 +620,6 @@ onMounted(async () => {
             <Eye :size="15"/>
             {{ isPreviewing ? '미리보기 중...' : '미리보기' }}
           </button>
-
-          <button type="button"
-              class="btn-primary"
-              :disabled="isApplying || previewItems.length === 0"
-              @click="runApply"
-          >
-            <Play :size="15"/>
-            {{ isApplying ? '적용 중...' : `적용 (${previewItems.length}건)` }}
-          </button>
         </div>
 
         <!-- 스냅샷 권장 안내 -->
@@ -708,6 +700,18 @@ onMounted(async () => {
         </div>
       </div>
 
+      <!-- 마지막 단계: 하단 오른쪽 자리에 적용. 미리보기는 본문의 확인 단계라 본문에 둔다. -->
+      <template v-if="step === 3" #action>
+        <button type="button"
+            class="btn-primary"
+            :disabled="isApplying || previewItems.length === 0"
+            @click="runApply"
+        >
+          <Loader2 v-if="isApplying" :size="16" class="animate-spin"/>
+          <Play v-else :size="16"/>
+          {{ isApplying ? '적용 중...' : `적용 (${previewItems.length}건)` }}
+        </button>
+      </template>
     </WizardLayout>
 
   </div>

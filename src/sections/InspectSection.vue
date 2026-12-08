@@ -710,18 +710,6 @@ onMounted(() => {
         <!-- 검색 에러 -->
         <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
         <div v-if="searchError" role="alert" class="msg-error">{{ searchError }}</div>
-
-        <!-- 검색 시작 버튼 -->
-        <button
-            type="button"
-            class="btn-primary self-start"
-            :disabled="searching || (scopeMode === 'specific' && selectedAreaIds.length === 0)"
-            @click="startSearch"
-        >
-          <Loader2 v-if="searching" :size="16" class="animate-spin"/>
-          <ScanSearch v-else :size="16"/>
-          {{ searching ? '검색 중...' : '검색 시작' }}
-        </button>
         </div>
       </div>
 
@@ -858,6 +846,19 @@ onMounted(() => {
         </div>
       </div>
 
+      <!-- 범위 단계: 하단 오른쪽 자리에 검색 시작 -->
+      <template v-if="step === 3" #action>
+        <button
+            type="button"
+            class="btn-primary"
+            :disabled="searching || (scopeMode === 'specific' && selectedAreaIds.length === 0)"
+            @click="startSearch"
+        >
+          <Loader2 v-if="searching" :size="16" class="animate-spin"/>
+          <ScanSearch v-else :size="16"/>
+          {{ searching ? '검색 중...' : '검색 시작' }}
+        </button>
+      </template>
     </WizardLayout>
 
   </div>

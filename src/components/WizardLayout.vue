@@ -41,18 +41,23 @@ watch(() => props.currentStep, () => {
 
     <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
       <button type="button" class="btn-secondary" :disabled="currentStep === 1" @click="emit('prev')">
-        <ArrowLeft :size="15"/>
+        <ArrowLeft :size="16"/>
         이전
       </button>
-      <button
-          v-if="currentStep < stepCount"
-          class="btn-primary"
-          :disabled="!canGoNext || isNavigating"
-          @click="emit('next')"
-      >
-        {{ isNavigating ? '불러오는 중…' : nextLabel }}
-        <ArrowRight :size="15"/>
-      </button>
+      <!-- 오른쪽 자리는 늘 '앞으로 가는' 단추다. 실행 단계(내보내기·검색·적용 등)는 그 자리에
+           실행 단추를 #action 슬롯으로 넣는다 — 본문에 실행 단추를 두고 여기를 꺼진 '다음'으로
+           남기거나 비워 두지 않는다. 슬롯이 없으면 기본은 '다음'이다. -->
+      <slot name="action">
+        <button
+            v-if="currentStep < stepCount"
+            class="btn-primary"
+            :disabled="!canGoNext || isNavigating"
+            @click="emit('next')"
+        >
+          {{ isNavigating ? '불러오는 중…' : nextLabel }}
+          <ArrowRight :size="16"/>
+        </button>
+      </slot>
     </div>
   </div>
 </template>

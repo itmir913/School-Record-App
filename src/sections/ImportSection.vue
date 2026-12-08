@@ -4,7 +4,7 @@ import {save} from '@tauri-apps/plugin-dialog'
 import {useActivityStore} from '../stores/activity.js'
 import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
-import {AlertTriangle, ChevronRight, Download, FileSpreadsheet} from '@lucide/vue'
+import {AlertTriangle, ChevronRight, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart, parseStudentId} from '../services/studentId'
 import {detectColumns, isBlankRow, readSheet} from '../services/spreadsheet'
@@ -1059,14 +1059,6 @@ function resetWizard() {
           </div>
 
           <p v-if="importError" role="alert" class="msg-error mt-3 mb-6">{{ importError }}</p>
-
-          <button type="button"
-              class="btn-primary"
-              :disabled="importing"
-              @click="doImport"
-          >
-            {{ importing ? '가져오는 중...' : '가져오기 실행' }}
-          </button>
         </div>
       </div>
 
@@ -1120,6 +1112,14 @@ function resetWizard() {
         </div>
       </div>
 
+      <!-- 마지막 단계: 하단 오른쪽 자리에 실행 단추 -->
+      <template v-if="step === 6" #action>
+        <button type="button" class="btn-primary" :disabled="importing" @click="doImport">
+          <Loader2 v-if="importing" :size="16" class="animate-spin"/>
+          <Download v-else :size="16"/>
+          {{ importing ? '가져오는 중...' : '가져오기 실행' }}
+        </button>
+      </template>
     </WizardLayout>
 
   </div>
