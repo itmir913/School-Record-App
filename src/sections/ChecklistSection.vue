@@ -21,8 +21,11 @@ const fileStore = useFileStore()
 // ── 상태 ──────────────────────────────────────────────────────
 
 const step = ref(1)
-const selectedAreaId = ref(null)
-const gridData = ref(null)
+// 영역은 여러 개 고를 수 있다. 한 시트에 학생마다 한 페이지로 이어 붙이고, 학생 블록 안에서
+// 고른 영역의 활동을 영역 순서대로 나열한다(영역이 둘 이상이면 영역 이름 줄을 넣는다).
+const selectedAreaIds = ref([])
+const students = ref([])        // 고른 영역들의 배정 학생 합집합, 학년·반·번호 순
+const activityCount = ref(0)    // 고른 영역들의 서로 다른 활동 수
 const previewEnabled = ref(true)
 const previewRows = ref([])  // { studentId, grade, classNum, number, name, activityId, activityName, hasContent, topic }
 
@@ -43,10 +46,12 @@ onMounted(async () => {
 
 // ── Computed ──────────────────────────────────────────────────
 
-const selectedArea = computed(() => areaStore.areas.find(a => a.id === selectedAreaId.value))
+// 고른 순서가 아니라 영역 목록 순서로 둔다 — 체크를 어떤 순서로 했든 결과가 같아야 한다.
+const selectedAreas = computed(() => areaStore.areas.filter(a => selectedAreaIds.value.includes(a.id)))
+const multiArea = computed(() => selectedAreas.value.length > 1)
 
 const canGoNext = computed(() => {
-  if (step.value === 1) return selectedAreaId.value !== null
+  if (step.value === 1) return selectedAreaIds.value.length > 0
   if (step.value === 2) return true
   return false
 })
@@ -77,25 +82,44 @@ async function goNext() {
   isNavigating.value = true
   try {
     if (step.value === 1) {
-      gridData.value = await recordStore.fetchAreaGrid(selectedAreaId.value)
-      const {activities, students, records} = gridData.value
-      previewRows.value = students.flatMap(student =>
-          activities.map(activity => {
-            const rec = records.find(r => r.student_id === student.id && r.activity_id === activity.id)
-            const content = rec?.content?.trim() ?? ''
-            return {
+      // 영역마다 격자를 읽는다. 하나라도 실패하면 다음 단계로 가지 않는다(일부 영역이 빠진 체크리스트를 만들지 않는다).
+      const grids = []
+      for (const area of selectedAreas.value) {
+        grids.push({area, grid: await recordStore.fetchAreaGrid(area.id)})
+      }
+      const byStudent = new Map() // studentId → {student, rows, seen:Set(activityId)}
+      const activityIds = new Set()
+      for (const {area, grid} of grids) {
+        const recordOf = new Map(grid.records.map(r => [`${r.student_id}:${r.activity_id}`, r]))
+        for (const student of grid.students) {
+          if (!byStudent.has(student.id)) byStudent.set(student.id, {student, rows: [], seen: new Set()})
+          const entry = byStudent.get(student.id)
+          for (const activity of grid.activities) {
+            activityIds.add(activity.id)
+            // 같은 활동이 여러 영역에 속하면 학생의 기록은 하나다 — 처음 나온 영역에 한 번만 적는다.
+            if (entry.seen.has(activity.id)) continue
+            entry.seen.add(activity.id)
+            const content = recordOf.get(`${student.id}:${activity.id}`)?.content?.trim() ?? ''
+            entry.rows.push({
               studentId: student.id,
               grade: student.grade,
               classNum: student.class_num,
               number: student.number,
               name: student.name,
+              areaName: area.name,
               activityId: activity.id,
               activityName: activity.name,
               hasContent: !!content,
               topic: content ? extractTopic(content) : '',
-            }
-          })
-      )
+            })
+          }
+        }
+      }
+      const ordered = [...byStudent.values()].sort((a, b) =>
+          a.student.grade - b.student.grade || a.student.class_num - b.student.class_num || a.student.number - b.student.number)
+      students.value = ordered.map(e => e.student)
+      activityCount.value = activityIds.size
+      previewRows.value = ordered.flatMap(e => e.rows)
     }
     step.value++
   } catch (e) {
@@ -111,8 +135,9 @@ function goPrev() {
 
 function resetWizard() {
   step.value = 1
-  selectedAreaId.value = null
-  gridData.value = null
+  selectedAreaIds.value = []
+  students.value = []
+  activityCount.value = 0
   previewRows.value = []
   previewEnabled.value = true
   exportResult.value = null
@@ -164,7 +189,16 @@ function addStudentBlock(worksheet, student, studentRows, showPreview) {
   if (showPreview) styleCell(headerRow.getCell(3), {size: 13, bold: true, fill: 'FFD9D9D9'})
 
   // ── 활동 데이터 행 (행 높이 미지정 → Excel 자동 조절) ─────
+  // 영역이 둘 이상이면 영역이 바뀌는 곳에 영역 이름 줄을 넣는다.
+  let lastArea = null
   for (const pr of studentRows) {
+    if (multiArea.value && pr.areaName !== lastArea) {
+      lastArea = pr.areaName
+      const areaRow = worksheet.addRow(showPreview ? [pr.areaName, '', ''] : [pr.areaName, ''])
+      areaRow.height = 22
+      worksheet.mergeCells(areaRow.number, 1, areaRow.number, showPreview ? 3 : 2)
+      styleCell(areaRow.getCell(1), {bold: true, fill: 'FFF2F2F2'})
+    }
     const ox = pr.hasContent ? 'O' : 'X'
     const topic = showPreview ? (pr.topic ?? '') : ''
     const row = worksheet.addRow(
@@ -194,12 +228,12 @@ function addStudentBlock(worksheet, student, studentRows, showPreview) {
 // ── 내보내기 실행 ─────────────────────────────────────────────
 
 async function doExport() {
-  if (!gridData.value) return
+  if (!students.value.length) return
   exportError.value = ''
   exporting.value = true
 
   try {
-    const {students} = gridData.value
+    const studentList = students.value
     const showPreview = previewEnabled.value
 
     const workbook = new Workbook()
@@ -223,11 +257,11 @@ async function doExport() {
       margins: {left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0, footer: 0},
     }
 
-    for (let i = 0; i < students.length; i++) {
-      const student = students[i]
+    for (let i = 0; i < studentList.length; i++) {
+      const student = studentList[i]
       const studentRows = previewRows.value.filter(r => r.studentId === student.id)
       const lastRow = addStudentBlock(worksheet, student, studentRows, showPreview)
-      if (i < students.length - 1) {
+      if (i < studentList.length - 1) {
         lastRow.addPageBreak()
       }
     }
@@ -240,7 +274,8 @@ async function doExport() {
     }
     const data = btoa(binary)
 
-    const areaName = selectedArea.value?.name ?? '체크리스트'
+    const areas = selectedAreas.value
+    const areaName = areas.length > 1 ? `${areas[0].name} 외 ${areas.length - 1}개` : (areas[0]?.name ?? '체크리스트')
     const filePath = await save({
       defaultPath: `${areaName}_체크리스트.xlsx`,
       filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
@@ -256,7 +291,7 @@ async function doExport() {
     exportResult.value = {
       fileName: filePath.split(/[\\/]/).pop(),
       filePath,
-      pageCount: students.length,
+      pageCount: studentList.length,
     }
     step.value++
   } catch (e) {
@@ -293,7 +328,7 @@ async function doExport() {
         <!-- 단계 안내 → 첫 묶음 24px, 묶음 → 묶음 32px. 내보내기 등 다른 단계 화면과 같은 규칙이다. -->
         <div class="mb-6">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 영역(Area) 선택</h3>
-          <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 선택하세요.</p>
+          <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 하나 이상 선택하세요. 여러 영역을 고르면 학생마다 한 페이지에 이어서 나열합니다.</p>
         </div>
 
         <!-- 영역 -->
@@ -305,13 +340,14 @@ async function doExport() {
             <UiChoiceCard
                 v-for="area in areaStore.areas"
                 :key="area.id"
-                v-model="selectedAreaId"
+                v-model="selectedAreaIds"
+                multiple
                 :value="area.id"
-                name="checklist-area"
                 :title="area.name"
                 :desc="`활동 ${area.activities.length}개`"
             />
           </div>
+          <p v-if="selectedAreaIds.length" class="text-base text-ink-5 m-0">{{ selectedAreaIds.length }}개 영역 선택됨</p>
         </section>
 
         <!-- 옵션 -->
@@ -366,8 +402,16 @@ async function doExport() {
                   <strong class="font-semibold text-ink">{{ group.name }}</strong>
                 </td>
               </tr>
-              <tr v-for="row in group.rows" :key="row.activityId" class="chk-row transition-colors">
-                <td :class="['px-3 py-1.5 border-b border-line-soft align-middle wrap-name', row.hasContent ? 'text-ink' : 'text-ink-4']">
+              <template v-for="(row, ri) in group.rows" :key="row.activityId">
+              <!-- 영역이 둘 이상이면 영역이 바뀌는 곳에 영역 이름 줄 -->
+              <tr v-if="multiArea && (ri === 0 || group.rows[ri - 1].areaName !== row.areaName)">
+                <td :colspan="previewEnabled ? 3 : 2" class="px-3 py-1.5 text-base font-semibold text-ink-3 bg-base border-b border-line-soft">
+                  {{ row.areaName }}
+                </td>
+              </tr>
+              <tr class="chk-row transition-colors">
+                <!-- 영역이 둘 이상이면 활동을 영역 이름 아래로 들여 쓰고 세로 안내선으로 묶는다 -->
+                <td :class="['py-1.5 border-b border-line-soft align-middle wrap-name', row.hasContent ? 'text-ink' : 'text-ink-4', multiArea ? 'chk-indent pl-9 pr-3' : 'px-3']">
                   {{ row.activityName }}
                 </td>
                 <td :class="['px-3 py-1.5 border-b border-line-soft align-middle text-center font-semibold', row.hasContent ? 'text-green' : 'text-ink-4']">
@@ -384,6 +428,7 @@ async function doExport() {
                   />
                 </td>
               </tr>
+              </template>
             </template>
             </tbody>
           </table>
@@ -400,19 +445,19 @@ async function doExport() {
           <div class="border border-line rounded-btn overflow-hidden mb-6">
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">영역</span>
-              <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
+              <span class="text-base text-ink-2">{{ selectedAreas.map(a => a.name).join(', ') }}</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">학생 수</span>
-              <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}명</span>
+              <span class="text-base text-ink-2">{{ students.length }}명</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">활동 수</span>
-              <span class="text-base text-ink-2">{{ gridData?.activities.length ?? 0 }}개</span>
+              <span class="text-base text-ink-2">{{ activityCount }}개</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">예상 페이지 수</span>
-              <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}페이지 (학생 1명 = 1페이지, A4 세로)</span>
+              <span class="text-base text-ink-2">{{ students.length }}페이지 (학생 1명 = 1페이지, A4 세로)</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">한 줄 미리보기</span>

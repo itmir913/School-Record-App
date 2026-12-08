@@ -723,6 +723,12 @@ input[type="password"]::-ms-clear {
    활동 행은 hover로 짚이게 한다(어느 줄을 고치는지 보이도록). */
 .chk-student-row { background-color: color-mix(in srgb, var(--c-ink) 16%, transparent); }
 .chk-row:hover   { background-color: var(--c-glass-hover); }
+/* 여러 영역일 때 활동 이름: 영역 이름 줄 아래로 들여 쓰고, 세로 안내선으로 같은 영역을 묶는다(학생 관리 목차와 같은 꼴). */
+.chk-indent { position: relative; }  /* 들여쓰기는 템플릿의 pl-9(유틸이 이 층을 덮으므로 거기서 준다) */
+.chk-indent::before {
+  content: ''; position: absolute; left: 1.125rem; top: 0; bottom: 0;
+  width: 1px; background-color: var(--c-line-2);
+}
 
 .grid-mapper     { grid-template-columns: 1fr 32px 1fr; }
 .grid-replace    { grid-template-columns: 104px 1fr 36px 1fr 64px 76px; }
