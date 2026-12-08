@@ -509,10 +509,10 @@ onBeforeUnmount(() => sim.reset())
             </div>
             <div class="sim-entries">
             <template v-for="e in currentEntries" :key="entryKey(e)">
-            <article class="sim-entry px-5 py-4 flex flex-col gap-2" :class="{'sim-entry-picked': compare.includes(entryKey(e))}">
-              <div class="flex items-center gap-3">
+            <article class="@container sim-entry px-5 py-4 flex flex-col gap-2" :class="{'sim-entry-picked': compare.includes(entryKey(e))}">
+              <div class="flex flex-col items-start gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-3">
                 <!-- 체크박스·배지·이름 전체가 한 label: 이름을 눌러도 체크된다 -->
-                <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer" title="두 기록을 체크하면 차이를 보여 줍니다">
+                <label class="flex items-center gap-3 w-full @2xl:w-auto @2xl:flex-1 min-w-0 cursor-pointer" title="두 기록을 체크하면 차이를 보여 줍니다">
                   <input type="checkbox" class="shrink-0 size-4 accent-blue cursor-pointer" :checked="compare.includes(entryKey(e))"
                          @change="toggleCompare(entryKey(e))">
                   <span v-if="e.isRep" class="badge badge--blue shrink-0">대표</span>
@@ -520,7 +520,7 @@ onBeforeUnmount(() => sim.reset())
                   <!-- 모아 비교하면 한 그룹에 여러 활동의 기록이 섞이므로 기록마다 어느 활동의 것인지 적는다 -->
                   <span v-if="resultPooled" class="text-base text-ink-4 min-w-0">{{ activityPlace(e.parts[0]) }}</span>
                 </label>
-                <span v-if="!e.isRep" class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">
+                <span v-if="!e.isRep" class="text-base text-ink-4 tabular-nums @2xl:whitespace-nowrap @2xl:shrink-0">
                   포함도 <b class="sim-num">{{ e.overlap }}%</b> · 코사인 <b class="sim-num">{{ e.cosine }}%</b> · 연속 일치 <b class="sim-num">{{ e.run }}어절</b> · 중복 {{ e.overlap_chars }}자
                 </span>
               </div>
