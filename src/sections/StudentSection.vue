@@ -272,16 +272,18 @@ async function handleDeleted() {
               {{ block.groups[0].grade }}학년 {{ block.groups[0].classNum }}반
               <span class="text-base font-normal text-ink-5 ml-2 tabular-nums">{{ block.groups[0].students.length }}명</span>
             </div>
-            <table class="w-full border-collapse">
+            <!-- 자동 배치면 내용 길이에 따라 열 시작 위치가 달라진다(넓은 화면은 카드마다, 좁은 화면은 내용마다).
+                 고정 배치로 열 너비를 정해 늘 같은 자리에 둔다. -->
+            <table class="w-full border-collapse table-fixed">
               <thead>
               <tr>
                 <template v-if="narrow">
-                  <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">학년</th>
-                  <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">반</th>
+                  <th class="w-[15%] text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">학년</th>
+                  <th class="w-[15%] text-base font-semibold text-ink-4 text-left px-4 py-3 bg-base border-b border-line">반</th>
                 </template>
-                <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="{'bg-base': narrow}">번호</th>
+                <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="narrow ? 'bg-base w-[20%]' : 'w-2/5'">번호</th>
                 <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="{'bg-base': narrow}">이름</th>
-                <th class="w-12 px-4 py-3 border-b border-line" :class="{'bg-base': narrow}"><span class="sr-only">수정</span></th>
+                <th class="w-15 px-4 py-3 border-b border-line" :class="{'bg-base': narrow}"><span class="sr-only">수정</span></th>
               </tr>
               </thead>
               <tbody v-for="group in block.groups" :key="groupKey(group)">
