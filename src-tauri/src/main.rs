@@ -48,6 +48,7 @@ fn main() {
             get_area_students,
             set_area_students,
             get_area_grid,
+            set_column_width,
             upsert_record,
             get_record_history,
             save_history_snapshot,

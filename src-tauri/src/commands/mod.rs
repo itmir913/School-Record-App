@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod area;
+pub mod column_width;
 pub mod config;
 pub mod crypto;
 pub mod file;
@@ -12,6 +13,7 @@ pub mod synonym;
 
 pub use activity::*;
 pub use area::*;
+pub use column_width::*;
 pub use config::*;
 pub use crypto::*;
 pub use file::*;

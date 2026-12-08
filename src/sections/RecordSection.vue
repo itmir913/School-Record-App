@@ -1,7 +1,7 @@
 ﻿<script setup>
-import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
-import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Pin, PinOff, Search} from '@lucide/vue'
+import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
@@ -11,6 +11,7 @@ import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
 import UiToggleButton from '../components/ui/UiToggleButton.vue'
 import UiBytePie from '../components/ui/UiBytePie.vue'
+import {useGridReflow} from '../composables/useGridReflow'
 
 const areaStore = useAreaStore()
 const recordStore = useRecordStore()
@@ -33,6 +34,25 @@ const collapsedActivities = ref(new Set())
 const settingError = ref('')
 const copyError = ref('')
 const saveError = ref('')
+
+// reloadGrid가 셀 내용을 다 채운 뒤 올린다 — 재계산 계기. (gridGen은 응답 순서 판별용으로 별개)
+const gridFilledTick = ref(0)
+
+// 셀 높이 재계산의 유일한 입구. 새 계기는 sources에 한 줄 더한다(계기 목록은 useGridReflow 머리 주석).
+const reflow = useGridReflow({
+  compact: () => compactCell.value,
+  sources: () => [
+    configStore.recordToolbar.freezeColumns,
+    configStore.recordToolbar.collapsePersonalInfo,
+    configStore.recordToolbar.showPreview,
+    configStore.recordToolbar.compactCell,
+    configStore.recordCellFontSize,
+    collapsedActivities.value, // Set은 교체로만 바꾼다(제자리 변경은 발화하지 않는다)
+    gridFilledTick.value,
+    recordStore.gridData?.column_widths, // 객체 교체로만 바뀐다
+  ],
+  observe: rootEl,
+})
 
 // 토글 저장 실패를 사용자에게 알린다. 저장에 성공했을 때만 true.
 async function setToolbarOption(name, value) {
@@ -105,11 +125,7 @@ function clearCloseWarning() {
 }
 
 onMounted(async () => {
-  // await보다 먼저 붙여, 첫 렌더 이후의 폭 변화를 놓치지 않게 한다.
-  if (rootEl.value) {
-    resizeObserver = new ResizeObserver(onRootResize)
-    resizeObserver.observe(rootEl.value)
-  }
+  // 폭 관찰은 useGridReflow가 이 훅보다 먼저 등록한 onMounted에서 붙인다(첫 렌더 이후의 폭 변화를 놓치지 않게).
 
   const unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
     // 진행 중인 저장을 빼먹으면, 그 셀은 어느 집합에도 없어 가드가 그냥 통과하고
@@ -177,7 +193,6 @@ onBeforeUnmount(() => {
     recordStore.pendingSaveError =
         `화면을 옮기기 전 저장하지 못한 내용이 있습니다: ${String(e)}`
   })
-  stopObservingResize()
   areaStore.resetSelection()
   recordStore.resetGrid()
 })
@@ -201,7 +216,8 @@ async function reloadGrid(id) {
     cellContent.set(cellKey(r.activity_id, r.student_id), r.content)
   }
   savingState.value = new Map()
-  await resyncHeights()
+  gridFilledTick.value++
+  await reflow.settled()
 }
 
 areaStore.setSwitchHandler(switchArea)
@@ -304,106 +320,6 @@ function getCellSavingState(activityId, studentId) {
   return savingState.value.get(cellKey(activityId, studentId))
 }
 
-function verticalPadding(el) {
-  const cs = getComputedStyle(el)
-  return parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
-}
-
-// 활동 셀에서 textarea를 뺀 나머지 높이 (바이트/Copy 줄 + td 상하 패딩)
-function cellOverhead(input) {
-  const td = input.closest('td')
-  if (!td) return 0
-  let extra = verticalPadding(td)
-  for (const child of td.children) {
-    if (child !== input) extra += child.offsetHeight
-  }
-  return extra
-}
-
-// 내용이 잘리지 않는 최소 높이. box-sizing이 border-box이므로
-// scrollHeight(테두리 미포함)에 테두리 높이를 더해야 2px이 잘리지 않는다.
-function naturalHeight(el) {
-  el.style.height = 'auto'
-  return el.scrollHeight + (el.offsetHeight - el.clientHeight)
-}
-
-function syncRowHeights(tr) {
-  const inputs = Array.from(tr.querySelectorAll('.cell-input'))
-  if (!inputs.length) return
-
-  // 1) 모든 셀을 내용에 맞는 자연 높이로 되돌린 뒤 가장 큰 값을 찾는다.
-  let target = Math.max(...inputs.map(naturalHeight))
-
-  // 2) 미리보기 열이 켜져 있으면 그 내용까지 담기도록 높이를 키운다.
-  //    td는 행 높이만큼 늘어나므로 td.scrollHeight를 재면 이미 늘어난 행 높이를
-  //    되먹임해 셀이 실제 필요보다 계속 커진다. 내부 래퍼를 재야 한다.
-  const previewInner = tr.querySelector('.preview-inner')
-  if (previewInner) {
-    const needed = previewInner.offsetHeight
-        + verticalPadding(previewInner.parentElement)
-        - cellOverhead(inputs[0])
-    target = Math.max(target, needed)
-  }
-
-  inputs.forEach(el => { el.style.height = target + 'px' })
-}
-
-function syncAllRows() {
-  document.querySelectorAll('.record-table tr').forEach(syncRowHeights)
-}
-
-// 셀높이 고정(compact)일 때는 인라인 높이를 걷어내 CSS의 max-h가 적용되게 한다.
-function clearAllRowHeights() {
-  document.querySelectorAll('.cell-input').forEach(el => { el.style.height = '' })
-}
-
-// 열 구성이나 글자 크기가 바뀌면 줄바꿈 위치가 달라져 기존 높이가 어긋난다.
-// 토글 함수마다 호출을 흩뿌리면 빠뜨리기 쉬우므로 상태 변화를 한 곳에서 감시한다.
-async function resyncHeights() {
-  await nextTick()
-  if (compactCell.value) clearAllRowHeights()
-  else syncAllRows()
-}
-
-watch(
-    () => [
-      configStore.recordToolbar.freezeColumns,
-      configStore.recordToolbar.collapsePersonalInfo,
-      configStore.recordToolbar.showPreview,
-      configStore.recordToolbar.compactCell,
-      configStore.recordCellFontSize,
-      collapsedActivities.value,
-    ],
-    resyncHeights
-)
-
-// 창(또는 사이드바) 폭이 바뀌면 줄바꿈 위치가 달라져 기존 셀 높이가 어긋난다.
-// 리사이즈 도중에는 매 프레임 콜백이 오므로, 크기 변경이 멈춘 뒤 1회만 재계산한다.
-const RESIZE_SETTLE_MS = 150
-let resizeObserver = null
-let resizeTimer = null
-let lastObservedWidth = -1
-
-function onRootResize(entries) {
-  const width = entries[0].contentRect.width
-  // 세로만 변한 경우(알림 배너 표시 등)는 줄바꿈에 영향이 없다.
-  if (width === lastObservedWidth) return
-  const isInitialCallback = lastObservedWidth < 0
-  lastObservedWidth = width
-  // 관찰 시작 직후 오는 첫 콜백은 초기 렌더와 중복이므로 건너뛴다.
-  if (isInitialCallback) return
-
-  clearTimeout(resizeTimer)
-  resizeTimer = setTimeout(resyncHeights, RESIZE_SETTLE_MS)
-}
-
-function stopObservingResize() {
-  clearTimeout(resizeTimer)
-  resizeTimer = null
-  resizeObserver?.disconnect()
-  resizeObserver = null
-}
-
 async function toggleCompactCell() {
   await setToolbarOption('compactCell', !compactCell.value)
 }
@@ -415,10 +331,8 @@ function onCellInput(activityId, studentId, event) {
   // 새로 친 내용은 아직 한 번도 저장을 시도하지 않았다. 예전 실패 때문에 내려둔
   // 경고를 그대로 두면, 다음 X 클릭이 저장 시도 없이 이 내용을 버리고 종료한다.
   closeWarned = false
-  if (!compactCell.value) {
-    const tr = event.target.closest('tr')
-    if (tr) syncRowHeights(tr)
-  }
+  const tr = event.target.closest('tr')
+  if (tr) reflow.syncRow(tr)
 
   if (savingState.value.get(key) === 'error') {
     const cleared = new Map(savingState.value)
@@ -649,12 +563,134 @@ onBeforeUnmount(() => {
   for (const t of historySaveTimers.values()) clearTimeout(t)
 })
 
-const nameColLeft = computed(() => collapsePersonalInfo.value ? 'left-0' : 'left-144px')
-const previewColLeft = computed(() => collapsePersonalInfo.value ? 'left-100px' : 'left-244px')
-const byteColLeft = computed(() => {
-  if (collapsePersonalInfo.value) return showPreview.value ? 'left-460px' : 'left-100px'
-  return showPreview.value ? 'left-604px' : 'left-244px'
+// 학년·반·번호 열 폭은 머리글("번호" 두 글자)이 셀 글씨 크기를 따라 커져도 들어가게 넓힌다.
+const PI_COL_MIN_PX = 48
+const NAME_COL_PX = 100
+const piColPx = computed(() =>
+    Math.max(PI_COL_MIN_PX, Math.ceil(2 * (configStore.recordCellFontSize + CELL_FS_OFFSET) + 12)))
+const nameLeftPx = computed(() => collapsePersonalInfo.value ? 0 : 3 * piColPx.value)
+const fixedBasePx = computed(() => nameLeftPx.value + NAME_COL_PX)
+const nameColLeft = 'left-name'
+const previewColLeft = 'left-pv'
+// ── 열 너비 단계(#83) ───────────────────────────────
+// 단계 값·기본값·범위 검사는 Rust가 정한다. 여기서는 단계 번호를 클래스로 옮기기만 한다.
+const WIDTH_STEP_MAX = 4
+const PREVIEW_PX = [280, 320, 360, 400, 440]
+const widths = computed(() => recordStore.gridData?.column_widths)
+const storedPreviewStep = computed(() => widths.value?.preview ?? 2)
+// 화면에 그리는 미리보기 단계. 틀고정에서 창이 좁아져 저장된 단계로는 고정 열이 화면을 덮으면,
+// 들어가는 가장 넓은 단계로 낮춰 그린다(저장값은 그대로 — 창을 넓히면 돌아온다). 0단계도 안 들어가면 0단계.
+// 이 값이 바뀌는 계기(창 폭·틀고정·개인정보 접기·저장값)는 모두 이미 재계산 계기라 sources에 따로 넣지 않는다.
+const previewStep = computed(() => {
+  let s = storedPreviewStep.value
+  while (s > 0 && !previewStepFits(s)) s--
+  return s
 })
+function actStep(actId) {
+  return widths.value?.activities?.[actId] ?? 2
+}
+
+// 틀고정이면 학년~바이트 열이 왼쪽에 붙어 있다. 미리보기를 넓혀 그 폭이 화면을 다 덮으면 활동 열에
+// 닿을 수 없으므로, 활동 열이 최소 이만큼은 보이게 남겨 두는 단계까지만 넓힌다.
+const ACT_VISIBLE_RESERVE = 240
+const BYTE_COL_PX = 90
+function previewStepFits(step) {
+  if (!freezeColumns.value) return true
+  const fixed = fixedBasePx.value + PREVIEW_PX[step] + BYTE_COL_PX
+  return fixed + ACT_VISIBLE_RESERVE <= reflow.width.value
+}
+const previewCanGrow = computed(() =>
+    previewStep.value < WIDTH_STEP_MAX && previewStepFits(previewStep.value + 1))
+
+const byteColLeft = 'left-byte'
+const stickyVars = computed(() => ({
+  '--pi-w': piColPx.value + 'px',
+  '--name-left': nameLeftPx.value + 'px',
+  '--pv-left': fixedBasePx.value + 'px',
+  '--byte-left': (fixedBasePx.value + (showPreview.value ? PREVIEW_PX[previewStep.value] : 0)) + 'px',
+}))
+
+// 너비를 바꾼 직후 잠깐 표 머리의 다른 클릭(열 접기·다른 열 −/+)을 무시한다.
+// 열 폭이 바뀌면 단추가 밀려, 같은 자리를 연달아 누른 두 번째 클릭이 엉뚱한 단추에 떨어지기 때문이다.
+const MISCLICK_GUARD_MS = 500
+let lastWidthChange = {at: 0, col: null}
+function inMisclickGuard(col) {
+  return Date.now() - lastWidthChange.at < MISCLICK_GUARD_MS && lastWidthChange.col !== col
+}
+
+function onToggleActivity(actId) {
+  if (inMisclickGuard(null)) return
+  toggleActivity(actId)
+}
+
+function gridScroller() {
+  return document.querySelector('.record-table')?.closest('.overflow-auto, .overflow-x-auto') ?? null
+}
+
+// 머리 줄 바로 아래에서 처음 보이는 행 — 세로 보정의 기준.
+function firstVisibleRow(scroller) {
+  const top = scroller.getBoundingClientRect().top
+      + (document.querySelector('.record-table thead')?.offsetHeight ?? 0)
+  for (const tr of scroller.querySelectorAll('.record-table tbody tr')) {
+    if (tr.getBoundingClientRect().bottom > top) return tr
+  }
+  return null
+}
+
+async function onColumnWidthStep(col, delta) {
+  // col: 'preview' | 활동 id
+  const current = col === 'preview' ? previewStep.value : actStep(col)
+  const next = current + delta
+  if (recordStore.widthBusy || next < 0 || next > WIDTH_STEP_MAX) return
+  if (col === 'preview' && delta > 0 && !previewCanGrow.value) return
+  if (inMisclickGuard(col)) return
+  const areaId = selectedAreaId.value
+  if (!areaId) return
+
+  const key = col === 'preview' ? 'preview' : `act-${col}`
+  const findTh = () => document.querySelector(`.record-table th[data-col="${key}"]`)
+  const scroller = gridScroller()
+  const freeze = freezeColumns.value
+  // 기준점: 누른 열 머리의 x(가로 보정), 틀고정이면 보이는 첫 행의 위치와 scrollTop(세로 보정).
+  // − 단추는 이름 왼쪽, + 단추는 오른쪽에 있으므로 그쪽 가장자리를 기준으로 삼는다.
+  const edge = delta > 0 ? 'right' : 'left'
+  const thBefore = findTh()?.getBoundingClientRect()[edge]
+  const anchorRow = freeze && scroller ? firstVisibleRow(scroller) : null
+  const anchorTop = anchorRow?.getBoundingClientRect().top
+  const scrollTopBefore = scroller?.scrollTop ?? 0
+  const widthBefore = scroller?.clientWidth
+  // 높이를 다시 재는 동안 Chromium의 스크롤 앵커링이 수동 보정과 겹치지 않게 잠시 끈다.
+  if (freeze && scroller) scroller.classList.add('[overflow-anchor:none]')
+
+  settingError.value = ''
+  try {
+    const target = col === 'preview' ? {kind: 'preview'} : {kind: 'activity', id: col}
+    const {applied} = await recordStore.setColumnWidth(areaId, target, next)
+    if (!applied) return
+    lastWidthChange = {at: Date.now(), col}
+    await reflow.settled()
+    // 틀고정 그리드의 세로 스크롤바가 생기거나 사라지면 채움 상태의 열 폭이 또 바뀐다.
+    if (scroller?.isConnected && scroller.clientWidth !== widthBefore) await reflow.request()
+    if (!scroller?.isConnected) return
+
+    // 가로: 활동 열만. 미리보기는 틀고정이면 sticky라 scrollLeft와 무관하다.
+    const th = findTh()
+    if (col !== 'preview' && th?.isConnected && thBefore != null) {
+      scroller.scrollLeft += th.getBoundingClientRect()[edge] - thBefore
+    }
+    // 세로: 틀고정일 때만. 높이를 다시 재는 순간 스크롤 범위가 줄어 scrollTop이 깎이므로 반드시 복원한다.
+    if (freeze) {
+      scroller.scrollTop = scrollTopBefore
+      if (anchorRow?.isConnected && anchorTop != null) {
+        scroller.scrollTop += anchorRow.getBoundingClientRect().top - anchorTop
+      }
+    }
+  } catch (e) {
+    settingError.value = `열 너비를 저장하지 못했습니다: ${e}`
+  } finally {
+    scroller?.classList.remove('[overflow-anchor:none]')
+  }
+}
 
 function studentRowBgClass(studentId) {
   if (isStudentOverLimit(studentId)) return 'cell-overlimit'
@@ -708,14 +744,16 @@ async function focusActivityCell(actId, studentId) {
     const cell = td.getBoundingClientRect()
     const frozen = td.parentElement.querySelector('.freeze-border-right')
     const left = frozen ? frozen.getBoundingClientRect().right : box.left
-    const thead = scroller.querySelector('thead')
-    const top = thead ? thead.getBoundingClientRect().bottom : box.top
+    // thead 상자는 sticky가 아니라 스크롤과 함께 위로 사라진다. 화면에 붙어 있는 것은 th이므로
+    // 머리 행의 아래 끝은 th에서 읽는다(thead로 읽으면 내려 둔 상태에서 그만큼 어긋난다).
+    const headCell = scroller.querySelector('thead th')
+    const top = headCell ? headCell.getBoundingClientRect().bottom : box.top
     const dx = cell.left - left
-    // 세로는 이미 보이면 움직이지 않는다 — 같은 학생 행 안에서 열만 옮겨 가는 경우가 대부분이다.
-    const dy = cell.top < top ? cell.top - top : (cell.bottom > box.bottom ? Math.min(cell.top - top, cell.bottom - box.bottom) : 0)
+    // 세로도 셀 머리를 머리 행 바로 아래에 맞춘다 — 가로처럼 셀의 시작점에서 읽기 시작하게.
+    const dy = cell.top - top
     scroller.scrollTo({ left: scroller.scrollLeft + dx, top: scroller.scrollTop + dy, behavior: 'smooth' })
   } else {
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+    el.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' })
   }
   el.focus({ preventScroll: true })
 }
@@ -751,7 +789,7 @@ function isNewGroup(students, index) {
 </script>
 
 <template>
-  <div ref="rootEl" class="h-full" :style="{ '--cell-fs': (configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px' }">
+  <div ref="rootEl" class="h-full" :style="[{ '--cell-fs': (configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px' }, stickyVars]">
     <div
         class="flex flex-col box-border"
         :class="freezeColumns ? 'h-full overflow-hidden' : ''"
@@ -890,21 +928,21 @@ function isNewGroup(students, index) {
           <tr>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-0"
+                class="th-fixed font-semibold text-ink-2 bg-base p-0 h-px border-b border-line border-r border-line whitespace-nowrap text-center pi-col left-0"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="학년 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">학년</button></th>
+            ><button type="button" class="w-full h-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="학년 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">학년</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-48px"
+                class="th-fixed font-semibold text-ink-2 bg-base p-0 h-px border-b border-line border-r border-line whitespace-nowrap text-center pi-col left-pi-1"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="반 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">반</button></th>
+            ><button type="button" class="w-full h-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="반 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">반</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-96px"
+                class="th-fixed font-semibold text-ink-2 bg-base p-0 h-px border-b border-line border-r border-line whitespace-nowrap text-center pi-col left-pi-2"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
-            ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="번호 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">번호</button></th>
+            ><button type="button" class="w-full h-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="번호 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">번호</button></th>
             <th
-                class="th-fixed text-base font-semibold bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
+                class="th-fixed font-semibold bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[5]' : '',
                   nameColLeft,
@@ -929,32 +967,52 @@ function isNewGroup(students, index) {
             </th>
             <th
                 v-if="showPreview"
-                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[360px] min-w-[360px] max-w-[360px]"
-                :class="[freezeColumns ? 'sticky top-0 z-[5]' : '', previewColLeft]"
-            >미리보기</th>
+                data-col="preview"
+                class="th-fixed font-semibold text-ink-2 bg-base py-1 px-2 border-b border-line border-r border-line whitespace-nowrap text-center"
+                :class="[freezeColumns ? 'sticky top-0 z-[5]' : '', previewColLeft, `pv-w-${previewStep}`]"
+            ><div class="flex items-center gap-1">
+              <button type="button" class="btn-ghost-sm col-w-btn" title="열 좁게" aria-label="미리보기 열 좁게"
+                      :aria-disabled="previewStep <= 0 || recordStore.widthBusy"
+                      @click.stop="onColumnWidthStep('preview', -1)"><Minus :size="16"/></button>
+              <span class="flex-1 min-w-0">미리보기</span>
+              <button type="button" class="btn-ghost-sm col-w-btn" title="열 넓게" aria-label="미리보기 열 넓게"
+                      :aria-disabled="!previewCanGrow || recordStore.widthBusy"
+                      @click.stop="onColumnWidthStep('preview', 1)"><Plus :size="16"/></button>
+            </div></th>
             <th
-                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[90px] min-w-[90px] max-w-[90px]"
+                class="th-fixed font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[90px] min-w-[90px] max-w-[90px]"
                 :class="[freezeColumns ? 'sticky top-0 z-[5] freeze-border-right' : '', byteColLeft]"
             >바이트</th>
             <th
                 v-for="act in recordStore.gridData.activities"
                 :key="act.id"
-                class="text-meta font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line text-center w-[320px] min-w-[280px] hover:bg-surface"
+                :data-col="`act-${act.id}`"
+                class="font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line text-center hover:bg-surface"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[3]' : '',
                   showPreview ? getActivityColorClass(act.id) : '',
                   collapsedActivities.has(act.id)
                     ? 'act-col-collapsed whitespace-nowrap overflow-hidden text-ellipsis text-ink-3'
-                    : 'whitespace-normal break-keep'
+                    : `whitespace-normal break-keep act-w-${actStep(act.id)}`
                 ]"
-            ><button
-                type="button"
-                class="w-full h-full py-2.5 cursor-pointer select-none"
-                :class="collapsedActivities.has(act.id) ? 'px-2 overflow-hidden text-ellipsis' : 'px-2.5'"
-                :aria-expanded="!collapsedActivities.has(act.id)"
-                :aria-label="`${act.name} — ${collapsedActivities.has(act.id) ? '펼치기' : '접기'}`"
-                @click="toggleActivity(act.id)"
-            >{{ collapsedActivities.has(act.id) ? truncateName(act.name) : act.name }}</button></th>
+            ><div class="flex items-center h-full" :class="collapsedActivities.has(act.id) ? '' : 'px-2 gap-1'">
+              <button v-if="!collapsedActivities.has(act.id)" type="button" class="btn-ghost-sm col-w-btn"
+                      title="열 좁게" :aria-label="`${act.name} 열 좁게`"
+                      :aria-disabled="actStep(act.id) <= 0 || recordStore.widthBusy"
+                      @click.stop="onColumnWidthStep(act.id, -1)"><Minus :size="16"/></button>
+              <button
+                  type="button"
+                  class="flex-1 min-w-0 h-full py-2.5 cursor-pointer select-none [overflow-wrap:anywhere]"
+                  :class="collapsedActivities.has(act.id) ? 'w-full px-2 overflow-hidden text-ellipsis' : 'px-1'"
+                  :aria-expanded="!collapsedActivities.has(act.id)"
+                  :aria-label="`${act.name} — ${collapsedActivities.has(act.id) ? '펼치기' : '접기'}`"
+                  @click="onToggleActivity(act.id)"
+              >{{ collapsedActivities.has(act.id) ? truncateName(act.name) : act.name }}</button>
+              <button v-if="!collapsedActivities.has(act.id)" type="button" class="btn-ghost-sm col-w-btn"
+                      title="열 넓게" :aria-label="`${act.name} 열 넓게`"
+                      :aria-disabled="actStep(act.id) >= WIDTH_STEP_MAX || recordStore.widthBusy"
+                      @click.stop="onColumnWidthStep(act.id, 1)"><Plus :size="16"/></button>
+            </div></th>
           </tr>
           </thead>
           <tbody>
@@ -966,19 +1024,19 @@ function isNewGroup(students, index) {
             <!-- 학년 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-0"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center pi-col left-0"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.grade }}</td>
             <!-- 반 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-48px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center pi-col left-pi-1"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.class_num }}</td>
             <!-- 번호 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-96px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center pi-col left-pi-2"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.number }}</td>
             <!-- 이름 -->
@@ -994,8 +1052,8 @@ function isNewGroup(students, index) {
             <!-- 미리보기 -->
             <td
                 v-if="showPreview"
-                class="td-fixed bg-base text-ink py-2 px-3 border-b border-line-2 border-r border-line-2 align-top w-[360px] min-w-[360px] max-w-[360px] leading-relaxed overflow-hidden break-all"
-                :class="[freezeColumns ? 'sticky z-[2]' : '', previewColLeft, studentRowBgClass(student.id)]"
+                class="td-fixed bg-base text-ink py-2 px-3 border-b border-line-2 border-r border-line-2 align-top leading-relaxed overflow-hidden break-all"
+                :class="[freezeColumns ? 'sticky z-[2]' : '', previewColLeft, studentRowBgClass(student.id), `pv-w-${previewStep}`]"
             >
               <!-- td는 행 높이만큼 늘어나므로, 실제 내용 높이는 이 래퍼로 측정한다 -->
               <div class="preview-inner">
@@ -1047,9 +1105,9 @@ function isNewGroup(students, index) {
             <td
                 v-for="act in recordStore.gridData.activities"
                 :key="act.id"
-                class="text-ink-2 py-1.5 px-2 border-b border-line-2 border-r border-line-2 align-top relative transition-[background-color] duration-500 w-[600px] min-w-[480px]"
+                class="text-ink-2 py-1.5 px-2 border-b border-line-2 border-r border-line-2 align-top relative transition-[background-color] duration-500"
                 :class="[
-                  collapsedActivities.has(act.id) ? 'act-col-collapsed !p-0 !bg-line-2' : getCellBgClass(act.id, student.id)
+                  collapsedActivities.has(act.id) ? 'act-col-collapsed !p-0 !bg-line-2' : [getCellBgClass(act.id, student.id), `act-w-${actStep(act.id)}`]
                 ]"
             >
               <template v-if="!collapsedActivities.has(act.id)">
@@ -1131,6 +1189,17 @@ function isNewGroup(students, index) {
 
 <style scoped>
 .record-table { font-size: var(--cell-fs, 16px); }
+/* 틀고정 머리 칸 위의 틈 가리기. 머리 줄 높이가 기기 픽셀에 딱 맞지 않으면(두 줄 머리 등)
+   sticky 칸 위에 1px 미만의 틈이 생겨 밑으로 지나가는 행이 비친다. 칸 자신의 배경으로 1px 덮는다. */
+.record-table thead th.sticky::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 1px;
+  background: inherit;
+}
 
 /* 반 구분선 — 자식 td 선택자 */
 .row-group-start td {

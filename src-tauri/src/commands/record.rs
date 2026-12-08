@@ -1,3 +1,4 @@
+use crate::commands::column_width::get_column_widths_impl;
 use crate::commands::crypto::resolve_data_key;
 use crate::commands::student::validate_student_identity;
 use crate::db::with_transaction;
@@ -126,6 +127,7 @@ pub fn get_area_grid_impl(
     };
 
     Ok(AreaGridData {
+        column_widths: get_column_widths_impl(conn, area_id)?,
         activities,
         students,
         records,
