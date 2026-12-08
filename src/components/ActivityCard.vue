@@ -55,7 +55,8 @@ const recordCountEmpty = computed(() => (props.activity.record_count ?? 0) === 0
         <Users :size="16"/>
         {{ recordCountText }}
       </button>
-      <span class="text-base text-transparent transition-colors duration-150 group-hover:text-ink-5">편집</span>
+      <!-- self-end + leading-none: 단추 높이 가운데가 아니라 아래에 붙여, 카드 오른쪽·아래 여백을 같게 한다. -->
+      <span class="self-end leading-none text-base text-transparent transition-colors duration-150 group-hover:text-ink-5">편집</span>
     </div>
   </div>
 </template>
