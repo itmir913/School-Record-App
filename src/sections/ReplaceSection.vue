@@ -1,5 +1,5 @@
 ﻿<script setup>
-import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {useReplaceRuleStore} from '../stores/replaceRule'
 import {useAreaStore} from '../stores/area'
 import DiffView from '../components/DiffView.vue'
@@ -293,7 +293,7 @@ function resetWizard() {
 }
 
 // ── 마운트 ─────────────────────────────────────────────────
-onMounted(async () => {
+onActivated(async () => {
   // fetchAreas는 실패 시 다시 던진다. 잡지 않으면 미처리 rejection이 되고,
   // 화면에는 "등록된 영역이 없습니다"만 떠 읽기 실패와 데이터 없음이 구분되지 않는다.
   try {

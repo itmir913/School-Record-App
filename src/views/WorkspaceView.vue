@@ -45,6 +45,9 @@ const sectionMap = {
   update: UpdateSection,
 }
 
+// 컴포넌트 이름(<script setup>은 파일 이름)으로 고른다.
+const KEEP_ALIVE = ['SimilaritySection', 'InspectSection', 'ReplaceSection']
+
 const currentSection = computed(() => sectionMap[activeSection.value])
 
 onMounted(async () => {
@@ -113,12 +116,18 @@ onMounted(async () => {
       </div>
       <!-- 복원 뒤 sectionKey를 올려 다른 화면이 복원된 데이터를 새로 읽게 한다.
            스냅샷 화면 자신은 키를 고정해 복원 완료 안내가 사라지지 않게 한다. -->
-      <component
-          :is="currentSection"
-          :key="activeSection === 'snapshot' ? 'snapshot' : sectionKey"
-          @navigate="activeSection = $event"
-          @restored="sectionKey++"
-      />
+      <!-- 검증 결과를 만드는 화면(유사도·유의어 점검·치환)만 다른 화면에 다녀와도 상태를 기억한다.
+           결과는 그 시점의 사진이라 다시 검증하면 되고, 목록은 들어올 때마다(onActivated) 다시 읽는다.
+           다른 화면은 들어올 때 읽고 나갈 때 저장하는 일에 기대므로 넣지 않는다.
+           캐시는 key로 구분되므로 화면 이름을 key에 넣는다. 복원 뒤 sectionKey가 오르면 새로 만든다. -->
+      <KeepAlive :include="KEEP_ALIVE" :max="KEEP_ALIVE.length">
+        <component
+            :is="currentSection"
+            :key="activeSection === 'snapshot' ? 'snapshot' : `${activeSection}-${sectionKey}`"
+            @navigate="activeSection = $event"
+            @restored="sectionKey++"
+        />
+      </KeepAlive>
     </main>
   </div>
   </div>

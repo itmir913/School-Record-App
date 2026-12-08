@@ -1,5 +1,5 @@
 ﻿<script setup>
-import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {save} from '@tauri-apps/plugin-dialog'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
@@ -401,7 +401,7 @@ function resetWizard() {
 
 // ── 초기화 ────────────────────────────────────────────────────
 
-onMounted(() => {
+onActivated(() => {
   store.fetchGroups()
   // 영역을 못 불러오면 범위 선택이 비어 "영역이 없음"과 구분되지 않는다.
   areaStore.fetchAreas().catch(e => {

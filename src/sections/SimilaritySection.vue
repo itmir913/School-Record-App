@@ -3,7 +3,7 @@
  * 유사도 검증(Similarity) — #59. 단위·범위를 고르면 Rust(check_similarity)가 비슷한 기록의 그룹과 반복 표현을
  * 계산해 돌려주고, 이 화면은 두 슬라이더 기준으로 거르고 보여 준다. 계산·diff는 스토어를 거쳐 Rust가 한다.
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onActivated, onBeforeUnmount, ref, watch} from 'vue'
 import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -20,7 +20,7 @@ const sim = useSimilarityStore()
 const fileStore = useFileStore()
 // 영역 목록은 처음부터 모두 불러와 보여 준다. '특정 영역'을 고르면 비활성화가 풀린다.
 const loadError = ref('')
-onMounted(() => {
+onActivated(() => {
   areaStore.fetchAreas().catch(e => { loadError.value = '영역 목록을 불러오지 못했습니다: ' + String(e) })
   activityStore.fetchActivities().catch(e => { loadError.value = '활동 목록을 불러오지 못했습니다: ' + String(e) })
 })
@@ -310,6 +310,8 @@ async function exportExcel() {
   }
 }
 
+// 이 화면은 KeepAlive로 남는다(WorkspaceView). 다른 화면에 다녀와도 결과가 그대로이고,
+// 실제로 사라지는 때는 작업 화면을 떠날 때(파일을 닫거나 바꿀 때)뿐이다 — 그때 이전 파일의 결과를 지운다.
 onBeforeUnmount(() => sim.reset())
 </script>
 
