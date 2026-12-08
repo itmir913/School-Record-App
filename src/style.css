@@ -123,7 +123,7 @@ html {
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
   --c-line:         #84868a;
-  --c-line-soft:    color-mix(in srgb, var(--c-line) 65%, transparent);
+  --c-line-soft:    color-mix(in srgb, var(--c-line) 45%, transparent);
   --c-line-2:       #777b81;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
