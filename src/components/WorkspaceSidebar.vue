@@ -130,13 +130,13 @@ const navGroups = [
       {id: 'replace', label: '텍스트 치환(Replace)', icon: Replace},
       {id: 'inspect', label: '유의어 점검(Inspect)', icon: ScanSearch},
       {id: 'similarity', label: '유사도 검증(Similarity)', icon: Blend},
+      {id: 'checklist', label: '체크리스트(Checklist)', icon: ClipboardList},
     ],
   },
   {
     items: [
       {id: 'import', label: '가져오기(Import)', icon: Download},
       {id: 'export', label: '내보내기(Export)', icon: Upload},
-      {id: 'checklist', label: '체크리스트(Checklist)', icon: ClipboardList},
     ],
   },
 ]
