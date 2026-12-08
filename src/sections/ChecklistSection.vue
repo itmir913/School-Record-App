@@ -1,5 +1,5 @@
 ﻿<script setup>
-import {computed, onMounted, ref} from 'vue'
+import {computed, onActivated, ref} from 'vue'
 import {save} from '@tauri-apps/plugin-dialog'
 import {useAreaStore} from '../stores/area.js'
 import {useRecordStore} from '../stores/record.js'
@@ -34,9 +34,9 @@ const exportResult = ref(null)
 const exportError = ref('')
 const isNavigating = ref(false)
 
-// ── 초기 데이터 로드 ──────────────────────────────────────────
+// ── 데이터 로드 — KeepAlive로 남으므로 들어올 때마다 영역 목록을 다시 읽는다 ──────────────────────────────────────────
 
-onMounted(async () => {
+onActivated(async () => {
   try {
     await areaStore.fetchAreas()
   } catch (e) {
