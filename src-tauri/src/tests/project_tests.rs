@@ -304,3 +304,72 @@ fn test_open_project_succeeds_even_if_purge_fails() {
     drop(blocker);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+// ── 키 초기화는 DbState를 바꾸기 전에 (#101) ───────────────────
+//
+// 바꾼 뒤에 지우면 지우기가 실패했을 때 이전 파일의 키를 단 채 새 파일이 열린다.
+
+fn poison_crypto(crypto: &CryptoStateHandle) {
+    std::thread::scope(|s| {
+        let joined = s
+            .spawn(|| {
+                let _guard = crypto.lock().unwrap();
+                panic!("테스트용 뮤텍스 오염");
+            })
+            .join();
+        assert!(joined.is_err());
+    });
+    assert!(crypto.lock().is_err(), "뮤텍스가 오염되어야 한다");
+}
+
+#[test]
+fn test_open_project_key_clear_failure_leaves_previous_file_open() {
+    let dir = unique_temp_dir("open_clear_fails");
+    std::fs::create_dir(&dir).unwrap();
+    let first = dir.join("first.db");
+    let second = dir.join("second.db");
+    drop(crate::db::create_new(&first).unwrap());
+    drop(crate::db::create_new(&second).unwrap());
+
+    let db = DbState(Mutex::new(None));
+    let db_path = DbPathState(Mutex::new(None));
+    let crypto = crypto_state_with_key();
+    let cache = cache_with_plaintext();
+    open_project_impl(first.to_str().unwrap(), &db, &db_path, &crypto, &cache).unwrap();
+
+    poison_crypto(&crypto);
+    let err = open_project_impl(second.to_str().unwrap(), &db, &db_path, &crypto, &cache)
+        .expect_err("키를 지우지 못하면 열기는 실패해야 한다");
+
+    assert!(!err.is_empty());
+    assert_eq!(
+        db_path.0.lock().unwrap().as_deref(),
+        Some(first.as_path()),
+        "실패한 열기가 열린 파일 경로를 바꾸면 안 된다"
+    );
+
+    drop(db);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn test_new_project_key_clear_failure_removes_the_new_file() {
+    let dir = unique_temp_dir("new_clear_fails");
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("new.db");
+    let db = DbState(Mutex::new(None));
+    let db_path = DbPathState(Mutex::new(None));
+    let crypto = crypto_state_with_key();
+    let cache = cache_with_plaintext();
+    poison_crypto(&crypto);
+
+    let err = new_project_impl(path.to_str().unwrap(), "0.2.13", &db, &db_path, &crypto, &cache)
+        .expect_err("키를 지우지 못하면 새 파일 만들기는 실패해야 한다");
+
+    assert!(!err.is_empty());
+    assert!(!path.exists(), "만들다 만 파일을 남기면 안 된다");
+    assert!(db.0.lock().unwrap().is_none(), "DbState는 그대로여야 한다");
+    assert!(db_path.0.lock().unwrap().is_none());
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
