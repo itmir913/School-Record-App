@@ -218,3 +218,83 @@ pub struct InspectRecord {
     pub number: i64,
     pub content: String,
 }
+
+// ── 치환 규칙·유의어 일괄 추가(#76) ─────────────────────────────
+// 계획: docs/plans/issue-76-rule-import.md §2. 기존 ReplaceRule(snake_case)·ReplacePreviewItem과
+// 이름을 겹치지 않게 RuleImport*/SynonymImport*로 시작한다.
+
+/// 파일 한 행. `row`는 파일 행 번호(머리글 = 1), 나머지는 원문 문자열(매핑 안 한 열은 빈 문자열).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleImportRow {
+    pub row: i64,
+    pub old_text: String,
+    pub new_text: String,
+    pub is_regex: String,
+    pub enabled: String,
+    pub priority: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SynonymImportRow {
+    pub row: i64,
+    pub group: String,
+    pub word: String,
+}
+
+/// `add`·`update`·`same` = 항목(규칙·그룹) 수, `error` = 오류 행 수, `blank` = 모든 칸이 빈 행 수.
+#[derive(Serialize, Default, Clone, Debug, PartialEq)]
+pub struct ImportSummary {
+    pub add: usize,
+    pub update: usize,
+    pub same: usize,
+    pub error: usize,
+    pub blank: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct ImportPreview<T> {
+    pub items: Vec<T>,
+    pub summary: ImportSummary,
+}
+
+/// 값은 저장될 값(빈 칸 기본값·유지값·매겨질 우선순위 반영). 해석에 실패한 칸은 None.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleImportItem {
+    pub row_label: String,
+    pub status: &'static str,
+    pub old_text: String,
+    pub new_text: String,
+    pub is_regex: Option<bool>,
+    pub enabled: Option<bool>,
+    pub priority: Option<i64>,
+    pub changes: Vec<String>,
+    pub warnings: Vec<String>,
+    pub message: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SynonymImportItem {
+    pub row_label: String,
+    pub status: &'static str,
+    pub group: String,
+    /// 저장 후 그 그룹의 전체 단어(기존 + 추가)
+    pub words: Vec<String>,
+    /// 이번에 더해질 단어
+    pub added: Vec<String>,
+    pub warnings: Vec<String>,
+    pub message: Option<String>,
+}
+
+/// `skipped` = 그 저장 시점의 오류 행 수.
+#[derive(Serialize, Default, Clone, Debug, PartialEq)]
+pub struct ImportResult {
+    pub added: usize,
+    pub updated: usize,
+    pub same: usize,
+    pub skipped: usize,
+    pub blank: usize,
+}
