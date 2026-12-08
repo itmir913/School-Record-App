@@ -80,7 +80,7 @@ html {
      - 표의 열 머리에는 쓰지 않는다. 그 자리는 불투명하게 남긴다. */
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
-  --c-glass-edge:        rgb(255 255 255 / 8%);
+  --c-glass-edge:        rgb(255 255 255 / 14%);
   --c-glass-edge-strong: rgb(255 255 255 / 44%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
@@ -160,7 +160,7 @@ html {
 
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
-  --c-glass-edge:        rgb(24 30 60 / 9%);
+  --c-glass-edge:        rgb(24 30 60 / 16%);
   --c-glass-edge-strong: rgb(24 30 60 / 59%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
