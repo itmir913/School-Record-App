@@ -186,7 +186,11 @@ const current = computed(() => groups.value[Math.min(selectedGroup.value, groups
 const currentEntries = computed(() => {
   const g = current.value
   if (!g) return []
-  return [{...g.rep, isRep: true}, ...g.members]
+  // 대표의 강조는 그룹 전원과 맞춘 것이다. 기준에 걸러져 안 보이는 학생과만 겹친 구간은 칠하지 않는다
+  // — 칠하면 아래 어느 기록에도 없는 구간이 강조된 것처럼 보인다.
+  const shown = new Set(g.members.flatMap(m => m.parts.flatMap(p => p.segs.map(s => s.cluster))))
+  const repParts = g.rep.parts.map(p => ({...p, segs: p.segs.map(s => (s.cluster == null || shown.has(s.cluster) ? s : {...s, cluster: null}))}))
+  return [{...g.rep, parts: repParts, isRep: true}, ...g.members]
 })
 
 // ── 반복 표현 ───────────────────────────────────
