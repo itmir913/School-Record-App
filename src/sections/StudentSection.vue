@@ -1,9 +1,12 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {GraduationCap, Pencil, Plus, TableProperties, Users} from '@lucide/vue'
+import {Eye, GraduationCap, Pencil, Plus, TableProperties, Users} from '@lucide/vue'
 import {useStudentStore} from '../stores/student'
 import StudentModal from '../components/StudentModal.vue'
 import StudentBulkImportModal from '../components/StudentBulkImportModal.vue'
+import StudentOverviewModal from "../components/StudentOverviewModal.vue"
+
+const overviewId = ref(null)
 
 const studentStore = useStudentStore()
 
@@ -283,7 +286,7 @@ async function handleDeleted() {
                 </template>
                 <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="narrow ? 'bg-base w-[20%]' : 'w-2/5'">번호</th>
                 <th class="text-base font-semibold text-ink-4 text-left px-4 py-3 border-b border-line" :class="{'bg-base': narrow}">이름</th>
-                <th class="w-15 px-4 py-3 border-b border-line" :class="{'bg-base': narrow}"><span class="sr-only">수정</span></th>
+                <th class="w-24 px-4 py-3 border-b border-line" :class="{'bg-base': narrow}"><span class="sr-only">수정</span></th>
               </tr>
               </thead>
               <tbody v-for="group in block.groups" :key="groupKey(group)">
@@ -304,7 +307,17 @@ async function handleDeleted() {
                 </template>
                 <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
                 <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
-                <td class="text-right w-12 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">
+                <td class="text-right w-24 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">
+                  <div class="flex justify-end gap-1">
+                  <button
+                      type="button"
+                      class="btn-ghost-sm"
+                      :aria-label="`${student.name} 학생 전체 기록 보기`"
+                      title="전체 기록 보기"
+                      @click="overviewId = student.id"
+                  >
+                    <Eye :size="16" aria-hidden="true"/>
+                  </button>
                   <button
                       type="button"
                       class="btn-ghost-sm"
@@ -313,6 +326,7 @@ async function handleDeleted() {
                   >
                     <Pencil :size="16" aria-hidden="true"/>
                   </button>
+                  </div>
                 </td>
               </tr>
               </tbody>
@@ -334,6 +348,13 @@ async function handleDeleted() {
           @imported="studentStore.fetchStudents().catch(() => {})"
       />
     </transition>
+
+    <StudentOverviewModal
+        v-if="overviewId != null"
+        :students="studentStore.students"
+        :start-id="overviewId"
+        @close="overviewId = null"
+    />
 
     <!-- 학생 추가/수정 모달 -->
     <transition

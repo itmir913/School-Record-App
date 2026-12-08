@@ -60,6 +60,7 @@ fn main() {
             get_activity_records,
             check_similarity,
             diff_records,
+            get_student_overview,
             write_bytes_file,
             paths_exist,
             create_snapshot,
