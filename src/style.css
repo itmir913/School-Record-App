@@ -550,18 +550,20 @@ input[type="password"]::-ms-clear {
   @apply bg-surface border border-line mb-4;
   border-radius: var(--radius-card);
   scroll-margin-top: 0;
+  /* 모서리는 카드가 자른다. clip은 hidden과 달리 스크롤 컨테이너를 만들지 않아 머리의 sticky가 산다. */
+  overflow: clip;
 }
 /* 좁은 폭: 1열, 목차 없음, 표 하나. sticky 머리가 없으니 모서리는 잘라도 된다. */
 .roster-body.is-narrow { grid-template-columns: minmax(0, 1fr); }
 .roster-body.is-narrow .roster-card { @apply overflow-hidden; }
 /* 머리는 카드 테두리 안쪽에 놓고 아래 변만 긋는다. 예전엔 margin -1px로 카드 테두리 위에 겹쳤는데,
  * 배율 125% 등에서 테두리는 0.8px로 그려지고 margin은 1px 그대로라 머리가 좌우로 삐져나왔다.
- * 고정된 동안 카드 위 테두리가 올라가 사라지므로 위 변은 그림자 한 줄로 대신한다. */
+ * 머리 자신은 모서리를 둥글리지 않는다 — 둥글리면 고정된 동안 모서리 틈으로 아래 행이 비친다.
+ * 둥근 모서리는 카드의 overflow: clip이 맡는다. 고정된 동안 사라지는 위 변은 그림자 한 줄로 대신한다. */
 .roster-card-head {
-  @apply sticky top-0 z-[1] border-b border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  @apply sticky top-0 z-10 border-b border-line text-base font-semibold text-ink-2 px-4 py-2.5;
   background-color: var(--c-base);
   box-shadow: 0 -1px 0 var(--c-line);
-  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
 }
 
 /* 카드. 글자가 놓이는 면이라 불투명하다. */
