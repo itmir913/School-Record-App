@@ -19,10 +19,10 @@ onMounted(() => {
 
 <style>
 .page-fade-enter-active {
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.6s;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0.1s;
 }
 .page-fade-leave-active {
-  transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .page-fade-enter-from,
 .page-fade-leave-to {
