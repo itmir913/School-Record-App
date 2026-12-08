@@ -24,7 +24,7 @@ const props = defineProps({
   /* 비워 두면 .modal-container의 상한(min(95vh, calc(100vh - 3rem)))을 쓴다.
      모달마다 다른 값을 주지 말 것 — 80·85·88vh가 섞여 있던 것을 한 값으로 모았다. */
   maxHeight: { type: String, default: null },
-  /** 높이 고정. 목록이 비동기로 차는 동안 모달이 출렁이는 것을 막을 때만 쓴다. */
+  /** 높이 고정. 목록이 비동기로 차는 동안 모달이 출렁이는 것을 막을 때, 일괄 추가 모달처럼 화면을 꽉 채울 때 쓴다(상한은 그대로 걸린다). */
   height:    { type: String, default: null },
   /** 오버레이에 더할 클래스. 모달 위에 뜨는 모달의 겹침 순서(z-index)에 쓴다. */
   overlayClass: { type: String, default: '' },

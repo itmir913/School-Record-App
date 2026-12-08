@@ -37,13 +37,15 @@ export function decodeCsvBytes(buffer: ArrayBuffer): string {
  * 섞인다. 첫 글자에서 연 따옴표가 파일 끝까지 닫히지 않으면 같은 일이 생기므로
  * 조용히 넘기지 않고 연 위치를 알려주며 실패한다.
  *
- * 따옴표 밖의 빈 줄(공백뿐인 줄 포함)은 건너뛴다.
+ * 따옴표 밖의 빈 줄(공백뿐인 줄 포함)도 행으로 남긴다. 버리면 그 뒤 행의 번호가
+ * 파일과 어긋나 오류 안내가 엉뚱한 행을 가리킨다. 거를지는 쓰는 쪽이 정한다.
+ * 파일 끝의 개행 하나는 행을 만들지 않는다.
  */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
-  // 이 행에서 읽은 원문. 빈 줄 판정에만 쓴다.
+  // 이 행에서 읽은 원문. 마지막 줄에 개행이 없는지 판정에만 쓴다.
   let raw = ''
   let inQuotes = false
   let atFieldStart = true
@@ -53,7 +55,7 @@ export function parseCsv(text: string): string[][] {
 
   const endRecord = () => {
     row.push(field)
-    if (raw.trim() !== '') rows.push(row)
+    rows.push(row)
     row = []
     field = ''
     raw = ''
@@ -135,33 +137,115 @@ export function cellValue(v: any): string {
   return String(v)
 }
 
-// 뒤쪽 빈 칸이 생략된 행을 헤더 길이만큼 채운다.
-function padToHeader(rows: string[][]): string[][] {
-  if (rows.length > 1) {
-    const headerLen = rows[0].length
-    for (let i = 1; i < rows.length; i++) {
-      while (rows[i].length < headerLen) rows[i].push('')
-    }
-  }
-  return rows
+/** 머리글·별칭 비교용 정규화: 소문자, 공백 제거. */
+export function normalizeHeader(h: unknown): string {
+  return String(h ?? '').toLowerCase().replace(/\s/g, '')
 }
 
-/** xlsx 첫 시트를 행 배열로 읽는다. exceljs가 못 읽는 파일은 SheetJS로 다시 읽는다. */
+/**
+ * 머리글을 보고 필드별 열 번호를 고른다. 못 찾은 필드는 null. 같은 필드에 맞는 열이
+ * 여럿이면 왼쪽 열을 쓴다. 가져오기 화면들이 모두 이 규칙 하나로 열을 알아본다 —
+ * 화면마다 따로 두면 같은 머리글이 화면마다 다르게 인식된다.
+ */
+export function detectColumns(headers: readonly unknown[], aliases: Record<string, readonly string[]>): Record<string, number | null> {
+  const map: Record<string, number | null> = {}
+  const norm: Record<string, string[]> = {}
+  for (const [k, list] of Object.entries(aliases)) {
+    map[k] = null
+    norm[k] = list.map(normalizeHeader)
+  }
+  headers.forEach((header, idx) => {
+    const h = normalizeHeader(header)
+    if (h === '') return
+    for (const k of Object.keys(norm)) {
+      if (map[k] === null && norm[k].includes(h)) map[k] = idx
+    }
+  })
+  return map
+}
+
+/** 모든 칸이 비었거나 공백뿐인 행. */
+export function isBlankRow(row: readonly unknown[]): boolean {
+  return row.every(v => v == null || String(v).trim() === '')
+}
+
+/**
+ * xlsx 첫 시트를 행 배열로 읽는다. exceljs가 못 읽는 파일은 SheetJS로 다시 읽는다.
+ *
+ * **`rows[i]`는 시트의 i+1행이다.** 빈 행도 자리를 지킨다(빈 배열). 건너뛰면 그 뒤
+ * 행의 번호가 시트와 어긋난다. 짧은 행 채우기와 앞뒤 빈 행 정리는 `readSheet`가 한다.
+ */
 export async function loadXlsxRows(buffer: ArrayBuffer): Promise<string[][]> {
+  let rows: string[][]
   try {
     const workbook = new Workbook()
     await workbook.xlsx.load(buffer)
     const worksheet = workbook.worksheets[0]
-    const rows: string[][] = []
-    worksheet.eachRow((row) => {
-      rows.push((row.values as unknown[]).slice(1).map(cellValue))
+    rows = []
+    // includeEmpty 없이도 행 번호로 자리를 잡으므로 사이의 빈 행이 빠지지 않는다.
+    worksheet.eachRow((row, n) => {
+      rows[n - 1] = (row.values as unknown[]).slice(1).map(cellValue)
     })
-    return padToHeader(rows)
   } catch {
-    // 한셀 등 비표준 xlsx 폴백
-    const wb = XLSX.read(buffer, {type: 'array'})
-    const ws = wb.Sheets[wb.SheetNames[0]]
-    const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {header: 1, defval: ''})
-    return padToHeader(raw.map(row => row.map(v => (v === null || v === undefined) ? '' : String(v))))
+    rows = sheetJsRows(buffer)
   }
+  for (let i = 0; i < rows.length; i++) rows[i] ??= []
+  return rows
+}
+
+/**
+ * 한셀 등 exceljs가 못 읽는 xlsx의 폴백. 시트 범위가 1행보다 아래에서 시작하면
+ * 그만큼 빈 행을 앞에 붙여 `rows[i]` = i+1행을 지킨다.
+ */
+export function sheetJsRows(buffer: ArrayBuffer): string[][] {
+  const wb = XLSX.read(buffer, {type: 'array'})
+  const ws = wb.Sheets[wb.SheetNames[0]]
+  const ref = ws['!ref']
+  if (!ref) return []
+  const start = XLSX.utils.decode_range(ref).s.r
+  const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {header: 1, defval: '', blankrows: true})
+  const lead: string[][] = Array.from({length: start}, () => [])
+  return lead.concat(raw.map(row => row.map(v => (v === null || v === undefined) ? '' : String(v))))
+}
+
+/** 읽은 표. `rows[0]`이 머리글이고, `firstRow`는 그 머리글의 파일 행 번호(1부터)다. */
+export interface SheetTable {
+  rows: string[][]
+  firstRow: number
+}
+
+/**
+ * CSV·xlsx 파일을 표로 읽는다. 가져오기 화면들이 모두 이것을 쓴다.
+ *
+ * - 첫 비지 않은 행을 머리글로 본다. 그 앞의 빈 행은 버리되 `firstRow`로 위치를 남긴다.
+ * - 머리글 뒤의 빈 행은 **버리지 않는다** — 데이터 행 i(0부터)는 파일의 `firstRow + 1 + i`행이다.
+ *   거를지는 쓰는 쪽이 정한다. 파일 끝의 빈 행만 떼어낸다(엑셀이 서식만 남긴 행).
+ * - 짧은 행은 머리글 길이만큼 빈 칸으로 채운다.
+ */
+export async function readSheet(buffer: ArrayBuffer, ext: string): Promise<SheetTable> {
+  const all = ext === 'csv' ? parseCsv(decodeCsvBytes(buffer)) : await loadXlsxRows(buffer)
+  let end = all.length
+  while (end > 0 && isBlankRow(all[end - 1])) end--
+  let start = 0
+  while (start < end && isBlankRow(all[start])) start++
+  const rows = all.slice(start, end)
+  if (rows.length > 0) {
+    const headerLen = rows[0].length
+    for (const r of rows) while (r.length < headerLen) r.push('')
+  }
+  return {rows, firstRow: start + 1}
+}
+
+/**
+ * exceljs가 만든 버퍼를 base64로 바꾼다. 파일 쓰기(write_bytes_file)는 base64를 받는다.
+ * 큰 파일에서 String.fromCharCode(...전체)는 인자 수 한도를 넘으므로 나눠서 붙인다.
+ */
+export function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  const chunk = 8192
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
 }

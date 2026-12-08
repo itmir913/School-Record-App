@@ -10,7 +10,7 @@ import {useStudentStore} from '../stores/student.js'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
-import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
+import {detectColumns, parseCsv, readSheet} from '../services/spreadsheet'
 
 const props = defineProps({
   area: {type: Object, required: true},
@@ -154,14 +154,7 @@ async function downloadSample() {
 }
 
 function autoDetectColMap(headers) {
-  const map = {grade: null, classNum: null, number: null, name: null}
-  headers.forEach((header, idx) => {
-    const h = header.toLowerCase().replace(/\s/g, '')
-    for (const [field, aliases] of Object.entries(COL_ALIASES)) {
-      if (map[field] === null && aliases.includes(h)) map[field] = idx
-    }
-  })
-  return map
+  return detectColumns(headers, COL_ALIASES)
 }
 
 async function processFile(file) {
@@ -178,12 +171,7 @@ async function processFile(file) {
   const reader = new FileReader()
   reader.onload = async (ev) => {
     try {
-      let rows
-      if (ext === 'csv') {
-        rows = parseCsv(decodeCsvBytes(ev.target.result))
-      } else {
-        rows = await loadXlsxRows(ev.target.result)
-      }
+      const {rows} = await readSheet(ev.target.result, ext)
 
       if (rows.length < 2) {
         excelError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'

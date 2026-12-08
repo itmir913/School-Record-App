@@ -28,7 +28,10 @@ function verticalPadding(el) {
 function cellOverhead(input) {
   const td = input.closest('td')
   if (!td) return 0
-  let extra = verticalPadding(td)
+  // 입력칸 자신의 위아래 바깥 여백(mb-1.5)도 행 높이에 들어간다. 빼면 3)의 픽셀 올림이
+  // 그만큼 어긋나 배율 125%·150%에서 행 경계가 다시 반 픽셀에 걸린다(6px × 1.25 = 7.5).
+  const ics = getComputedStyle(input)
+  let extra = verticalPadding(td) + parseFloat(ics.marginTop) + parseFloat(ics.marginBottom)
   for (const child of td.children) {
     if (child !== input) extra += child.offsetHeight
   }
@@ -42,10 +45,7 @@ function naturalHeight(el) {
   return el.scrollHeight + (el.offsetHeight - el.clientHeight)
 }
 
-function syncRowHeights(tr) {
-  const inputs = Array.from(tr.querySelectorAll('.cell-input'))
-  if (!inputs.length) return
-
+function fitInputs(tr, inputs) {
   // 1) 모든 셀을 내용에 맞는 자연 높이로 되돌린 뒤 가장 큰 값을 찾는다.
   let target = Math.max(...inputs.map(naturalHeight))
 
@@ -60,22 +60,50 @@ function syncRowHeights(tr) {
     target = Math.max(target, needed)
   }
 
-  // 3) 행 높이(셀 + td 여백)를 화면 픽셀 단위로 올림한다. 소수 픽셀 높이가 쌓이면 행 경계가
-  //    픽셀 사이에 걸려, 틀고정 열의 1px 구분선이 스크롤 위치에 따라 흐려지거나 사라진다.
-  const dpr = window.devicePixelRatio || 1
-  const overhead = cellOverhead(inputs[0])
-  target = Math.ceil((target + overhead) * dpr - 0.01) / dpr - overhead
-
   inputs.forEach(el => { el.style.height = target + 'px' })
+  alignRowToDevicePixel(tr)
 }
 
+/**
+ * 3) 행 높이를 화면 픽셀 단위로 올린다. 소수 픽셀 높이가 쌓이면 행 경계가 픽셀 사이에 걸려,
+ *    틀고정 열의 1px 구분선이 스크롤 위치에 따라 흐려지거나 사라진다.
+ *    셀 높이로 계산하지 않고 **실제 행을 재서 행 자체의 높이(tr height = 최소 높이)로 맞춘다.**
+ *    학생 이름 칸이 활동 칸보다 높아 그 칸이 행 높이를 정하는 경우, 입력칸이 없는 행(활동 열이
+ *    모두 접힘)도 같이 맞추기 위해서다.
+ *    높이가 아니라 **표 위쪽부터 잰 행의 아래 경계**를 맞춘다. 레이아웃 값은 1/64px 단위라
+ *    배율 125%에서 35.2px 같은 값이 정확히 안 되고, 높이만 맞추면 그 오차가 행마다 쌓인다.
+ */
+function alignRowToDevicePixel(tr) {
+  const table = tr.closest('table')
+  if (!table) return
+  const dpr = window.devicePixelRatio || 1
+  const r = tr.getBoundingClientRect()
+  const top = r.top - table.getBoundingClientRect().top
+  const target = Math.ceil((top + r.height) * dpr - 0.01) / dpr - top
+  if (target - r.height < 0.001) return
+  tr.style.height = target + 'px'
+}
+
+function syncRowHeights(tr) {
+  // 이전에 맞춰 둔 행 높이(입력칸이 없던 때의 것)는 걷어내고 다시 잰다.
+  tr.style.height = ''
+  const inputs = Array.from(tr.querySelectorAll('.cell-input'))
+  if (!inputs.length) {
+    alignRowToDevicePixel(tr)
+    return
+  }
+  fitInputs(tr, inputs)
+}
+
+// 머리 행은 CSS(줄 높이 정수 px 올림)가 맡는다.
 function syncAllRows() {
-  document.querySelectorAll('.record-table tr').forEach(syncRowHeights)
+  document.querySelectorAll('.record-table tbody tr').forEach(syncRowHeights)
 }
 
 // 셀높이 고정(compact)일 때는 인라인 높이를 걷어내 CSS의 max-h가 적용되게 한다.
 function clearAllRowHeights() {
   document.querySelectorAll('.cell-input').forEach(el => { el.style.height = '' })
+  document.querySelectorAll('.record-table tbody tr').forEach(tr => { tr.style.height = '' })
 }
 
 export function useGridReflow({sources, compact, observe}) {

@@ -5,11 +5,13 @@ import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import {
   Check,
+  ChevronRight,
   FileDown,
   Loader2,
   Plus,
   RefreshCw,
   ScanSearch,
+  TableProperties,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -21,6 +23,9 @@ import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
+import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
+import {SYNONYM_IMPORT_SPEC} from '../data/ruleImport'
+import {exportSynonyms, saveSynonymSample} from '../services/ruleExport'
 
 const store = useSynonymStore()
 const areaStore = useAreaStore()
@@ -29,6 +34,20 @@ const fileStore = useFileStore()
 // ── 단계 ─────────────────────────────────────────────────────
 
 const step = ref(1)
+
+// ── 일괄 추가·내보내기(#76) ─────────────────────────────
+// Step 1에서만 쓴다. 뒤 단계는 이미 고른 그룹으로 점검을 진행 중이다.
+const bulkVisible = ref(false)
+const groupExportMsg = ref(null) // {ok, text}
+async function exportGroups() {
+  groupExportMsg.value = null
+  try {
+    const path = await exportSynonyms(store.groups, fileStore.writeBytesFile)
+    if (path) groupExportMsg.value = {ok: true, text: `유의어 그룹 ${store.groups.length}개를 내보냈습니다 — ${path.split(/[\\/]/).pop()}`}
+  } catch (e) {
+    groupExportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
+  }
+}
 
 function buildBeforeText(content, detectedWords) {
   let result = content
@@ -400,7 +419,31 @@ onMounted(() => {
         <h2 class="page-title">유의어 점검(Inspect)</h2>
         <p class="page-desc">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <button type="button" class="btn-secondary" :disabled="step !== 1"
+            :title="step !== 1 ? '유의어는 Step 1에서 관리합니다' : undefined"
+            @click="bulkVisible = true">
+          <TableProperties :size="16"/>
+          일괄 추가
+        </button>
+        <button type="button" class="btn-secondary" :disabled="step !== 1 || !store.groups.length"
+            :title="step !== 1 ? '유의어는 Step 1에서 관리합니다' : undefined"
+            @click="exportGroups">
+          <FileDown :size="16"/>
+          내보내기
+        </button>
+      </div>
     </div>
+
+    <RuleBulkImportModal
+        v-if="bulkVisible"
+        kind="synonym"
+        :spec="SYNONYM_IMPORT_SPEC"
+        :preview="store.previewImport"
+        :commit="store.importSynonyms"
+        :save-sample="saveSynonymSample"
+        @close="bulkVisible = false"
+    />
 
     <WizardLayout
         :stepCount="3"
@@ -414,8 +457,55 @@ onMounted(() => {
 
       <!-- ─── Step 1: 유의어 그룹 관리 ─────────────────────── -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+        <!-- 좁은 화면에서는 제목 아래로 단추가 쌓인다 -->
+        <div class="flex flex-col gap-3 mb-6 md:flex-row md:items-start md:justify-between md:gap-4">
+          <div>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
+            <p class="text-base text-ink-4 m-0">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button"
+                class="btn-secondary"
+                :disabled="store.loading || !!store.error"
+                @click="showAddGroup = true"
+            >
+              <Plus :size="15"/>
+              그룹 추가
+            </button>
+            <button type="button"
+                class="btn-secondary relative"
+                :disabled="isUpdatingSynonyms || store.loading"
+                title="새로 추가된 기본 유의어 그룹을 반영합니다"
+                @click="onApplySynonymUpdate"
+            >
+              <span v-if="store.needsSynonymUpdate"
+                    class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
+              <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingSynonyms }"/>
+              기본 유의어 갱신
+            </button>
+          </div>
+        </div>
+        <!-- 새 그룹 입력(단추는 제목 오른쪽). 목록이 길어도 눈에 띄게 목록 위에 연다 -->
+        <div v-if="showAddGroup" class="mb-4">
+          <div class="flex gap-2 items-center">
+            <input
+                v-model="newGroupName"
+                class="ui-input flex-1 w-auto"
+                aria-label="새 그룹 이름"
+                placeholder="새 그룹 이름"
+                @keydown.enter="submitNewGroup"
+                @keydown.esc="showAddGroup = false; addGroupError = ''"
+                autofocus
+            />
+            <button type="button" class="btn-primary" @click="submitNewGroup">
+              <Plus :size="13"/>
+              생성
+            </button>
+            <button type="button" class="btn-secondary" @click="showAddGroup = false; addGroupError = ''">취소</button>
+          </div>
+          <p v-if="addGroupError" role="alert" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
+        </div>
+        <div v-if="groupExportMsg" :role="groupExportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="groupExportMsg.ok ? 'msg-success' : 'msg-error'">{{ groupExportMsg.text }}</div>
 
         <!-- 로딩 -->
         <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">
@@ -431,19 +521,20 @@ onMounted(() => {
           <!-- 그룹·단어 삭제 에러 -->
           <div v-if="removeError" role="alert" class="msg-error mb-3">{{ removeError }}</div>
 
-          <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0 mb-4">
+          <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0">
             아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.
           </p>
           <!-- 그룹 카드 목록 -->
-          <div class="flex flex-col gap-4 mb-6">
+          <div class="flex flex-col gap-4">
             <div v-for="group in store.groups" :key="group.id"
                  class="card flex flex-col gap-3">
 
-              <!-- 그룹 헤더 -->
-              <div class="flex items-center gap-3">
+              <!-- 그룹 헤더. 행간만큼 글자가 내려앉는다 — 치환 규칙 목록 제목과 같이 당겨
+                   글자 위 여백을 왼쪽 여백(p-6)과 맞춘다(실측). -->
+              <div class="flex items-center gap-3 -mt-[5px]">
                 <!-- 개수는 제목에 붙인다 — 단추 옆에 두면 높이가 달라 어긋나 보인다. -->
                 <span class="flex flex-1 min-w-0 items-center gap-2">
-                  <span class="text-base font-semibold text-ink truncate" :title="group.name">{{ group.name }}</span>
+                  <span class="text-lg font-semibold text-ink-4 truncate" :title="group.name">{{ group.name }}</span>
                   <!-- badge: 유의어 수 뱃지 --><span class="badge shrink-0 tabular-nums">{{ group.items.length }}개</span>
                 </span>
                 <template v-if="confirmingGroupId === group.id">
@@ -454,12 +545,13 @@ onMounted(() => {
                 <button
                     v-else
                     type="button"
-                    class="btn-danger"
+                    class="btn-ghost-sm text-red"
+                    :aria-expanded="confirmingGroupId === group.id"
                     @click="askDeleteGroup(group.id)"
+                    title="그룹 삭제"
                     :aria-label="`그룹 삭제: ${group.name}`"
                 >
-                  <Trash2 :size="14" aria-hidden="true"/>
-                  그룹 삭제
+                  <Trash2 :size="15" aria-hidden="true"/>
                 </button>
               </div>
 
@@ -499,15 +591,18 @@ onMounted(() => {
                 </button>
               </div>
 
-              <!-- 유의어 일괄 등록 -->
-              <details class="border-t border-line pt-2.5">
-                <summary class="text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
-                  유의어 일괄 등록
+              <!-- 유의어 일괄 추가 -->
+              <details class="group border-t border-line pt-2.5">
+                <!-- 화살표는 가져오기 Step 0 접기·펼치기와 같은 모양(열리면 90° 돈다).
+                     닫혀 있으면 이 줄이 카드 끝이다 — 행간만큼 남는 아래 여백을 당겨 카드 여백(p-6)과 맞춘다(실측). -->
+                <summary class="-mb-1 group-open:mb-0 flex items-center text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                  유의어 일괄 추가
+                  <ChevronRight :size="14" aria-hidden="true" class="shrink-0 ml-1.5 transition-transform duration-200 group-open:rotate-90"/>
                 </summary>
                 <div class="flex flex-col gap-2 mt-3">
                   <textarea
                       class="ui-input h-auto py-2 min-h-[80px] resize-y"
-                      :aria-label="`유의어 일괄 등록: ${group.name}`"
+                      :aria-label="`유의어 일괄 추가: ${group.name}`"
                       placeholder="줄바꿈 또는 쉼표로 구분하여 여러 단어를 입력하세요"
                       :value="getCsvInput(group.id)"
                       @input="setCsvInput(group.id, $event.target.value)"
@@ -523,55 +618,6 @@ onMounted(() => {
                 </div>
               </details>
 
-            </div>
-          </div>
-
-          <!-- 그룹 추가 -->
-          <div class="mt-1">
-            <template v-if="showAddGroup">
-              <div class="flex gap-2 items-center">
-                <input
-                    v-model="newGroupName"
-                    class="ui-input flex-1 w-auto"
-                    aria-label="새 그룹 이름"
-                    placeholder="새 그룹 이름"
-                    @keydown.enter="submitNewGroup"
-                    @keydown.esc="showAddGroup = false; addGroupError = ''"
-                    autofocus
-                />
-                <button type="button"
-                    class="btn-primary"
-                    @click="submitNewGroup"
-                >
-                  <Plus :size="13"/>
-                  생성
-                </button>
-                <button type="button"
-                    class="btn-secondary"
-                    @click="showAddGroup = false; addGroupError = ''"
-                >취소</button>
-              </div>
-              <p v-if="addGroupError" role="alert" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
-            </template>
-            <div v-else class="flex items-center gap-2">
-              <button type="button"
-                  class="btn-secondary"
-                  @click="showAddGroup = true"
-              >
-                <Plus :size="15"/>
-                그룹 추가
-              </button>
-              <button type="button"
-                  class="btn-secondary relative"
-                  :disabled="isUpdatingSynonyms"
-                  title="새로 추가된 기본 유의어 그룹을 반영합니다"
-                  @click="onApplySynonymUpdate"
-              >
-                <span v-if="store.needsSynonymUpdate"
-                      class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
-                <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingSynonyms }"/>
-                기본 유의어 갱신
-              </button>
             </div>
           </div>
 

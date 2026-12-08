@@ -13,7 +13,7 @@ pub fn get_synonym_groups_impl(conn: &Connection) -> Result<Vec<SynonymGroupFull
             "SELECT sg.id, sg.name, sg.created_at, si.id, si.word
              FROM SynonymGroup sg
              LEFT JOIN SynonymItem si ON sg.id = si.group_id
-             ORDER BY sg.id, si.word",
+             ORDER BY sg.name, sg.id, si.word",
         )
         .map_err(|e| e.to_string())?;
 

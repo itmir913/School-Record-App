@@ -7,7 +7,7 @@ import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
-import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
+import {detectColumns, parseCsv, readSheet} from '../services/spreadsheet'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 
@@ -36,6 +36,9 @@ const allMapped = computed(() =>
     Object.values(colMap.value).every(v => v !== null)
 )
 
+// 데이터 첫 행의 파일 행 번호. 오류 행 안내가 파일과 같은 번호를 쓰게 한다.
+const dataFirstRow = ref(2)
+
 // 전체 파싱 결과 (allMapped일 때만 계산)
 const parsedRows = computed(() => {
   if (!allMapped.value || rawData.value.length === 0) return []
@@ -57,7 +60,7 @@ const parsedRows = computed(() => {
     if (!name) errs.push('이름 없음')
     result.push({
       grade, classNum, number, name,
-      _row: i + 2,
+      _row: dataFirstRow.value + i,
       _error: errs.length > 0 ? errs.join(', ') : null,
     })
   })
@@ -71,7 +74,7 @@ const errorRows = computed(() => parsedRows.value.filter(r => r._error))
 const livePreviewRows = computed(() => {
   if (rawData.value.length === 0) return []
   return rawData.value.slice(0, 4).map((row, i) => ({
-    _row: i + 2,
+    _row: dataFirstRow.value + i,
     grade: colMap.value.grade !== null ? row[colMap.value.grade] : null,
     classNum: colMap.value.classNum !== null ? row[colMap.value.classNum] : null,
     number: colMap.value.number !== null ? row[colMap.value.number] : null,
@@ -153,12 +156,7 @@ function processFile(file) {
   const reader = new FileReader()
   reader.onload = async (ev) => {
     try {
-      let rows
-      if (ext === 'csv') {
-        rows = parseCsv(decodeCsvBytes(ev.target.result))
-      } else {
-        rows = await loadXlsxRows(ev.target.result)
-      }
+      const {rows, firstRow} = await readSheet(ev.target.result, ext)
 
       if (rows.length < 2) {
         parseError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'
@@ -167,6 +165,7 @@ function processFile(file) {
 
       rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
       rawData.value = rows.slice(1)
+      dataFirstRow.value = firstRow + 1
       autoDetectColumns()
     } catch (err) {
       parseError.value = '파일을 파싱하는 중 오류가 발생했습니다: ' + err.message
@@ -189,16 +188,7 @@ function resetFile() {
 }
 
 function autoDetectColumns() {
-  const map = {grade: null, classNum: null, number: null, name: null}
-  rawHeaders.value.forEach((header, idx) => {
-    const h = header.toLowerCase().replace(/\s/g, '')
-    for (const [field, aliases] of Object.entries(COL_ALIASES)) {
-      if (map[field] === null && aliases.includes(h)) {
-        map[field] = idx
-      }
-    }
-  })
-  colMap.value = map
+  colMap.value = detectColumns(rawHeaders.value, COL_ALIASES)
 }
 
 async function doImport() {
@@ -226,7 +216,9 @@ async function doImport() {
 </script>
 
 <template>
-  <BaseModal title="학생 일괄 추가" max-width="860px" @close="emit('close')">
+  <!-- 일괄 추가는 열 매핑과 미리보기를 나란히 보는 화면이라 넓은 모달이다. 너비는 가장 넓은 모달(CellHistoryModal)과
+       같은 1280px · 상한 95vw. 높이는 내용만큼(공통 상한 min(95vh, 100vh - 3rem)) — 파일을 고르기 전에는 내용이 짧다. -->
+  <BaseModal title="학생 일괄 추가" width="95vw" max-width="95vw" height="95vh" @close="emit('close')">
 
       <!-- 항상 DOM에 존재하는 숨김 파일 입력 -->
       <input
@@ -259,7 +251,7 @@ async function doImport() {
         <button
             type="button"
             v-if="!rawHeaders.length"
-            class="w-full bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue-edge hover:bg-glass-hover"
+            class="w-full flex-1 bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue-edge hover:bg-glass-hover"
             :class="dragging ? 'border-blue-edge bg-blue/4' : ''"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
@@ -274,10 +266,11 @@ async function doImport() {
         </button>
 
         <!-- 파일 선택됨: 2단 레이아웃 -->
-        <div v-else class="flex gap-4 items-stretch">
+        <!-- 반응형 2열 그리드: 넓으면 열 매핑 | 미리보기, 좁으면 위아래로 쌓는다(개요 화면과 같은 lg 기준). -->
+        <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
 
           <!-- 좌: 열 매핑 -->
-          <div class="w-[300px] shrink-0">
+          <div class="min-w-0">
             <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
               <div class="flex items-center justify-between">
                 <p class="text-base font-semibold text-ink-3 m-0 ">열 매핑 확인</p>
@@ -326,7 +319,7 @@ async function doImport() {
           </div>
 
           <!-- 우: 실시간 미리보기 -->
-          <div class="flex-1 min-w-0">
+          <div class="min-w-0">
             <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
               <p class="text-base font-semibold text-ink-3 m-0 ">미리보기</p>
               <p class="text-base text-ink-4 -mt-1.5 m-0">

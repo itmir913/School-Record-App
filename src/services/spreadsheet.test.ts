@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Workbook } from 'exceljs'
-import { cellValue, decodeCsvBytes, loadXlsxRows, parseCsv } from './spreadsheet'
+import * as XLSX from 'xlsx'
+import { cellValue, decodeCsvBytes, isBlankRow, loadXlsxRows, parseCsv, readSheet, sheetJsRows } from './spreadsheet'
 
 describe('parseCsv', () => {
   it('쉼표로 나누고 행 단위로 모은다', () => {
@@ -33,8 +34,12 @@ describe('parseCsv', () => {
     expect(parseCsv('a,b\n1,"2"')).toEqual([['a', 'b'], ['1', '2']])
   })
 
-  it('따옴표 밖의 빈 줄과 공백뿐인 줄은 건너뛴다', () => {
-    expect(parseCsv('a\r\n\r\n   \r\n1\r\n\r\n')).toEqual([['a'], ['1']])
+  it('따옴표 밖의 빈 줄과 공백뿐인 줄도 행으로 남긴다 — 행 번호가 파일과 같다', () => {
+    expect(parseCsv('a\r\n\r\n   \r\n1\r\n\r\n')).toEqual([['a'], [''], ['   '], ['1'], ['']])
+  })
+
+  it('파일 끝의 개행 하나는 행을 만들지 않는다', () => {
+    expect(parseCsv('a\n1\n')).toEqual([['a'], ['1']])
   })
 
   it('필드 중간의 따옴표는 글자 그대로다 — 뒤 행을 삼키지 않는다', () => {
@@ -136,10 +141,75 @@ describe('loadXlsxRows', () => {
     ws.addRow([1, 2, 3])
     const buffer = await wb.xlsx.writeBuffer()
 
-    expect(await loadXlsxRows(buffer as ArrayBuffer)).toEqual([
+    expect((await readSheet(buffer as ArrayBuffer, 'xlsx')).rows).toEqual([
       ['학년', '반', '번호', '내용'],
       ['1', '2', '1', '가나'],
       ['1', '2', '3', ''],
     ])
+  })
+})
+
+describe('loadXlsxRows — 빈 행', () => {
+  it('rows[i]는 시트의 i+1행이다 — 사이의 빈 행도 자리를 지킨다', async () => {
+    const wb = new Workbook()
+    const ws = wb.addWorksheet('a')
+    ws.getRow(2).values = ['머리']
+    ws.getRow(3).values = ['가']
+    ws.getRow(5).values = ['나']
+    const buffer = await wb.xlsx.writeBuffer()
+    expect(await loadXlsxRows(buffer as ArrayBuffer)).toEqual([[], ['머리'], ['가'], [], ['나']])
+  })
+})
+
+describe('sheetJsRows', () => {
+  it('범위가 아래에서 시작해도 rows[i] = i+1행, 사이 빈 행 유지', () => {
+    const ws = XLSX.utils.aoa_to_sheet([['머리'], ['가'], [], ['나']], {origin: 'A3'})
+    ws['!ref'] = 'A3:A6' // 한셀 파일처럼 범위가 3행에서 시작
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'a')
+    const buffer = XLSX.write(wb, {type: 'array', bookType: 'xlsx'}) as ArrayBuffer
+    const rows = sheetJsRows(buffer)
+    expect(rows.slice(0, 2).every(isBlankRow)).toBe(true)
+    expect(rows[2]).toEqual(['머리'])
+    expect(rows[3]).toEqual(['가'])
+    expect(isBlankRow(rows[4])).toBe(true)
+    expect(rows[5]).toEqual(['나'])
+  })
+})
+
+describe('readSheet', () => {
+  const csv = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
+
+  it('앞 빈 행은 떼고 머리글 위치를 firstRow로 남긴다', async () => {
+    const t = await readSheet(csv('\n  \na,b\n1,2\n'), 'csv')
+    expect(t.firstRow).toBe(3)
+    expect(t.rows).toEqual([['a', 'b'], ['1', '2']])
+  })
+
+  it('사이의 빈 행은 남기고 머리글 길이로 채운다 — 데이터 i행 = firstRow+1+i', async () => {
+    const t = await readSheet(csv('a,b\n1,2\n\n3,4'), 'csv')
+    expect(t.rows).toEqual([['a', 'b'], ['1', '2'], ['', ''], ['3', '4']])
+    expect(t.firstRow + 1 + 2).toBe(4) // '3,4'는 파일 4행
+  })
+
+  it('파일 끝의 빈 행은 뗀다', async () => {
+    const t = await readSheet(csv('a\n1\n\n  \n\n'), 'csv')
+    expect(t.rows).toEqual([['a'], ['1']])
+  })
+
+  it('xlsx도 같은 규칙이다', async () => {
+    const wb = new Workbook()
+    const ws = wb.addWorksheet('a')
+    ws.getRow(2).values = ['a', 'b']
+    ws.getRow(3).values = ['1']
+    ws.getRow(5).values = ['3', '4']
+    const buffer = await wb.xlsx.writeBuffer()
+    const t = await readSheet(buffer as ArrayBuffer, 'xlsx')
+    expect(t.firstRow).toBe(2)
+    expect(t.rows).toEqual([['a', 'b'], ['1', ''], ['', ''], ['3', '4']])
+  })
+
+  it('빈 파일은 행이 없다', async () => {
+    expect((await readSheet(csv('\n\n'), 'csv')).rows).toEqual([])
   })
 })

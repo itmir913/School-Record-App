@@ -16,6 +16,7 @@ pub mod record_tests;
 pub mod snapshot_tests;
 pub mod replace_tests;
 pub mod synonym_tests;
+pub mod rule_import_tests;
 pub mod crypto_tests;
 pub mod crypto_cmd_tests;
 pub mod crypto_vector_tests;

@@ -48,10 +48,19 @@ const cardEl = ref(null)
 const recentLeaving = ref(false)
 const RECENT_FADE_MS = 180
 const CARD_SHRINK_MS = 260
-async function withRecentCollapse(action) {
+// 애니메이션 도중(열이 흐려지는 사이)에 들어온 동작은 버리지도, 바로 실행하지도 않는다. 바로
+// 실행하면 열이 애니메이션 없이 튀며 빠지고, 버리면 사용자의 조작(스위치 끄기 등)이 사라진다.
+// 진행 중인 애니메이션이 끝난 뒤 차례로 실행한다.
+let collapsing = null
+function withRecentCollapse(action) {
+  if (collapsing) return collapsing.then(() => withRecentCollapse(action))
   const card = cardEl.value
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (!card || !hasRecent.value || reduce || recentLeaving.value) return action()
+  if (!card || !hasRecent.value || reduce) return action()
+  collapsing = runRecentCollapse(card, action).finally(() => { collapsing = null })
+  return collapsing
+}
+async function runRecentCollapse(card, action) {
   recentLeaving.value = true
   try {
     await new Promise(r => setTimeout(r, RECENT_FADE_MS))
