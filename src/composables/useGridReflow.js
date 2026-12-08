@@ -60,6 +60,12 @@ function syncRowHeights(tr) {
     target = Math.max(target, needed)
   }
 
+  // 3) 행 높이(셀 + td 여백)를 화면 픽셀 단위로 올림한다. 소수 픽셀 높이가 쌓이면 행 경계가
+  //    픽셀 사이에 걸려, 틀고정 열의 1px 구분선이 스크롤 위치에 따라 흐려지거나 사라진다.
+  const dpr = window.devicePixelRatio || 1
+  const overhead = cellOverhead(inputs[0])
+  target = Math.ceil((target + overhead) * dpr - 0.01) / dpr - overhead
+
   inputs.forEach(el => { el.style.height = target + 'px' })
 }
 

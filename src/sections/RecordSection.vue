@@ -1088,7 +1088,7 @@ function isNewGroup(students, index) {
               />
               <span
                   v-if="byteLimit"
-                  class="text-meta tabular-nums block leading-tight"
+                  class="text-meta tabular-nums block leading-4"
                   :class="isStudentOverLimit(student.id) ? 'text-red' : (highlightEmpty && isStudentEmpty(student.id) ? 'text-amber' : 'text-ink-3')"
               >{{ studentTotalBytes(student.id) }} / {{ byteLimit }} Bytes</span>
               <button type="button"
@@ -1112,7 +1112,7 @@ function isNewGroup(students, index) {
             >
               <template v-if="!collapsedActivities.has(act.id)">
                 <textarea
-                    class="cell-input w-full box-border py-1.5 px-2 leading-normal bg-transparent border rounded-btn text-ink resize-none outline-none transition-[background-color,box-shadow] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
+                    class="cell-input block mb-1.5 w-full box-border py-1.5 px-2 leading-normal bg-transparent border rounded-btn text-ink resize-none outline-none transition-[background-color,box-shadow] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
                     :class="compactCell ? 'max-h-[60px] overflow-y-auto' : ''"
                     :data-cell-key="cellKey(act.id, student.id)"
                     :aria-label="`${student.name} · ${act.name}`"
@@ -1189,6 +1189,9 @@ function isNewGroup(students, index) {
 
 <style scoped>
 .record-table { font-size: var(--cell-fs, 16px); }
+/* 글씨 크기가 홀수 px이면 1.5배 줄 높이가 소수(15px → 22.5px)가 되어 머리 행 아래로 모든 행 경계가
+   반 픽셀에 걸리고, 틀고정 열의 1px 구분선이 스크롤 위치에 따라 사라진다. 정수 px로 올림한다. */
+.record-table thead th { line-height: round(up, 1.5em, 1px); }
 /* 틀고정 머리 칸 위의 틈 가리기. 머리 줄 높이가 기기 픽셀에 딱 맞지 않으면(두 줄 머리 등)
    sticky 칸 위에 1px 미만의 틈이 생겨 밑으로 지나가는 행이 비친다. 칸 자신의 배경으로 1px 덮는다. */
 .record-table thead th.sticky::before {
