@@ -380,7 +380,8 @@ onMounted(async () => {
         <div v-if="exportMsg" :role="exportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="exportMsg.ok ? 'msg-success' : 'msg-error'">{{ exportMsg.text }}</div>
 
         <div class="card">
-          <div class="mb-3">
+          <!-- 행간만큼 글자가 내려앉는다 — 당겨서 글자 위 여백을 왼쪽 여백(p-6)과 맞춘다(실측) -->
+          <div class="mb-3 -mt-[5px]">
             <span class="text-lg font-semibold text-ink-4">치환 규칙 목록</span>
           </div>
 

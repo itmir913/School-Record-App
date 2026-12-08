@@ -528,8 +528,9 @@ onMounted(() => {
             <div v-for="group in store.groups" :key="group.id"
                  class="card flex flex-col gap-3">
 
-              <!-- 그룹 헤더 -->
-              <div class="flex items-center gap-3">
+              <!-- 그룹 헤더. 단추 높이 때문에 제목 글자가 카드 안쪽 여백보다 아래에 놓인다 —
+                   위로 당겨 글자 위 여백을 왼쪽 여백(p-6)과 맞춘다(실측). -->
+              <div class="flex items-center gap-3 -mt-3">
                 <!-- 개수는 제목에 붙인다 — 단추 옆에 두면 높이가 달라 어긋나 보인다. -->
                 <span class="flex flex-1 min-w-0 items-center gap-2">
                   <span class="text-base font-semibold text-ink truncate" :title="group.name">{{ group.name }}</span>
