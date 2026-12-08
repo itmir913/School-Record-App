@@ -19,18 +19,17 @@ html {
   --c-surface: #161920;
   --c-raised:  #20242d;
   /* 대비 (이슈 #79): 글자는 4.5:1 이상(WCAG 2.1 AA). 컨트롤 테두리(--c-ctl-border)는 그것만이
-     조작 대상의 경계라 가장 불리한 배경에서도 3:1 이상. 카드·표 테두리(--c-line, --c-line-2,
-     --c-glass-edge-strong)는 면 색으로도 구분되므로 3:1까지 올리지 않고 그 아래(약 2.2~2.5)에 둔다 —
-     3:1로 그으면 화면 전체가 칸막이로 읽힌다(소유자 판단, 2026-12-08). 위계(최저치 기준)는
+     조작 대상의 경계라 가장 불리한 배경에서도 3:1 이상. 카드·표 테두리(--c-line, --c-glass-edge-strong
+     약 1.8, --c-line-2 약 2.0 — 최저치 기준)는 면 색으로도 구분되므로 2:1 안팎에 둔다. 그보다 진하면
+     화면 전체가 칸막이로 읽힌다(소유자 판단, 2026-12-08). 단 #84 이전 값보다는 진해야 한다. 위계(최저치 기준)는
      --c-line-soft < --c-line ≤ --c-line-2·--c-glass-edge-strong < --c-ctl-border.
      --c-glass-edge는 창 구역(제목 표시줄·사이드바·도구 줄·마법사 띠)의 이음매로 가장 옅다.
      화면에서 /50 같은 알파나 opacity로 이 토큰들을 흐리지 말 것. 값을 바꾸면 대비를 다시 계산할 것. */
-  --c-line:    #55595e;
-  /* 표·목록의 행 구분선과 기록 표 격자. 줄마다 반복되는 선이라 --c-line보다 한 단계 옅다(다크 약 2.0,
-     라이트 약 1.6 — 같은 비라도 밝은 바탕에서 더 진해 보인다). 표 바깥 테두리·카드는 --c-line을 쓴다.
+  --c-line:    #494c51;
+  /* 표·목록의 행 구분선과 기록 표 격자. 줄마다 반복되는 선이라 --c-line보다 한 단계 옅다(약 1.5~1.6). 표 바깥 테두리·카드는 --c-line을 쓴다.
      --c-line에서 파생하므로 --c-line을 바꾸면 농도를 다시 계산할 것. */
-  --c-line-soft: color-mix(in srgb, var(--c-line) 88%, transparent);
-  --c-line-2:  #5d616a;
+  --c-line-soft: color-mix(in srgb, var(--c-line) 71%, transparent);
+  --c-line-2:  #4f535b;
   --c-blue:    #4a68de;
   --c-blue-2:  #7191ff;
   --c-ink:     #e8eaee;
@@ -81,7 +80,7 @@ html {
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
   --c-glass-edge:        rgb(255 255 255 / 14%);
-  --c-glass-edge-strong: rgb(255 255 255 / 29%);
+  --c-glass-edge-strong: rgb(255 255 255 / 20%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
   --c-glass-hover:       rgb(255 255 255 / 12%);
@@ -124,7 +123,7 @@ html {
   --c-raised:       #ffffff;
   --c-line:         #aeafb3;
   --c-line-soft:    color-mix(in srgb, var(--c-line) 78%, transparent);
-  --c-line-2:       #a1a2a6;
+  --c-line-2:       #a5a6aa;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
   --c-ink:          #14161a;
@@ -161,7 +160,7 @@ html {
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
   --c-glass-edge:        rgb(24 30 60 / 16%);
-  --c-glass-edge-strong: rgb(24 30 60 / 43%);
+  --c-glass-edge-strong: rgb(24 30 60 / 29%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
   --c-ctl-bg:            rgb(255 255 255 / 82%);
