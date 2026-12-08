@@ -1,4 +1,5 @@
 use crate::commands::student::replace_area_activities;
+use crate::commands::column_width::delete_area_column_widths;
 use crate::db::with_transaction;
 use crate::state::{DbState, constraint_err};
 use crate::types::{ActivityItem, AreaItem, DefaultAreaInput};
@@ -139,10 +140,12 @@ pub fn apply_default_areas_impl(
 }
 
 pub fn delete_area_impl(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM Area WHERE id = ?1", rusqlite::params![id])
-        .map_err(|e| e.to_string())?;
-
-    Ok(())
+    // 영역 삭제와 열 너비 키 삭제는 한 트랜잭션이다.
+    with_transaction(conn, || {
+        conn.execute("DELETE FROM Area WHERE id = ?1", rusqlite::params![id])
+            .map_err(|e| e.to_string())?;
+        delete_area_column_widths(conn, id)
+    })
 }
 
 // ── Tauri 커맨드 (얇은 래퍼) ─────────────────────────────────

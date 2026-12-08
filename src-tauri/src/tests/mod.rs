@@ -8,6 +8,7 @@ pub mod schema_lock_tests;
 pub mod migration_v2_tests;
 pub mod project_tests;
 pub mod area_tests;
+pub mod column_width_tests;
 pub mod activity_tests;
 pub mod config_tests;
 pub mod student_tests;

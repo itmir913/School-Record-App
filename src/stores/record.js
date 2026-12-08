@@ -46,6 +46,25 @@ export const useRecordStore = defineStore('record', () => {
         error.value = ''
     }
 
+    // 열 너비 단계 변경(#83). 한 번에 하나만 — 진행 중이면 다른 열 요청도 받지 않는다.
+    // loading·error는 건드리지 않는다: loading이 참이면 그리드가 통째로 언마운트된다.
+    // 반환: { applied } — 응답 사이에 영역이 바뀌었으면 결과를 버리고 false.
+    const widthBusy = ref(false)
+
+    async function setColumnWidth(areaId, target, step) {
+        if (widthBusy.value) return {applied: false}
+        widthBusy.value = true
+        const seq = gridRequestSeq
+        try {
+            const widths = await invoke('set_column_width', {areaId, target, step})
+            if (seq !== gridRequestSeq || !gridData.value) return {applied: false}
+            gridData.value = {...gridData.value, column_widths: widths}
+            return {applied: true}
+        } finally {
+            widthBusy.value = false
+        }
+    }
+
     async function upsertRecord(activityId, studentId, content) {
         await invoke('upsert_record', {activityId, studentId, content})
     }
@@ -93,5 +112,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

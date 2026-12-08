@@ -95,8 +95,23 @@ pub struct RecordCell {
     pub content: String,
 }
 
+/// 한 영역의 열 너비 단계. 활동 키는 JSON에서 문자열이 된다.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ColumnWidths {
+    pub preview: i64,
+    pub activities: std::collections::BTreeMap<i64, i64>,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ColumnWidthTarget {
+    Preview,
+    Activity { id: i64 },
+}
+
 #[derive(Serialize, Clone)]
 pub struct AreaGridData {
+    pub column_widths: ColumnWidths,
     pub activities: Vec<ActivityItem>,
     pub students: Vec<StudentItem>,
     pub records: Vec<RecordCell>,

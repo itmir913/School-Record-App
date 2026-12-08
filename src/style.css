@@ -803,17 +803,41 @@ input[type="password"]::-ms-clear {
 /* ── 활동 열 너비 상태 ──────────────────────────── */
 .act-col-collapsed { width: 80px; min-width: 80px; max-width: 80px; }
 
+/* 활동 열 너비 단계(#83). 화면이 모자라면 min-width까지 줄어든 뒤 스크롤이 생긴다 — 열이 많은 흔한
+   경우에는 min-width가 곧 보이는 폭이므로, 단계마다 min-width가 서로 달라야 −/+가 늘 눈에 보인다.
+   기본 단계 2(600/480)는 예전 고정값과 같다. 하한 360. 접힌 열에는 붙이지 않는다. */
+.act-w-0 { width: 360px; min-width: 360px; }
+.act-w-1 { width: 480px; min-width: 420px; }
+.act-w-2 { width: 600px; min-width: 480px; }
+.act-w-3 { width: 720px; min-width: 600px; }
+.act-w-4 { width: 840px; min-width: 720px; }
+
+/* 미리보기 열 너비 단계. 예전처럼 줄어들지 않는다. 기본 단계 2(360). */
+.pv-w-0 { width: 280px; min-width: 280px; max-width: 280px; }
+.pv-w-1 { width: 320px; min-width: 320px; max-width: 320px; }
+.pv-w-2 { width: 360px; min-width: 360px; max-width: 360px; }
+.pv-w-3 { width: 400px; min-width: 400px; max-width: 400px; }
+.pv-w-4 { width: 440px; min-width: 440px; max-width: 440px; }
+
+/* 열 머리의 −/+ 단추. 늘 자리를 차지하고 투명도로만 숨긴다 — display로 숨기면 th 최소 폭이
+   오르내려 마우스만 올려도 열 폭·줄바꿈이 바뀐다. */
+.col-w-btn { opacity: 0; pointer-events: none; }
+th:hover .col-w-btn, th:has(:focus-visible) .col-w-btn { opacity: 1; pointer-events: auto; }
+.col-w-btn[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+th:not(:hover):not(:has(:focus-visible)) .col-w-btn[aria-disabled="true"] { opacity: 0; }
+
 /* ── 틀고정 바이트 열 구분선 ─────────────────────── */
 .freeze-border-right { border-right: 1px solid var(--c-blue-edge) !important; }
 
 /* ── 스티키 테이블 컬럼 오프셋 ──────────────────── */
-.left-48px  { left: 48px; }
-.left-96px  { left: 96px; }
-.left-100px { left: 100px; }
-.left-144px { left: 144px; }
-.left-244px { left: 244px; }
-.left-460px { left: 460px; }
-.left-604px { left: 604px; }
+/* 학년·반·번호 열 폭(--pi-w)이 셀 글씨 크기를 따라 바뀌므로, 오프셋은 RecordSection 루트가
+   계산해 넘기는 변수로 잡는다. */
+.pi-col      { width: var(--pi-w); min-width: var(--pi-w); max-width: var(--pi-w); }
+.left-pi-1   { left: var(--pi-w); }
+.left-pi-2   { left: calc(var(--pi-w) * 2); }
+.left-name   { left: var(--name-left); }
+.left-pv     { left: var(--pv-left); }
+.left-byte   { left: var(--byte-left); }
 
 /* ── 활동 미리보기 형광펜 팔레트 ─────────────────── */
 .act-hl-base { padding: 1px 2px; border-radius: 3px; }

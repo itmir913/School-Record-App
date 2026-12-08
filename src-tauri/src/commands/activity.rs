@@ -1,3 +1,4 @@
+use crate::commands::column_width::prune_activity_column_widths;
 use crate::db::with_transaction;
 use crate::state::{DbState, constraint_err};
 use crate::types::{ActivityDetail, AreaRef};
@@ -78,13 +79,16 @@ pub fn update_activity_impl(conn: &Connection, id: i64, name: &str) -> Result<()
 }
 
 pub fn delete_activity_impl(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute(
-        "DELETE FROM Activity WHERE id = ?1",
-        rusqlite::params![id],
-    )
-    .map_err(|e| e.to_string())?;
-
-    Ok(())
+    // 활동 삭제와 영역별 열 너비 항목 정리는 한 트랜잭션이다.
+    with_transaction(conn, || {
+        prune_activity_column_widths(conn, id)?;
+        conn.execute(
+            "DELETE FROM Activity WHERE id = ?1",
+            rusqlite::params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
 }
 
 pub fn create_activities_batch_impl(
