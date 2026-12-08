@@ -246,7 +246,7 @@ async function handleDeleted() {
                 @click="scrollToGroup(i)"
             >
               <span>{{ group.classNum }}반</span>
-              <span>{{ group.students.length }}</span>
+              <span>{{ group.students.length }}명</span>
             </button>
           </template>
         </nav>

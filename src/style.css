@@ -538,7 +538,7 @@ input[type="password"]::-ms-clear {
 }
 .roster-toc-link:hover { background-color: var(--c-glass-hover); }
 .roster-toc-link.is-active {
-  @apply font-semibold text-blue;
+  @apply font-semibold text-blue-2;
   background-color: color-mix(in srgb, var(--c-blue) 14%, transparent);
 }
 .roster-list {
