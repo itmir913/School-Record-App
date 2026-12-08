@@ -227,7 +227,7 @@ async function doImport() {
 <template>
   <!-- 일괄 추가는 열 매핑과 미리보기를 나란히 보는 화면이라 넓은 모달이다. 너비는 가장 넓은 모달(CellHistoryModal)과
        같은 1280px · 상한 95vw. 높이는 내용만큼(공통 상한 min(95vh, 100vh - 3rem)) — 파일을 고르기 전에는 내용이 짧다. -->
-  <BaseModal title="학생 일괄 추가" width="1280px" max-width="95vw" @close="emit('close')">
+  <BaseModal title="학생 일괄 추가" width="95vw" max-width="95vw" height="95vh" @close="emit('close')">
 
       <!-- 항상 DOM에 존재하는 숨김 파일 입력 -->
       <input
