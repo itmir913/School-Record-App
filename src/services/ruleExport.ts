@@ -23,11 +23,9 @@ interface SynonymGroupLike {
   items: { word: string }[]
 }
 
-const ox = (b: boolean) => (b ? 'O' : 'X')
-
-/** 규칙 하나를 명세의 열 순서대로 한 행으로. */
-export function replaceRuleRows(rules: ReplaceRuleLike[]): (string | number)[][] {
-  return rules.map(r => [r.old_text, r.new_text, ox(r.is_regex), ox(r.enabled), r.priority])
+/** 규칙 하나를 명세의 열 순서대로 한 행으로. 참/거짓은 boolean 그대로 써서 엑셀의 TRUE/FALSE 값이 되게 한다. */
+export function replaceRuleRows(rules: ReplaceRuleLike[]): (string | number | boolean)[][] {
+  return rules.map(r => [r.old_text, r.new_text, r.is_regex, r.enabled, r.priority])
 }
 
 /** 유의어는 한 행에 단어 하나. 단어가 없는 그룹은 단어 칸을 비운 한 행으로 남긴다. */
@@ -48,7 +46,7 @@ async function saveWorkbook(
     spec: RuleImportSpec,
     sheetName: string,
     defaultPath: string,
-    rows: (string | number)[][],
+    rows: (string | number | boolean)[][],
     writeBytesFile: (path: string, data: string) => Promise<void>,
 ): Promise<string | null> {
   const path = await save({defaultPath, filters: [{name: 'Excel 파일', extensions: ['xlsx']}]})
