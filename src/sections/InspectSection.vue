@@ -590,15 +590,15 @@ onMounted(() => {
                 </button>
               </div>
 
-              <!-- 유의어 일괄 등록 -->
+              <!-- 유의어 일괄 추가 -->
               <details class="border-t border-line pt-2.5">
                 <summary class="text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
-                  유의어 일괄 등록
+                  유의어 일괄 추가
                 </summary>
                 <div class="flex flex-col gap-2 mt-3">
                   <textarea
                       class="ui-input h-auto py-2 min-h-[80px] resize-y"
-                      :aria-label="`유의어 일괄 등록: ${group.name}`"
+                      :aria-label="`유의어 일괄 추가: ${group.name}`"
                       placeholder="줄바꿈 또는 쉼표로 구분하여 여러 단어를 입력하세요"
                       :value="getCsvInput(group.id)"
                       @input="setCsvInput(group.id, $event.target.value)"
