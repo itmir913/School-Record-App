@@ -354,6 +354,7 @@ function handlePasswordCancel() {
             <button type="button" class="btn-secondary flex-1 justify-center" @click="showUpdateModal = true">
               <RefreshCw :size="16" aria-hidden="true"/>
               업데이트 확인
+              <span v-if="update.status === 'found'" class="badge badge--amber">New</span>
             </button>
             <button type="button" class="btn-secondary flex-1 justify-center" @click="openUrl('https://luminousky.com/teacher-utility-kit/neis-editor/')">
               <ExternalLink :size="16" aria-hidden="true"/>

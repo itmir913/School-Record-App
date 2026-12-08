@@ -1,7 +1,13 @@
 <script setup>
 import { onMounted } from 'vue'
+import { useUpdateStore } from './stores/updateStore.js'
+
+const update = useUpdateStore()
 
 onMounted(() => {
+  // 켤 때마다 조용히 업데이트를 확인한다. 새 버전이 있을 때만 배지로 보인다(updateStore 설명).
+  update.checkSilently()
+
   const loader = document.getElementById('app-loading')
   if (!loader) return
   loader.classList.add('fade-out')

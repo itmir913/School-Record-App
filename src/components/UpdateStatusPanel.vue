@@ -6,9 +6,8 @@ import {useUpdateStore} from '../stores/updateStore.js'
 
 const update = useUpdateStore()
 
-// 이 패널이 화면에 나타난다는 것은 사용자가 "업데이트 확인"을 눌렀다는 뜻이다.
-// 그래서 여기서 한 번 조회한다 — updateStore의 불변식(클릭에서만 출발한다)을
-// 지키려면 **이 패널을 클릭 없이 띄우지 말 것.**
+// 이 패널이 나타났다는 것은 사용자가 "업데이트 확인"을 눌렀다는 뜻이다.
+// 켤 때의 조용한 확인이 실패했거나 아직 끝나지 않았으면('idle') 여기서 정식으로 확인한다.
 onMounted(() => {
   update.loadCurrentVersion()
   if (update.status === 'idle') update.checkUpdate()

@@ -227,9 +227,8 @@ const navGroups = [
 
       <!-- 업데이트 확인 버튼 -->
       <!--
-        새 버전을 찾았을 때만 배지를 단다. 확인은 사용자가 눌러야 일어나므로
-        (자동 조회 없음 — PRIVACY.md 참고), 시작 화면에서 확인해 둔 결과가 있으면
-        파일을 연 뒤에도 여기에 남는다.
+        새 버전을 찾았을 때만 배지를 단다. 앱을 켤 때 조용히 확인한 결과다
+        (updateStore.checkSilently, PRIVACY.md 1절).
       -->
       <button type="button"
           class="sb-item relative"
