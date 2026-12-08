@@ -137,6 +137,33 @@ export function cellValue(v: any): string {
   return String(v)
 }
 
+/** 머리글·별칭 비교용 정규화: 소문자, 공백 제거. */
+export function normalizeHeader(h: unknown): string {
+  return String(h ?? '').toLowerCase().replace(/\s/g, '')
+}
+
+/**
+ * 머리글을 보고 필드별 열 번호를 고른다. 못 찾은 필드는 null. 같은 필드에 맞는 열이
+ * 여럿이면 왼쪽 열을 쓴다. 가져오기 화면들이 모두 이 규칙 하나로 열을 알아본다 —
+ * 화면마다 따로 두면 같은 머리글이 화면마다 다르게 인식된다.
+ */
+export function detectColumns(headers: readonly unknown[], aliases: Record<string, readonly string[]>): Record<string, number | null> {
+  const map: Record<string, number | null> = {}
+  const norm: Record<string, string[]> = {}
+  for (const [k, list] of Object.entries(aliases)) {
+    map[k] = null
+    norm[k] = list.map(normalizeHeader)
+  }
+  headers.forEach((header, idx) => {
+    const h = normalizeHeader(header)
+    if (h === '') return
+    for (const k of Object.keys(norm)) {
+      if (map[k] === null && norm[k].includes(h)) map[k] = idx
+    }
+  })
+  return map
+}
+
 /** 모든 칸이 비었거나 공백뿐인 행. */
 export function isBlankRow(row: readonly unknown[]): boolean {
   return row.every(v => v == null || String(v).trim() === '')

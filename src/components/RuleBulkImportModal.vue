@@ -11,7 +11,7 @@ import {computed, ref, watch} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
 import {useFileStore} from '../stores/file.js'
-import {readSheet} from '../services/spreadsheet'
+import {detectColumns, readSheet} from '../services/spreadsheet'
 
 const props = defineProps({
   /** 'replace' | 'synonym' — 미리보기 표의 모양만 가른다. */
@@ -173,14 +173,7 @@ function resetFile() {
 }
 
 function autoDetectColumns() {
-  const map = {}
-  rawHeaders.value.forEach((header, idx) => {
-    const h = header.toLowerCase().replace(/\s/g, '')
-    for (const f of props.spec.fields) {
-      if (map[f.key] == null && f.aliases.includes(h)) map[f.key] = idx
-    }
-  })
-  colMap.value = map
+  colMap.value = detectColumns(rawHeaders.value, Object.fromEntries(props.spec.fields.map(f => [f.key, f.aliases])))
 }
 
 async function doImport() {

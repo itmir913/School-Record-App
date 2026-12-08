@@ -7,7 +7,7 @@ import {useFileStore} from '../stores/file.js'
 import {AlertTriangle, ChevronRight, Download, FileSpreadsheet} from '@lucide/vue'
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart, parseStudentId} from '../services/studentId'
-import {isBlankRow, readSheet} from '../services/spreadsheet'
+import {detectColumns, isBlankRow, readSheet} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import DiffView from '../components/DiffView.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -266,18 +266,7 @@ function processFile(file) {
 
 
 function autoDetectColumns() {
-  const map = {
-    grade: null, classNum: null, number: null, name: null,
-    activityName: null, activityContent: null, studentId: null,
-  }
-  rawHeaders.value.forEach((header, idx) => {
-    const h = header.toLowerCase().replace(/\s/g, '')
-    for (const [field, aliases] of Object.entries(COL_ALIASES)) {
-      if (map[field] === null && aliases.includes(h)) {
-        map[field] = idx
-      }
-    }
-  })
+  const map = detectColumns(rawHeaders.value, COL_ALIASES)
   colMap.value = map
   if (map.studentId !== null && map.grade === null && map.classNum === null && map.number === null) {
     idMode.value = 'studentId'
