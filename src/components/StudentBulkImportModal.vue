@@ -7,7 +7,7 @@ import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
-import {detectColumns, parseCsv, readSheet} from '../services/spreadsheet'
+import {detectColumns, isBlankRow, parseCsv, readSheet} from '../services/spreadsheet'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 
@@ -73,8 +73,13 @@ const errorRows = computed(() => parsedRows.value.filter(r => r._error))
 // 우측 패널용: 최대 4행, 매핑 미완료여도 raw값 표시
 const livePreviewRows = computed(() => {
   if (rawData.value.length === 0) return []
-  return rawData.value.slice(0, 4).map((row, i) => ({
-    _row: dataFirstRow.value + i,
+  // 빈 행은 보여 주지 않되 행 번호는 파일 그대로 둔다(파일 읽기가 빈 행을 남기므로 여기서 거른다).
+  return rawData.value
+      .map((row, i) => ({row, n: dataFirstRow.value + i}))
+      .filter(({row}) => !isBlankRow(row))
+      .slice(0, 4)
+      .map(({row, n}) => ({
+    _row: n,
     grade: colMap.value.grade !== null ? row[colMap.value.grade] : null,
     classNum: colMap.value.classNum !== null ? row[colMap.value.classNum] : null,
     number: colMap.value.number !== null ? row[colMap.value.number] : null,
@@ -271,7 +276,7 @@ async function doImport() {
 
           <!-- 좌: 열 매핑 -->
           <div class="min-w-0">
-            <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
+            <div class="h-full bg-base border border-line rounded-card p-5 flex flex-col gap-3">
               <div class="flex items-center justify-between">
                 <p class="text-base font-semibold text-ink-3 m-0 ">열 매핑 확인</p>
                 <button type="button"
@@ -320,8 +325,9 @@ async function doImport() {
 
           <!-- 우: 실시간 미리보기 -->
           <div class="min-w-0">
-            <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
-              <p class="text-base font-semibold text-ink-3 m-0 ">미리보기</p>
+            <div class="h-full bg-base border border-line rounded-card p-5 flex flex-col gap-3">
+              <!-- 행간만큼 글자가 내려앉는다 — 당겨 옆 패널(단추 윗변)과 같은 위 여백(p-5)에 맞춘다(실측) -->
+            <p class="text-base font-semibold text-ink-3 m-0 -mt-1">미리보기</p>
               <p class="text-base text-ink-4 -mt-1.5 m-0">
                 <template v-if="allMapped">
                   총 {{ parsedRows.length }}행

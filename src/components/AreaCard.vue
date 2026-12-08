@@ -22,7 +22,8 @@ const hiddenCount = computed(() =>
 <template>
   <div class="card hue-card hue-area relative flex flex-col gap-3 group">
     <div class="flex flex-col gap-2 flex-1">
-      <h3 class="text-lg font-semibold text-ink m-0 leading-snug">
+      <!-- 행간만큼 글자가 내려앉는다 — 당겨 글자 위 여백을 카드 여백(p-6)과 맞춘다(실측, 한글 기준) -->
+      <h3 class="text-lg font-semibold text-ink m-0 leading-snug -mt-[3.5px]">
         <button type="button" class="text-left cursor-pointer bg-transparent border-0 p-0 after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue focus-visible:after:outline-offset-2" @click="emit('edit', area)">{{ area.name }}</button>
       </h3>
       <!-- badge: byte 제한 뱃지(정보라 중성) -->

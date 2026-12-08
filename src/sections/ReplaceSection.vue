@@ -430,7 +430,9 @@ onMounted(async () => {
             규칙이 없습니다. 추가 버튼으로 새 규칙을 만드세요.
           </div>
 
-          <div v-else class="flex flex-col gap-0.5">
+          <!-- 행마다 hover 바탕(px-3·py-2)이 있어 글자가 카드 여백보다 안쪽에 놓인다. 목록을 그만큼 밖으로 당겨
+               글자를 카드 여백(p-6)에 맞추고, hover 바탕은 여백 안으로 들어가게 한다(실측). -->
+          <div v-else class="flex flex-col gap-0.5 -mx-3 -mb-2.5">
             <!-- 헤더 행 --><!-- table header: 규칙 목록 컬럼 헤더 -->
             <div class="grid gap-2 items-center py-1 px-3 text-base text-ink-5 grid-replace">
               <span class="flex justify-center text-center">우선순위</span>

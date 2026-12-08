@@ -318,7 +318,8 @@ async function doExport() {
         <section class="flex flex-col gap-3 mt-8">
           <h4 class="text-base font-semibold text-ink-2 m-0">옵션</h4>
           <div class="card">
-            <label class="flex items-center justify-between gap-4 cursor-pointer">
+            <!-- 첫·끝 줄의 행간만큼 위아래 여백이 커진다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
+            <label class="flex items-center justify-between gap-4 cursor-pointer -my-1">
               <span class="flex flex-col gap-1">
                 <span class="text-base font-medium text-ink">한 줄 미리보기</span>
                 <!-- O/X가 무엇인지와 그 중 어디서 주제를 뽑는지는 이어지는 한 문장이다.

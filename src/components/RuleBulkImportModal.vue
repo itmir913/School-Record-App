@@ -256,7 +256,7 @@ defineExpose({processFile})
 
         <!-- 좌: 열 매핑 -->
         <div class="min-w-0">
-          <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
+          <div class="h-full bg-base border border-line rounded-card p-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <p class="text-base font-semibold text-ink-3 m-0">열 매핑 확인</p>
               <button type="button" class="btn-secondary" @click="resetFile">
@@ -291,8 +291,9 @@ defineExpose({processFile})
 
         <!-- 우: 미리보기 (Rust 판정) -->
         <div class="min-w-0 lg:min-h-0">
-          <div class="h-full min-h-0 bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
-            <p class="text-base font-semibold text-ink-3 m-0">미리보기</p>
+          <div class="h-full min-h-0 bg-base border border-line rounded-card p-5 flex flex-col gap-3">
+            <!-- 행간만큼 글자가 내려앉는다 — 당겨 옆 패널(단추 윗변)과 같은 위 여백(p-5)에 맞춘다(실측) -->
+            <p class="text-base font-semibold text-ink-3 m-0 -mt-1">미리보기</p>
             <p class="text-base text-ink-4 -mt-1.5 m-0">
               <template v-if="!allMapped">필수 열을 고르면 추가·갱신될 항목이 표시됩니다.</template>
               <template v-else-if="previewing && !summary">확인하는 중...</template>

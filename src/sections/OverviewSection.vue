@@ -147,7 +147,8 @@ const subjectExamples = [
         <div v-for="ex in [{ name: '진로활동', acts: exampleActivities }, { name: '인공지능기초', acts: aiActivities }]"
              :key="ex.name"
              class="card flex flex-col gap-4">
-          <div class="flex items-center gap-3">
+          <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
+          <div class="flex items-center gap-3 -mt-0.5">
             <!-- badge: Area 섹션 라벨 --><span class="badge hue-area hue-chip">Area</span>
             <span class="text-lg font-semibold text-ink">{{ ex.name }}</span>
             <!-- badge: byte 제한 라벨 --><span class="badge ml-auto tabular-nums">최대 1,500 byte</span>
@@ -218,11 +219,13 @@ const subjectExamples = [
         <div class="grid gap-4 grid-cols-1 lg:grid-cols-3">
           <div v-for="area in homeroomAreas" :key="area.name"
                class="card flex flex-col gap-3">
-            <div class="flex items-center gap-2">
+            <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
+            <div class="flex items-center gap-2 -mt-0.5">
               <!-- badge: Area 소형 뱃지 --><span class="badge hue-area hue-chip shrink-0">Area</span>
               <span class="text-lg font-semibold text-ink">{{ area.name }}</span>
             </div>
-            <div class="flex flex-col gap-2">
+            <!-- 마지막 줄의 행간만큼 아래 여백이 커진다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
+            <div class="flex flex-col gap-2 -mb-1">
               <div v-for="act in area.activities" :key="act" class="flex items-start gap-2">
                 <span class="w-2 h-2 rounded-full bg-ink-5 shrink-0 mt-2"/>
                 <span class="text-base font-medium text-ink-2 leading-normal">{{ act }}</span>
@@ -268,7 +271,8 @@ const subjectExamples = [
         <!-- 예시는 2열, 폭이 좁으면 1열 -->
         <div class="grid gap-4 grid-duo-card">
         <div v-for="ex in subjectExamples" :key="ex.name" class="card flex flex-col gap-3">
-          <div class="flex items-center gap-2">
+          <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
+          <div class="flex items-center gap-2 -mt-0.5">
             <!-- badge: Area 소형 뱃지 --><span class="badge hue-area hue-chip shrink-0">Area</span>
             <span class="text-lg font-semibold text-ink min-w-0">{{ ex.name }}</span>
           </div>
