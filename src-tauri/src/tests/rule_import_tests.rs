@@ -1,7 +1,7 @@
 //! 치환 규칙·유의어 일괄 추가(#76) — 계획 §8.
 use super::setup_test_db;
 use crate::commands::rule_import::{
-    format_row_label, import_replace_rules_impl, import_synonyms_impl,
+    format_row_label, import_replace_rules_impl, PRIORITY_MAX, import_synonyms_impl,
     preview_replace_rule_import_impl, preview_synonym_import_impl,
 };
 use crate::types::{ImportResult, ImportSummary, RuleImportItem, RuleImportRow, SynonymImportItem, SynonymImportRow};
@@ -129,8 +129,10 @@ fn 우선순위는_0_이상_정수만() {
         rr(6, "i", "j", "", "", "열"),
         rr(7, "k", "l", "", "", "99999999999999999999"),
         rr(8, "m", "n", "", "", "+3"),
+        rr(9, "o", "p", "", "", &PRIORITY_MAX.to_string()),
+        rr(10, "q", "r", "", "", &(PRIORITY_MAX + 1).to_string()), // 화면(JS)이 정확히 못 받는 값
     ]);
-    assert_eq!(statuses(&items), vec!["add", "add", "error", "error", "error", "error", "error"]);
+    assert_eq!(statuses(&items), vec!["add", "add", "error", "error", "error", "error", "error", "add", "error"]);
     assert_eq!(items[0].priority, Some(0));
     assert_eq!(items[1].priority, Some(7));
 }
@@ -322,7 +324,7 @@ fn 기준값이_없으면_0부터() {
 #[test]
 fn 우선순위_넘침은_그_행만_오류() {
     let conn = setup_test_db();
-    let max = i64::MAX.to_string();
+    let max = PRIORITY_MAX.to_string();
     let (items, s) = preview_rules(&conn, &[rr(2, "a", "1", "", "", &max), rr(3, "b", "2", "", "", "")]);
     assert_eq!(statuses(&items), vec!["add", "error"]);
     assert_eq!(s.error, 1);
@@ -513,4 +515,19 @@ fn 유의어_왕복은_전부_same() {
     assert_eq!(s, sum(0, 0, 2, 0, 0));
     let r = import_synonyms_impl(&conn, &rows).unwrap();
     assert_eq!(r, ImportResult { added: 0, updated: 0, same: 2, skipped: 0, blank: 0 });
+}
+
+#[test]
+fn 값_해석에_실패한_행도_자기_쌍을_잡아_기존_규칙을_지킨다() {
+    // DB a→b, 파일 2행 a→b(정규식 값 오타), 3행 a→c: 3행이 a→b를 a→c로 바꾸면 안 된다.
+    let conn = setup_test_db();
+    rule(&conn, "a", "b", false, true, 0);
+    let rows = [rr(2, "a", "b", "네", "", ""), rr(3, "a", "c", "", "", "")];
+    let (items, _) = preview_rules(&conn, &rows);
+    assert_eq!(statuses(&items), vec!["error", "add"]);
+    import_rules_checked(&conn, &rows);
+    assert_eq!(rules_in_db(&conn), vec![
+        ("a".into(), "b".into(), false, true, 0),
+        ("a".into(), "c".into(), false, true, 1),
+    ]);
 }

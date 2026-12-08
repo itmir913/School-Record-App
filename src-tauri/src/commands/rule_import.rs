@@ -62,16 +62,20 @@ fn parse_bool_cell(label: &str, raw: &str) -> Result<Option<bool>, String> {
     }
 }
 
-/// 0 이상 정수(trim). 빈 칸은 None.
+/// 우선순위 상한. 화면(JS)은 숫자를 배정밀도로 받으므로 2^53-1을 넘으면 값이 바뀌어 보이고,
+/// 그 값을 내보내면 다시 넣을 수 없다. 그래서 i64 대신 이 값까지만 받는다.
+pub const PRIORITY_MAX: i64 = 9_007_199_254_740_991;
+
+/// 0 이상 PRIORITY_MAX 이하 정수(trim). 빈 칸은 None.
 fn parse_priority_cell(raw: &str) -> Result<Option<i64>, String> {
     let t = raw.trim();
     if t.is_empty() {
         return Ok(None);
     }
-    let digits_only = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let digits_only = t.bytes().all(|b| b.is_ascii_digit());
     match t.parse::<i64>() {
-        Ok(n) if digits_only && n >= 0 => Ok(Some(n)),
-        _ => Err(format!("우선순위 \"{t}\"는 0 이상의 정수여야 합니다")),
+        Ok(n) if digits_only && n <= PRIORITY_MAX => Ok(Some(n)),
+        _ => Err(format!("우선순위 \"{t}\"는 0 이상 {PRIORITY_MAX} 이하의 정수여야 합니다")),
     }
 }
 
@@ -199,6 +203,16 @@ fn judge_rules(existing: &[ExistingRule], rows: &[RuleImportRow]) -> (Vec<RulePl
         .collect();
     let mut target: HashMap<usize, i64> = HashMap::new();
     let mut claimed_by_pair: HashSet<i64> = HashSet::new();
+    // 값 해석에 실패한 행도 자기 쌍을 잡는다. 그 행이 가리킨 규칙을 다른 행이 찾을 텍스트 단계에서
+    // 잡아 바꿔 버리지 않게 하기 위해서다(오류 행은 저장되지 않으므로 규칙은 그대로 남는다).
+    for (idx, row) in rows.iter().enumerate() {
+        let parse_failed = matches!(&plans[idx], Some(p) if p.item.status == ERROR);
+        if parse_failed {
+            if let Some(r) = by_pair.get(&(row.old_text.as_str(), row.new_text.as_str())) {
+                claimed_by_pair.insert(r.id);
+            }
+        }
+    }
     for p in parsed.iter().filter(|p| !dup_err.contains_key(&p.idx)) {
         if let Some(r) = by_pair.get(&(p.old_text.as_str(), p.new_text.as_str())) {
             target.insert(p.idx, r.id);
@@ -325,7 +339,7 @@ fn judge_rules(existing: &[ExistingRule], rows: &[RuleImportRow]) -> (Vec<RulePl
         .max();
     let mut next: Option<i64> = match base {
         None => Some(0),
-        Some(b) => b.checked_add(1),
+        Some(b) => b.checked_add(1).filter(|n| *n <= PRIORITY_MAX),
     };
 
     for d in kept {
@@ -334,7 +348,7 @@ fn judge_rules(existing: &[ExistingRule], rows: &[RuleImportRow]) -> (Vec<RulePl
             Some(p) => p,
             None => match next {
                 Some(n) => {
-                    next = n.checked_add(1);
+                    next = n.checked_add(1).filter(|n| *n <= PRIORITY_MAX);
                     n
                 }
                 None => {
