@@ -18,10 +18,13 @@ html {
   --c-base:    #0f1115;
   --c-surface: #161920;
   --c-raised:  #20242d;
-  /* 대비 (이슈 #79, WCAG 2.1 AA, 두 테마 공통): 경계선 토큰은 가장 불리한 배경(--c-raised·유리면·
-     컨트롤 면)에서도 3:1 이상, 글자는 4.5:1 이상. 위계는 배경마다
-     --c-line ≤ --c-glass-edge ≤ --c-glass-edge-strong ≤ --c-ctl-border. 화면에서 /50 같은 알파나
-     opacity로 토큰을 흐리지 말 것 — 대비가 기준 아래로 떨어진다. 값을 바꾸면 대비를 다시 계산할 것. */
+  /* 대비 (이슈 #79, WCAG 2.1 AA, 두 테마 공통): 글자는 4.5:1 이상, 컴포넌트 경계(카드·표 구분선·
+     컨트롤)는 가장 불리한 배경(--c-raised·유리면·컨트롤 면)에서도 3:1 이상. 위계는 배경마다
+     --c-line ≤ --c-glass-edge-strong ≤ --c-ctl-border. 화면에서 /50 같은 알파나 opacity로 이 토큰들을
+     흐리지 말 것 — 대비가 기준 아래로 떨어진다. 값을 바꾸면 대비를 다시 계산할 것.
+     예외: --c-glass-edge는 창 구역(제목 표시줄·사이드바·도구 줄·마법사 띠)의 이음매다. 컴포넌트가
+     아니라 면의 농도 차이로 이미 갈리는 구역 경계라 1.4.11 대상이 아니고, 3:1로 그으면 창이 칸막이로
+     읽힌다(소유자 판단, 2026-12-08). 컴포넌트 경계에 이 토큰을 쓰지 말 것. */
   --c-line:    #6a6e74;
   --c-line-2:  #737882;
   --c-blue:    #4a68de;
@@ -73,7 +76,7 @@ html {
      - 표의 열 머리에는 쓰지 않는다. 그 자리는 불투명하게 남긴다. */
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
-  --c-glass-edge:        rgb(255 255 255 / 40%);
+  --c-glass-edge:        rgb(255 255 255 / 8%);
   --c-glass-edge-strong: rgb(255 255 255 / 44%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
@@ -152,7 +155,7 @@ html {
 
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
-  --c-glass-edge:        rgb(24 30 60 / 55%);
+  --c-glass-edge:        rgb(24 30 60 / 9%);
   --c-glass-edge-strong: rgb(24 30 60 / 59%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
@@ -237,8 +240,7 @@ html {
 .sidebar-divider {
   height: 1px;
   min-height: 1px;
-  background-color: var(--c-ink-5);
-  opacity: 0.2;
+  background-color: var(--c-glass-edge);
 }
 
 /* ── 창틀(TitleBar) ──────────────────────────────── */
