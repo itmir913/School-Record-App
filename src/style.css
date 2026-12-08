@@ -585,7 +585,7 @@ input[type="password"]::-ms-clear {
  * 머리 자신은 모서리를 둥글리지 않는다 — 둥글리면 고정된 동안 모서리 틈으로 아래 행이 비친다.
  * 둥근 모서리는 카드의 overflow: clip이 맡는다. 고정된 동안 사라지는 위 변은 그림자 한 줄로 대신한다. */
 .roster-card-head {
-  @apply sticky top-0 z-10 border-b border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  @apply sticky top-0 z-10 border-b border-line text-base font-semibold text-ink-2 px-4 py-3.5;
   background-color: var(--c-base);
   /* 위로 1px 올려 카드의 위 테두리와 같은 줄에 놓는다(좌우는 겹치지 않으니 삐져나오지 않는다). */
   margin-top: -1px;

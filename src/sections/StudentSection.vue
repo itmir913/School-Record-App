@@ -288,7 +288,7 @@ async function handleDeleted() {
               </thead>
               <tbody v-for="group in block.groups" :key="groupKey(group)">
               <tr v-if="narrow">
-                <td colspan="5" class="text-base font-semibold text-ink-2 px-4 py-2.5 bg-base border-t border-line border-b border-line">
+                <td colspan="5" class="text-base font-semibold text-ink-2 px-4 py-3.5 bg-base border-t border-line border-b border-line">
                   {{ group.grade }}학년 {{ group.classNum }}반
                   <span class="text-base font-normal text-ink-5 ml-2 tabular-nums">{{ group.students.length }}명</span>
                 </td>
@@ -299,12 +299,12 @@ async function handleDeleted() {
                   class="group student-row"
               >
                 <template v-if="narrow">
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                  <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
+                  <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
                 </template>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
-                <td class="text-right w-12 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">
+                <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
+                <td class="text-base text-ink-2 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
+                <td class="text-right w-12 px-4 py-2 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">
                   <button
                       type="button"
                       class="btn-ghost-sm"
