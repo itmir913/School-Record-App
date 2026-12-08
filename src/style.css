@@ -122,9 +122,9 @@ html {
   --c-base:         #f4f5f7;
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
-  --c-line:         #9d9ea2;
-  --c-line-soft:    color-mix(in srgb, var(--c-line) 60%, transparent);
-  --c-line-2:       #91949a;
+  --c-line:         #aeafb3;
+  --c-line-soft:    color-mix(in srgb, var(--c-line) 78%, transparent);
+  --c-line-2:       #a1a2a6;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
   --c-ink:          #14161a;
