@@ -7,7 +7,7 @@ import {useFileStore} from '../stores/file.js'
 import {AlertTriangle, ChevronRight, Download, FileSpreadsheet} from '@lucide/vue'
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart, parseStudentId} from '../services/studentId'
-import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
+import {isBlankRow, readSheet} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import DiffView from '../components/DiffView.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -248,18 +248,14 @@ function processFile(file) {
   }
   reader.onload = async (ev) => {
     try {
-      let rows
-      if (ext === 'csv') {
-        rows = parseCsv(decodeCsvBytes(ev.target.result))
-      } else {
-        rows = await loadXlsxRows(ev.target.result)
-      }
+      const {rows} = await readSheet(ev.target.result, ext)
       if (rows.length < 2) {
         parseError.value = '데이터가 없습니다. 헤더 포함 최소 2행이 필요합니다.'
         return
       }
       rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-      rawData.value = rows.slice(1)
+      // 빈 행은 건너뛴다. 남기면 "학년·반·번호를 읽을 수 없는 행"으로 세어진다.
+      rawData.value = rows.slice(1).filter(r => !isBlankRow(r))
       autoDetectColumns()
     } catch (err) {
       parseError.value = '파싱 오류: ' + err.message

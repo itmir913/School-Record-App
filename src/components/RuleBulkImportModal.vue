@@ -11,7 +11,7 @@ import {computed, ref, watch} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
 import {useFileStore} from '../stores/file.js'
-import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
+import {readSheet} from '../services/spreadsheet'
 
 const props = defineProps({
   /** 'replace' | 'synonym' — 미리보기 표의 모양만 가른다. */
@@ -38,6 +38,8 @@ const importResult = ref(null)
 
 const rawHeaders = ref([])
 const rawData = ref([])
+// 데이터 첫 행의 파일 행 번호
+const dataFirstRow = ref(2)
 const colMap = ref({})
 
 const fileInputRef = ref(null)
@@ -51,15 +53,13 @@ const mappedRows = computed(() => {
   if (!allMapped.value) return []
   const out = []
   rawData.value.forEach((row, i) => {
-    const r = {row: i + 2}
-    let blank = true
+    // 빈 행도 넘긴다 — 거르기·집계는 Rust가 한다(계획 §1).
+    const r = {row: dataFirstRow.value + i}
     for (const f of props.spec.fields) {
       const idx = colMap.value[f.key]
-      const v = idx == null ? '' : String(row[idx] ?? '')
-      if (v.trim() !== '') blank = false
-      r[f.key] = v
+      r[f.key] = idx == null ? '' : String(row[idx] ?? '')
     }
-    if (!blank) out.push(r)
+    out.push(r)
   })
   return out
 })
@@ -144,15 +144,14 @@ function processFile(file) {
   const reader = new FileReader()
   reader.onload = async (ev) => {
     try {
-      const rows = ext === 'csv'
-          ? parseCsv(decodeCsvBytes(ev.target.result))
-          : await loadXlsxRows(ev.target.result)
+      const {rows, firstRow} = await readSheet(ev.target.result, ext)
       if (rows.length < 2) {
         parseError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'
         return
       }
       rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
       rawData.value = rows.slice(1)
+      dataFirstRow.value = firstRow + 1
       autoDetectColumns()
     } catch (err) {
       parseError.value = '파일을 파싱하는 중 오류가 발생했습니다: ' + err.message

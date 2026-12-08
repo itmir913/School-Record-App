@@ -7,7 +7,7 @@ import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
-import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
+import {parseCsv, readSheet} from '../services/spreadsheet'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 
@@ -36,6 +36,9 @@ const allMapped = computed(() =>
     Object.values(colMap.value).every(v => v !== null)
 )
 
+// 데이터 첫 행의 파일 행 번호. 오류 행 안내가 파일과 같은 번호를 쓰게 한다.
+const dataFirstRow = ref(2)
+
 // 전체 파싱 결과 (allMapped일 때만 계산)
 const parsedRows = computed(() => {
   if (!allMapped.value || rawData.value.length === 0) return []
@@ -57,7 +60,7 @@ const parsedRows = computed(() => {
     if (!name) errs.push('이름 없음')
     result.push({
       grade, classNum, number, name,
-      _row: i + 2,
+      _row: dataFirstRow.value + i,
       _error: errs.length > 0 ? errs.join(', ') : null,
     })
   })
@@ -71,7 +74,7 @@ const errorRows = computed(() => parsedRows.value.filter(r => r._error))
 const livePreviewRows = computed(() => {
   if (rawData.value.length === 0) return []
   return rawData.value.slice(0, 4).map((row, i) => ({
-    _row: i + 2,
+    _row: dataFirstRow.value + i,
     grade: colMap.value.grade !== null ? row[colMap.value.grade] : null,
     classNum: colMap.value.classNum !== null ? row[colMap.value.classNum] : null,
     number: colMap.value.number !== null ? row[colMap.value.number] : null,
@@ -153,12 +156,7 @@ function processFile(file) {
   const reader = new FileReader()
   reader.onload = async (ev) => {
     try {
-      let rows
-      if (ext === 'csv') {
-        rows = parseCsv(decodeCsvBytes(ev.target.result))
-      } else {
-        rows = await loadXlsxRows(ev.target.result)
-      }
+      const {rows, firstRow} = await readSheet(ev.target.result, ext)
 
       if (rows.length < 2) {
         parseError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'
@@ -167,6 +165,7 @@ function processFile(file) {
 
       rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
       rawData.value = rows.slice(1)
+      dataFirstRow.value = firstRow + 1
       autoDetectColumns()
     } catch (err) {
       parseError.value = '파일을 파싱하는 중 오류가 발생했습니다: ' + err.message
