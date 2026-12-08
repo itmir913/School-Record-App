@@ -10,6 +10,7 @@ pub mod replace;
 pub mod rule_import;
 pub mod snapshot;
 pub mod student;
+pub mod similarity;
 pub mod synonym;
 
 pub use activity::*;
@@ -24,4 +25,5 @@ pub use replace::*;
 pub use rule_import::*;
 pub use snapshot::*;
 pub use student::*;
+pub use similarity::*;
 pub use synonym::*;

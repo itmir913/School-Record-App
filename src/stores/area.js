@@ -44,6 +44,18 @@ export const useAreaStore = defineStore('area', () => {
         }
     }
 
+    // 다른 화면(유사도 검증 등)이 "이 셀을 기록 화면에서 열어 달라"고 맡기는 자리: {areaId, activityId, studentId}.
+    // 기록 화면이 마운트 때 한 번 꺼내(takePendingCell) 영역을 고르고 셀로 이동한다.
+    const pendingCell = ref(null)
+    function requestOpenCell(cell) {
+        pendingCell.value = cell
+    }
+    function takePendingCell() {
+        const cell = pendingCell.value
+        pendingCell.value = null
+        return cell
+    }
+
     // 기록 화면을 떠나면 선택을 비운다(다시 들어오면 처음부터 고른다 — 이전과 같은 동작).
     function resetSelection() {
         generation++
@@ -104,5 +116,5 @@ export const useAreaStore = defineStore('area', () => {
         await invoke('set_area_students', {areaId, studentIds})
     }
 
-    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, fetchAreas, saveArea, addDefaultAreas, deleteArea, getAreaStudents, setAreaStudents}
+    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, pendingCell, requestOpenCell, takePendingCell, fetchAreas, saveArea, addDefaultAreas, deleteArea, getAreaStudents, setAreaStudents}
 })

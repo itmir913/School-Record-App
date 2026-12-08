@@ -5,6 +5,7 @@ mod commands;
 mod crypto;
 mod db;
 mod engine;
+mod similarity;
 mod state;
 mod types;
 #[cfg(test)]
@@ -57,6 +58,8 @@ fn main() {
             preview_import_records,
             bulk_quick_replace,
             get_activity_records,
+            check_similarity,
+            diff_records,
             write_bytes_file,
             paths_exist,
             create_snapshot,

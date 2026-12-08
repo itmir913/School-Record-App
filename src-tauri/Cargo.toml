@@ -42,3 +42,9 @@ pbkdf2 = { version = "0.13", features = ["hmac"] }
 sha2 = "0.11"
 rand = "0.10"
 zeroize = { version = "1", features = ["derive"] }
+similar = "3.2.1"
+
+
+
+[dev-dependencies]
+textdistance = "1.1.2"
