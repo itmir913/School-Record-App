@@ -531,3 +531,16 @@ fn 값_해석에_실패한_행도_자기_쌍을_잡아_기존_규칙을_지킨�
         ("a".into(), "c".into(), false, true, 1),
     ]);
 }
+
+// ── 없는 캡처 그룹 참조 (#103) ───────────────────────────────────
+
+#[test]
+fn 켜진_정규식_규칙의_없는_그룹_참조는_오류이고_꺼진_것은_허용() {
+    let conn = setup_test_db();
+    let (items, _) = preview_rules(&conn, &[
+        rr(2, "(a)", "$2", "TRUE", "TRUE", ""),
+        rr(3, "(b)", "$2", "TRUE", "FALSE", ""),
+        rr(4, "(c)", "${1}x", "TRUE", "TRUE", ""),
+    ]);
+    assert_eq!(statuses(&items), vec!["error", "add", "add"]);
+}

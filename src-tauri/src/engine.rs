@@ -348,18 +348,82 @@ pub fn apply_rules(content: &str, rules: &[ReplaceRule]) -> String {
     result
 }
 
-/// 규칙 목록의 정규식이 모두 컴파일되는지 검사한다.
+/// 정규식 규칙의 바꿀 텍스트가 찾을 텍스트에 없는 캡처 그룹을 참조하는지 검사한다.
+///
+/// regex 크레이트는 없는 그룹 참조(`$2`, `$abc`)를 빈 문자열로 바꾼다. 그대로 두면
+/// 치환은 "성공"하면서 해당 부분이 조용히 지워진다. `$1은`은 `$1`이 아니라 이름
+/// `1은`으로 읽히는 것이 대표적인 함정이다.
+///
+/// 크레이트의 확장 규칙을 그대로 따른다: `$$`는 리터럴 `$`, `${이름}`은 닫는 `}`가
+/// 없으면 리터럴, 그 외에는 `[0-9A-Za-z_]`로 이어지는 가장 긴 이름이며 비어 있으면
+/// 리터럴이다. 이름이 숫자면 그룹 번호, 아니면 그룹 이름이다.
+pub fn validate_replacement_refs(re: &Regex, replacement: &str) -> Result<(), String> {
+    let bytes = replacement.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'$' {
+            i += 1;
+            continue;
+        }
+        let rest = &bytes[i + 1..];
+        // `$$`: 리터럴 `$`
+        if rest.first() == Some(&b'$') {
+            i += 2;
+            continue;
+        }
+        let (name, end) = if rest.first() == Some(&b'{') {
+            match rest.iter().position(|&b| b == b'}') {
+                // 닫는 `}`가 없으면 참조가 아니라 리터럴이다.
+                None => {
+                    i += 1;
+                    continue;
+                }
+                // `{`와 `}`는 ASCII라 이 경계에서 자른 문자열은 항상 유효한 UTF-8이다.
+                Some(close) => (&replacement[i + 2..i + 1 + close], i + 1 + close + 1),
+            }
+        } else {
+            let len = rest
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                .count();
+            if len == 0 {
+                i += 1;
+                continue;
+            }
+            (&replacement[i + 1..i + 1 + len], i + 1 + len)
+        };
+
+        let exists = match name.parse::<usize>() {
+            Ok(idx) => idx < re.captures_len(),
+            Err(_) => re.capture_names().flatten().any(|n| n == name),
+        };
+        if !exists {
+            return Err(format!(
+                "바꿀 텍스트의 '{}'에 해당하는 캡처 그룹이 찾을 텍스트에 없습니다. \
+                 그룹 번호 뒤에 글자를 바로 붙이려면 '${{1}}글자'처럼, 문자 그대로의 $는 '$$'로 적어주세요.",
+                &replacement[i..end]
+            ));
+        }
+        i = end;
+    }
+    Ok(())
+}
+
+/// 규칙 목록의 정규식이 모두 컴파일되는지, 바꿀 텍스트의 그룹 참조가 유효한지 검사한다.
 ///
 /// `apply_rules`는 컴파일에 실패한 규칙을 조용히 건너뛴다. 그대로 두면 사용자는
 /// 치환이 적용된 줄 알게 되므로, 실제로 적용하기 전에 여기서 걸러 알린다.
+/// 꺼진 규칙은 적용되지 않으므로 검사하지 않는다.
 pub fn validate_rules(rules: &[ReplaceRule]) -> Result<(), String> {
     for rule in rules.iter().filter(|r| r.enabled && r.is_regex) {
-        Regex::new(&rule.old_text).map_err(|e| {
+        let prefix = format!("정규식 규칙 (패턴 '{}'): ", rule.old_text);
+        let re = Regex::new(&rule.old_text).map_err(|e| {
             format!(
                 "정규식 규칙이 올바르지 않습니다 (패턴 '{}'): {e}",
                 rule.old_text
             )
         })?;
+        validate_replacement_refs(&re, &rule.new_text).map_err(|e| format!("{prefix}{e}"))?;
     }
     Ok(())
 }

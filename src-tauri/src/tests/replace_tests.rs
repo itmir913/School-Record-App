@@ -486,3 +486,107 @@ fn test_apply_replace_is_atomic_on_mid_failure() {
         .unwrap();
     assert_eq!(history, 0, "롤백된 치환의 히스토리가 남으면 안 된다");
 }
+
+// ── 그룹 참조 검사 (#103) ──────────────────────────────────────
+
+#[test]
+fn test_validate_replace_rule_rejects_missing_group_reference() {
+    let err = validate_replace_rule(r"(\d+)", "$2", true).unwrap_err();
+    assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
+    assert!(validate_replace_rule(r"(\d+)", "$1a", true).is_err(), "$1a는 이름 '1a'로 읽힌다");
+    assert!(validate_replace_rule(r"(\d+)", "${1}a", true).is_ok());
+}
+
+#[test]
+fn test_validate_replace_rule_ignores_dollar_in_literal_rules() {
+    assert!(validate_replace_rule("가격", "$2", false).is_ok());
+}
+
+#[test]
+fn test_validate_replace_rule_for_save_skips_group_check_when_disabled() {
+    assert!(validate_replace_rule_for_save(r"(\d+)", "$2", true, false).is_ok());
+    assert!(validate_replace_rule_for_save(r"(\d+)", "$2", true, true).is_err());
+}
+
+#[test]
+fn test_apply_replace_rejects_missing_group_reference_rule() {
+    let conn = setup_test_db();
+    conn.execute(
+        "INSERT INTO ReplaceRule (old_text, new_text, is_regex, priority) VALUES ('(\\d+)', '$2', 1, 0)",
+        [],
+    )
+    .unwrap();
+
+    let err = expect_err(apply_replace_impl(&conn, "all", &[], None, &mut empty_cache()));
+    assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
+}
+
+// ── 기본 규칙도 같은 검사를 거친다 (#104) ───────────────────────
+
+#[test]
+fn test_apply_default_rules_rejects_blank_regex_old_text_and_inserts_nothing() {
+    for blank in ["", "   "] {
+        let conn = setup_test_db();
+        let rules = vec![
+            serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
+            serde_json::json!({"oldText": blank, "newText": "x", "priority": 1, "isRegex": true}),
+        ];
+        let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+        assert!(err.contains("기본 규칙이 올바르지 않습니다"), "에러 메시지: {err}");
+        assert!(err.contains("찾을 텍스트를 입력해주세요"), "에러 메시지: {err}");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
+    }
+}
+
+#[test]
+fn test_apply_default_rules_rejects_missing_group_reference() {
+    let conn = setup_test_db();
+    let rules = vec![
+        serde_json::json!({"oldText": "(a)", "newText": "$2", "priority": 0, "isRegex": true}),
+    ];
+    let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+    assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_apply_default_rules_rejects_blank_literal_old_text_and_inserts_nothing() {
+    for blank in ["", "  "] {
+        let conn = setup_test_db();
+        let rules = vec![
+            serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
+            serde_json::json!({"oldText": blank, "newText": "x", "priority": 1, "isRegex": false}),
+        ];
+        let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+        assert!(err.contains("기본 규칙이 올바르지 않습니다"), "에러 메시지: {err}");
+        assert!(err.contains("찾을 텍스트를 입력해주세요"), "에러 메시지: {err}");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
+    }
+}
+
+/// 실제 기본 규칙(프론트엔드 상수) 전부가 검사를 통과해야 한다 — 일반 텍스트 규칙 포함.
+/// 통과하지 못하면 "기본 규칙 적용"이 모든 사용자에게 실패한다.
+#[test]
+fn test_shipped_default_rules_pass_validation() {
+    let source = include_str!("../../../src/data/defaultReplaceRules.ts");
+    let lit = r#"(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"#;
+    let line = regex::Regex::new(&format!(
+        r"oldText:\s*{lit},\s*newText:\s*{lit},(.*)"
+    ))
+    .unwrap();
+    // TS 문자열 리터럴의 \\ → \ , \' → ' 만 되돌리면 이 데이터에는 충분하다.
+    let unescape = |s: &str| s.replace("\\\\", "\u{0}").replace("\\'", "'").replace('\u{0}', "\\");
+
+    let (mut plain, mut regex_rules) = (0, 0);
+    for caps in line.captures_iter(source) {
+        let old = unescape(caps.get(1).or(caps.get(2)).unwrap().as_str());
+        let new = unescape(caps.get(3).or(caps.get(4)).unwrap().as_str());
+        let is_regex = caps.get(5).unwrap().as_str().contains("isRegex: true");
+        validate_replace_rule(&old, &new, is_regex)
+            .unwrap_or_else(|e| panic!("기본 규칙 '{old}' → '{new}': {e}"));
+        if is_regex { regex_rules += 1 } else { plain += 1 }
+    }
+    assert!(plain > 0, "일반 텍스트 기본 규칙을 하나도 찾지 못했다 — 이 테스트의 파서가 낡았다");
+    assert!(regex_rules > 0, "정규식 기본 규칙을 하나도 찾지 못했다 — 이 테스트의 파서가 낡았다");
+}

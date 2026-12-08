@@ -4,7 +4,7 @@ use crate::commands::record::save_snapshot_internal;
 use crate::crypto::{maybe_decrypt, maybe_encrypt};
 use crate::engine::{
     apply_rules_cached, detect_conflicts, fetch_rules_from_db, get_records_for_scope,
-    validate_rules,
+    validate_replacement_refs, validate_rules,
 };
 use crate::state::{CryptoStateHandle, DbState, ReplaceCache, ReplaceCacheState};
 use crate::types::{ReplaceApplyResult, ReplacePreviewItem, ReplaceRule};
@@ -22,7 +22,8 @@ pub fn validate_replace_rule(old_text: &str, new_text: &str, is_regex: bool) -> 
         return Err("찾을 텍스트와 바꿀 텍스트가 동일합니다.".to_string());
     }
     if is_regex {
-        Regex::new(old_text).map_err(|e| format!("정규식 오류: {}", e))?;
+        let re = Regex::new(old_text).map_err(|e| format!("정규식 오류: {}", e))?;
+        validate_replacement_refs(&re, new_text)?;
     }
     Ok(())
 }
@@ -156,13 +157,12 @@ pub fn apply_default_replace_rules_impl(
             } else {
                 0
             };
-            // 이 경로는 validate_replace_rule을 거치지 않는다. 여기서 막지 않으면
-            // 컴파일되지 않는 정규식이 DB에 들어가 조용히 무시된다.
-            if is_regex == 1 {
-                Regex::new(old_text).map_err(|e| {
-                    format!("기본 규칙의 정규식이 올바르지 않습니다 (패턴 '{old_text}'): {e}")
-                })?;
-            }
+            // 일반 텍스트 규칙도 사용자가 만든 규칙과 같은 검사를 거친다. 빈 찾을 텍스트나
+            // 찾을 == 바꿀 규칙이 DB에 들어가면 조용히 무시되거나 모든 위치에 매치된다.
+            // 정규식 규칙은 여기에 컴파일과 그룹 참조 검사가 더해진다.
+            validate_replace_rule(old_text, new_text, is_regex == 1).map_err(|e| {
+                format!("기본 규칙이 올바르지 않습니다 (찾을 텍스트 '{old_text}'): {e}")
+            })?;
             conn.execute(
                 "INSERT OR IGNORE INTO ReplaceRule (old_text, new_text, is_regex, priority) VALUES (?1, ?2, ?3, ?4)",
                 rusqlite::params![old_text, new_text, is_regex, priority],
