@@ -366,13 +366,13 @@ async function doExport() {
                 </td>
               </tr>
               <tr v-for="row in group.rows" :key="row.activityId" class="chk-row transition-colors">
-                <td :class="['px-3 py-1.5 border-b border-line align-middle wrap-name', row.hasContent ? 'text-ink' : 'text-ink-4']">
+                <td :class="['px-3 py-1.5 border-b border-line-soft align-middle wrap-name', row.hasContent ? 'text-ink' : 'text-ink-4']">
                   {{ row.activityName }}
                 </td>
-                <td :class="['px-3 py-1.5 border-b border-line align-middle text-center font-semibold', row.hasContent ? 'text-green' : 'text-ink-4']">
+                <td :class="['px-3 py-1.5 border-b border-line-soft align-middle text-center font-semibold', row.hasContent ? 'text-green' : 'text-ink-4']">
                   {{ row.hasContent ? 'O' : 'X' }}
                 </td>
-                <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line align-middle']">
+                <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line-soft align-middle']">
                   <textarea
                       v-if="row.hasContent"
                       v-model="row.topic"
@@ -397,23 +397,23 @@ async function doExport() {
         <div v-if="!exportResult">
           <!-- 요약 박스 -->
           <div class="border border-line rounded-btn overflow-hidden mb-6">
-            <div class="grid gap-3 px-4 py-3 border-b border-line last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">영역</span>
               <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
             </div>
-            <div class="grid gap-3 px-4 py-3 border-b border-line last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">학생 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}명</span>
             </div>
-            <div class="grid gap-3 px-4 py-3 border-b border-line last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">활동 수</span>
               <span class="text-base text-ink-2">{{ gridData?.activities.length ?? 0 }}개</span>
             </div>
-            <div class="grid gap-3 px-4 py-3 border-b border-line last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">예상 페이지 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}페이지 (학생 1명 = 1페이지, A4 세로)</span>
             </div>
-            <div class="grid gap-3 px-4 py-3 border-b border-line last:border-b-0 grid-detail-160">
+            <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">한 줄 미리보기</span>
               <span class="text-base text-ink-2">{{ previewEnabled ? '활성화 (활동주제 포함)' : '비활성화' }}</span>
             </div>
