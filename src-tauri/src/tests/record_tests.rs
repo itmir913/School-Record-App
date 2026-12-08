@@ -540,19 +540,32 @@ fn test_preview_new_student_shows_empty_existing_content() {
 }
 
 #[test]
-fn test_preview_activity_name_fallback() {
+fn test_preview_missing_activity_is_error() {
+    // 없는 활동 이름을 지어 내 보여 주면 미리보기는 통과하고 적용에서 실패한다.
     let conn = setup_test_db();
     let fake_act_id: i64 = 9999;
 
-    let items = preview_import_records_impl(
+    let err = preview_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), fake_act_id, "내용")],
         None,
     )
-    .unwrap();
+    .err().expect("오류여야 한다");
 
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].activity_name, format!("활동 #{}", fake_act_id));
+    assert!(err.contains("가져올 활동을 찾을 수 없습니다"), "에러 메시지: {err}");
+    assert!(err.contains("id=9999"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_bulk_import_missing_activity_is_korean_error() {
+    let conn = setup_test_db();
+    let err = bulk_import_records_impl(
+        &conn,
+        &[make_import(1, 1, 1, Some("홍길동"), 9999, "내용")],
+        None,
+    )
+    .err().expect("오류여야 한다");
+    assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
 }
 
 // ── import 엣지 케이스 ─────────────────────────────────────────

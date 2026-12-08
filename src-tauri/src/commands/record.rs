@@ -3,7 +3,7 @@ use crate::commands::crypto::resolve_data_key;
 use crate::commands::student::validate_student_identity;
 use crate::db::with_transaction;
 use crate::crypto::{maybe_decrypt, maybe_encrypt};
-use crate::state::{CryptoStateHandle, DbState};
+use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::types::{
     ActivityItem, ActivityRecordItem, AreaGridData, BulkImportResult, HistoryEntry,
     ImportRecordInput, PreviewImportItem, RecordCell, StudentItem,
@@ -483,7 +483,15 @@ pub fn bulk_import_records_impl(
                     "INSERT INTO Student (grade, class_num, number, name) VALUES (?1, ?2, ?3, ?4)",
                     rusqlite::params![r.grade, r.class_num, r.number, stored_name],
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| {
+                    constraint_err(
+                        &e,
+                        &format!(
+                            "이미 같은 학번의 학생이 있습니다: {}학년 {}반 {}번",
+                            r.grade, r.class_num, r.number
+                        ),
+                    )
+                })?;
                 students_created += 1;
             }
 
@@ -518,7 +526,7 @@ pub fn bulk_import_records_impl(
                updated_at = excluded.updated_at",
             rusqlite::params![r.activity_id, student_id, stored_content],
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| constraint_err(&e, "이미 같은 기록이 있습니다."))?;
 
         if !r.content.is_empty() {
             // note를 SQL 리터럴로 박아두면 암호화를 거치지 않는다. 바인딩해서 넘긴다.
@@ -597,7 +605,14 @@ pub fn preview_import_records_impl(
                 )
                 .optional()
                 .map_err(|e| e.to_string())?;
-            let name = name.unwrap_or_else(|| format!("활동 #{}", r.activity_id));
+            // 이름을 지어 내 보여 주면 미리보기는 통과하고 적용에서 FK로 실패한다.
+            // 미리보기와 적용이 어긋나면 안 되므로 여기서 오류로 알린다.
+            let name = name.ok_or_else(|| {
+                format!(
+                    "가져올 활동을 찾을 수 없습니다(이미 삭제되었을 수 있습니다). 활동 목록을 새로 고친 뒤 다시 시도하세요. id={}",
+                    r.activity_id
+                )
+            })?;
             activity_cache.insert(r.activity_id, name.clone());
             name
         };
