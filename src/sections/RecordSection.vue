@@ -890,21 +890,21 @@ function isNewGroup(students, index) {
           <tr>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-0"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-0"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
             ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="학년 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">학년</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-48px"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-48px"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
             ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="반 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">반</button></th>
             <th
                 v-if="!collapsePersonalInfo"
-                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-96px"
+                class="th-fixed text-base font-semibold text-ink-2 bg-base p-0 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-12 min-w-12 max-w-12 left-96px"
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
             ><button type="button" class="w-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="번호 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">번호</button></th>
             <th
-                class="th-fixed text-base font-semibold bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
+                class="th-fixed text-base font-semibold bg-base py-2.5 px-2.5 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[5]' : '',
                   nameColLeft,
@@ -929,17 +929,17 @@ function isNewGroup(students, index) {
             </th>
             <th
                 v-if="showPreview"
-                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[360px] min-w-[360px] max-w-[360px]"
+                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-[360px] min-w-[360px] max-w-[360px]"
                 :class="[freezeColumns ? 'sticky top-0 z-[5]' : '', previewColLeft]"
             >미리보기</th>
             <th
-                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line border-r border-line whitespace-nowrap text-center w-[90px] min-w-[90px] max-w-[90px]"
+                class="th-fixed text-meta font-semibold text-ink-2 bg-base py-2.5 px-2.5 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-[90px] min-w-[90px] max-w-[90px]"
                 :class="[freezeColumns ? 'sticky top-0 z-[5] freeze-border-right' : '', byteColLeft]"
             >바이트</th>
             <th
                 v-for="act in recordStore.gridData.activities"
                 :key="act.id"
-                class="text-meta font-semibold text-ink-2 bg-base p-0 border-b border-line border-r border-line text-center w-[320px] min-w-[280px] hover:bg-surface"
+                class="text-meta font-semibold text-ink-2 bg-base p-0 border-b border-line-soft border-r border-line-soft text-center w-[320px] min-w-[280px] hover:bg-surface"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[3]' : '',
                   showPreview ? getActivityColorClass(act.id) : '',
@@ -966,24 +966,24 @@ function isNewGroup(students, index) {
             <!-- 학년 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-0"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center w-12 min-w-12 max-w-12 left-0"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.grade }}</td>
             <!-- 반 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-48px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center w-12 min-w-12 max-w-12 left-48px"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.class_num }}</td>
             <!-- 번호 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-2 border-r border-line-2 align-top text-center w-12 min-w-12 max-w-12 left-96px"
+                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center w-12 min-w-12 max-w-12 left-96px"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.number }}</td>
             <!-- 이름 -->
             <td
-                class="td-fixed text-base text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-2 border-r border-line-2 align-top text-center w-[100px] min-w-[100px] max-w-[100px] break-all"
+                class="td-fixed text-base text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-soft border-r border-line-soft align-top text-center w-[100px] min-w-[100px] max-w-[100px] break-all"
                 :class="[
                   freezeColumns ? 'sticky z-[2]' : '',
                   nameColLeft,
@@ -994,7 +994,7 @@ function isNewGroup(students, index) {
             <!-- 미리보기 -->
             <td
                 v-if="showPreview"
-                class="td-fixed bg-base text-ink py-2 px-3 border-b border-line-2 border-r border-line-2 align-top w-[360px] min-w-[360px] max-w-[360px] leading-relaxed overflow-hidden break-all"
+                class="td-fixed bg-base text-ink py-2 px-3 border-b border-line-soft border-r border-line-soft align-top w-[360px] min-w-[360px] max-w-[360px] leading-relaxed overflow-hidden break-all"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', previewColLeft, studentRowBgClass(student.id)]"
             >
               <!-- td는 행 높이만큼 늘어나므로, 실제 내용 높이는 이 래퍼로 측정한다 -->
@@ -1019,7 +1019,7 @@ function isNewGroup(students, index) {
             </td>
             <!-- 바이트 -->
             <td
-                class="td-fixed bg-base py-1.5 px-2.5 border-b border-line-2 border-r border-line-2 align-top text-center w-[90px] min-w-[90px] max-w-[90px]"
+                class="td-fixed bg-base py-1.5 px-2.5 border-b border-line-soft border-r border-line-soft align-top text-center w-[90px] min-w-[90px] max-w-[90px]"
                 :class="[freezeColumns ? 'sticky z-[2] freeze-border-right' : '', byteColLeft, studentRowBgClass(student.id)]"
             >
               <UiBytePie
@@ -1047,7 +1047,7 @@ function isNewGroup(students, index) {
             <td
                 v-for="act in recordStore.gridData.activities"
                 :key="act.id"
-                class="text-ink-2 py-1.5 px-2 border-b border-line-2 border-r border-line-2 align-top relative transition-[background-color] duration-500 w-[600px] min-w-[480px]"
+                class="text-ink-2 py-1.5 px-2 border-b border-line-soft border-r border-line-soft align-top relative transition-[background-color] duration-500 w-[600px] min-w-[480px]"
                 :class="[
                   collapsedActivities.has(act.id) ? 'act-col-collapsed !p-0 !bg-line-2' : getCellBgClass(act.id, student.id)
                 ]"
@@ -1134,7 +1134,7 @@ function isNewGroup(students, index) {
 
 /* 반 구분선 — 자식 td 선택자 */
 .row-group-start td {
-  border-top: 1px solid var(--c-line-2);
+  border-top: 1px solid var(--c-line);
 }
 
 /* 입력란은 테두리를 그리지 않는다 — 표의 격자가 이미 칸을 나누므로, 칸 안에 또 테두리를
