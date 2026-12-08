@@ -260,7 +260,7 @@ async function doImport() {
         <button
             type="button"
             v-if="!rawHeaders.length"
-            class="w-full bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue-edge hover:bg-glass-hover"
+            class="w-full flex-1 bg-transparent text-center border border-dashed border-line rounded-card py-12 px-6 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors duration-150 hover:border-blue-edge hover:bg-glass-hover"
             :class="dragging ? 'border-blue-edge bg-blue/4' : ''"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
