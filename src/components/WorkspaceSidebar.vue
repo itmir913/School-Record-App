@@ -243,11 +243,11 @@ const navGroups = [
         <span v-if="!collapsed" class="truncate">업데이트(Update)</span>
         <span
             v-if="!collapsed && update.status === 'found'"
-            class="badge badge--amber ml-auto shrink-0"
+            class="badge badge--amber badge--new ml-auto shrink-0"
         >New</span>
         <span
             v-else-if="collapsed && update.status === 'found'"
-            class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber"
+            class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full dot-new"
         />
       </button>
 

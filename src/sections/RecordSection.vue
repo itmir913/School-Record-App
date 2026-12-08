@@ -814,16 +814,16 @@ function isNewGroup(students, index) {
 
           <UiToggleButton
               :model-value="freezeColumns"
-              label="틀고정"
+              label="틀 고정"
               :icon="PinOff"
               :icon-on="Pin"
-              title="틀고정 켜기/끄기"
+              title="틀 고정 켜기/끄기"
               @update:model-value="(v) => setToolbarOption('freezeColumns', v)"
           />
 
           <UiToggleButton
               :model-value="smartScroll"
-              label="스마트스크롤"
+              label="스마트 스크롤"
               :icon="ArrowUpDown"
               :icon-on="ArrowLeftRight"
               title="스마트 스크롤: 활동 영역에서 휠 → 좌우 스크롤"

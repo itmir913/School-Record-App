@@ -625,6 +625,11 @@ input[type="password"]::-ms-clear {
 .badge--red   { color: var(--c-red);    background-color: color-mix(in srgb, var(--c-red) 12%, transparent); }
 .badge--green { color: var(--c-green);  background-color: color-mix(in srgb, var(--c-green) 12%, transparent); }
 .badge--amber { color: var(--c-amber);  background-color: color-mix(in srgb, var(--c-amber) 14%, transparent); }
+/* 업데이트 New 표시. 다크는 badge--amber 그대로. 라이트의 --c-amber는 글자 대비용 갈색이라 탁해 보여서,
+   밝은 노랑 면에 어두운 글자로 바꾼다(점도 같은 노랑). */
+[data-theme="light"] .badge--new { color: #5c3d00; background-color: #fbbf24; }
+.dot-new { background-color: var(--c-amber); }
+[data-theme="light"] .dot-new { background-color: #f5b800; }
 /* 상태가 "변경 없음"처럼 눈길을 끌 필요가 없는 배지 */
 .badge--muted { color: var(--c-ink-4); background-color: color-mix(in srgb, var(--c-line-2) 45%, transparent); }
 
