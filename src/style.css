@@ -529,17 +529,40 @@ input[type="password"]::-ms-clear {
 }
 .roster-toc {
   @apply relative min-h-0 overflow-y-auto pr-3 border-r border-line;
+  /* 목차는 길어져도 스크롤 막대를 보이지 않는다(휠·키보드로는 스크롤된다). 소유자 결정. */
+  scrollbar-width: none;
 }
-.roster-toc-grade { @apply text-base font-semibold text-ink-2 px-3 pt-3 pb-1; }
+.roster-toc::-webkit-scrollbar { width: 0; height: 0; }
+/* 학년 제목 아래 반 항목들이 세로 안내선(border-left)으로 묶인다. 고른 반은 안내선 자리에
+   파란 막대를 겹쳐 표시한다(매뉴얼 목차와 같은 꼴). */
+.roster-toc-grade { @apply flex items-center gap-2 text-base font-semibold text-ink-2 pl-1.5 pr-3 pt-4 pb-1.5; }
+/* 여백: 학년 제목은 목록 위쪽과 같은 거리(바깥 여백 + 6px)에서 시작하고, 인원수에서 구분선까지는
+   구분선에서 카드까지(gap-6)와 같다. 반 항목의 안내선은 학사모 아이콘 가운데 아래에 선다. */
+.roster-toc-grade:first-child { @apply pt-3; }
+.roster-toc-grade-icon { @apply shrink-0 text-blue-2; }
+.roster-toc-grade-count { @apply text-caption font-normal text-ink-5 tabular-nums; }
 .roster-toc-link {
-  @apply flex w-full justify-between items-center text-base text-ink-4 py-1.5 pr-3 pl-8;
-  @apply rounded-btn cursor-pointer tabular-nums bg-transparent border-none text-left transition-colors duration-150;
+  @apply relative flex w-full justify-between items-center text-base text-ink-3 py-1.5 pr-3 pl-4 ml-3.5;
+  @apply cursor-pointer tabular-nums bg-transparent text-left transition-colors duration-150;
+  width: calc(100% - 0.875rem);
+  border: none;
+  border-left: 1px solid var(--c-line);
+  border-radius: 0 var(--radius-btn) var(--radius-btn) 0;
 }
-.roster-toc-link:hover { background-color: var(--c-glass-hover); }
-.roster-toc-link.is-active {
-  @apply font-semibold text-blue-2;
-  background-color: color-mix(in srgb, var(--c-blue) 14%, transparent);
+.roster-toc-link::before {
+  content: '';
+  position: absolute;
+  left: -2px; top: 4px; bottom: 4px;
+  width: 3px;
+  border-radius: 3px;
+  background: transparent;
+  transition: background-color 150ms;
 }
+.roster-toc-link:hover { background-color: var(--c-glass-hover); color: var(--c-ink-2); }
+.roster-toc-link.is-active { @apply font-semibold text-blue-2; }
+.roster-toc-link.is-active::before { background: var(--c-blue); }
+.roster-toc-link > span:last-child { @apply text-caption font-normal text-ink-5; }
+.roster-toc-link.is-active > span:last-child { @apply text-blue-2; }
 /* relative: 안의 absolute 요소(sr-only 등)가 이 스크롤 상자를 기준으로 놓이게 한다. 없으면 페이지
    전체를 기준으로 놓여, 목록 아래쪽에 있는 것이 문서를 늘려 페이지 전체에 스크롤이 생긴다. */
 .roster-list {

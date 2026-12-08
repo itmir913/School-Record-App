@@ -1,6 +1,6 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {Pencil, Plus, TableProperties, Users} from '@lucide/vue'
+import {GraduationCap, Pencil, Plus, TableProperties, Users} from '@lucide/vue'
 import {useStudentStore} from '../stores/student'
 import StudentModal from '../components/StudentModal.vue'
 import StudentBulkImportModal from '../components/StudentBulkImportModal.vue'
@@ -34,6 +34,14 @@ const groupedStudents = computed(() => {
   }
   return groups
 })
+
+// 목차 학년 제목에 붙이는 학년 전체 인원.
+const gradeTotals = computed(() => {
+  const totals = new Map()
+  for (const s of studentStore.students) totals.set(s.grade, (totals.get(s.grade) ?? 0) + 1)
+  return totals
+})
+const gradeTotal = (grade) => gradeTotals.value.get(grade) ?? 0
 
 const showRoster = computed(() =>
     !studentStore.loading && !studentStore.error && studentStore.students.length > 0)
@@ -235,7 +243,9 @@ async function handleDeleted() {
         <nav v-if="!narrow" ref="tocRef" class="roster-toc" aria-label="학급 바로가기">
           <template v-for="(group, i) in groupedStudents" :key="`toc-${groupKey(group)}`">
             <div v-if="i === 0 || groupedStudents[i - 1].grade !== group.grade" class="roster-toc-grade">
-              {{ group.grade }}학년
+              <GraduationCap :size="16" class="roster-toc-grade-icon" aria-hidden="true"/>
+              <span class="flex-1">{{ group.grade }}학년</span>
+              <span class="roster-toc-grade-count">{{ gradeTotal(group.grade) }}명</span>
             </div>
             <button
                 type="button"
