@@ -287,12 +287,12 @@ async function handleDeleted() {
                   class="group student-row"
               >
                 <template v-if="narrow">
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
-                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.grade }}</td>
+                  <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.class_num }}</td>
                 </template>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
-                <td class="text-base text-ink-2 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
-                <td class="text-right w-12 px-4 py-3 border-b border-line group-hover:bg-glass-hover tabular-nums">
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.number }}</td>
+                <td class="text-base text-ink-2 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">{{ student.name }}</td>
+                <td class="text-right w-12 px-4 py-3 border-b border-line-soft group-hover:bg-glass-hover tabular-nums">
                   <button
                       type="button"
                       class="btn-ghost-sm"

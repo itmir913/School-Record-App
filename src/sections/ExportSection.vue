@@ -286,32 +286,32 @@ async function doExport() {
                   </thead>
                   <tbody>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을 탐방... 회의에 적극 참여... 학교 행사 기획에 참여... 경기와 응원에 적극 참여...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">지역 기관을 탐방... 회의에 적극 참여... 학교 행사 기획에 참여... 경기와 응원에 적극 참여...</td>
                   </tr>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">2</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생B</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">다양한 종목에 참여...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">2</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생B</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">다양한 종목에 참여...</td>
                   </tr>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생C</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">도서를 바탕으로 자신의 생각... 실험 전 안전 점검을 철저히...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생C</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">도서를 바탕으로 자신의 생각... 실험 전 안전 점검을 철저히...</td>
                   </tr>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">5</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생E</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학급 행사 준비 과정에서...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">5</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생E</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학급 행사 준비 과정에서...</td>
                   </tr>
                   <tr>
                     <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
@@ -352,20 +352,20 @@ async function doExport() {
                   </thead>
                   <tbody>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">현장체험학습</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을 탐방...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">현장체험학습</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">지역 기관을 탐방...</td>
                   </tr>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학급자치회</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극 참여...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학급자치회</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">회의에 적극 참여...</td>
                   </tr>
                   <tr>
                     <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
@@ -407,20 +407,20 @@ async function doExport() {
                   </thead>
                   <tbody>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생A</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">지역 기관을...</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">회의에 적극...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생A</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">지역 기관을...</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">회의에 적극...</td>
                   </tr>
                   <tr>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">3</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">1</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">2</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap">학생B</td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td>
-                    <td class="py-1 px-2 text-ink-3 border-b border-line whitespace-nowrap"></td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">3</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">1</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">2</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap">학생B</td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap"></td>
+                    <td class="py-1 px-2 text-ink-3 border-b border-line-soft whitespace-nowrap"></td>
                   </tr>
                   <tr>
                     <td class="py-1 px-2 text-ink-3 whitespace-nowrap">3</td>
@@ -486,19 +486,19 @@ async function doExport() {
         <div v-if="!exportResult">
           <!-- 요약 -->
           <div class="border border-line rounded-btn overflow-hidden mb-6">
-            <div class="grid border-b border-line py-3 px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">유형</span>
               <span class="text-base text-ink-2">{{ typeLabel }}</span>
             </div>
-            <div class="grid border-b border-line py-3 px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">영역</span>
               <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
             </div>
-            <div class="grid border-b border-line py-3 px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">학생 수</span>
               <span class="text-base text-ink-2">{{ gridData?.students.length ?? 0 }}명</span>
             </div>
-            <div class="grid border-b border-line py-3 px-4 last:border-b-0 grid-detail-140">
+            <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">활동 수</span>
               <span class="text-base text-ink-2">{{ gridData?.activities.length ?? 0 }}개</span>
             </div>

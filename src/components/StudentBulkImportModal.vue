@@ -351,11 +351,11 @@ async function doImport() {
                   <tbody>
                   <!-- 붙여넣은 줄을 훑는 표다. 어느 줄을 보는 중인지 짚이게 한다. -->
                   <tr v-for="row in livePreviewRows" :key="row._row" class="row-hover">
-                    <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line">{{ row._row }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
-                    <td class="text-base py-2 px-2.5 border-b border-line" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base text-ink-4 py-2 px-2.5 border-b border-line-soft">{{ row._row }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line-soft" :class="row.grade === null ? 'text-ink-4' : 'text-ink-2'">{{ row.grade ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line-soft" :class="row.classNum === null ? 'text-ink-4' : 'text-ink-2'">{{ row.classNum ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line-soft" :class="row.number === null ? 'text-ink-4' : 'text-ink-2'">{{ row.number ?? '—' }}</td><!-- table cell preview -->
+                    <td class="text-base py-2 px-2.5 border-b border-line-soft" :class="row.name === null ? 'text-ink-4' : 'text-ink-2'">{{ row.name ?? '—' }}</td><!-- table cell preview -->
                   </tr>
                   </tbody>
                 </table>

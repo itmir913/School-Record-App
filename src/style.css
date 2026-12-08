@@ -26,6 +26,10 @@ html {
      아니라 면의 농도 차이로 이미 갈리는 구역 경계라 1.4.11 대상이 아니고, 3:1로 그으면 창이 칸막이로
      읽힌다(소유자 판단, 2026-12-08). 컴포넌트 경계에 이 토큰을 쓰지 말 것. */
   --c-line:    #6a6e74;
+  /* 표·목록의 행 구분선. 같은 표 안에서 줄마다 반복되는 선이라 --c-line(3:1)으로 그으면 글자보다
+     선이 먼저 보인다. 표 바깥 테두리·카드는 --c-line을 쓴다. 강도는 #84 이전(약 1.1:1)과 --c-line
+     사이에서 절반이 조금 못 되는 자리다(소유자 결정, 2026-12-08). 1.4.11 대상이 아닌 장식 구분선이다. */
+  --c-line-soft: color-mix(in srgb, var(--c-line) 62%, transparent);
   --c-line-2:  #737882;
   --c-blue:    #4a68de;
   --c-blue-2:  #7191ff;
@@ -119,6 +123,7 @@ html {
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
   --c-line:         #84868a;
+  --c-line-soft:    color-mix(in srgb, var(--c-line) 65%, transparent);
   --c-line-2:       #777b81;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
@@ -195,6 +200,7 @@ html {
   --color-surface: var(--c-surface);
   --color-raised:  var(--c-raised);
   --color-line:    var(--c-line);
+  --color-line-soft: var(--c-line-soft);
   --color-line-2:  var(--c-line-2);
   --color-blue:    var(--c-blue);
   --color-blue-2:  var(--c-blue-2);
