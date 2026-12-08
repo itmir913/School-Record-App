@@ -540,8 +540,10 @@ input[type="password"]::-ms-clear {
   @apply font-semibold text-blue-2;
   background-color: color-mix(in srgb, var(--c-blue) 14%, transparent);
 }
+/* relative: 안의 absolute 요소(sr-only 등)가 이 스크롤 상자를 기준으로 놓이게 한다. 없으면 페이지
+   전체를 기준으로 놓여, 목록 아래쪽에 있는 것이 문서를 늘려 페이지 전체에 스크롤이 생긴다. */
 .roster-list {
-  @apply min-h-0 overflow-y-auto pr-1;
+  @apply relative min-h-0 overflow-y-auto pr-1;
   scrollbar-gutter: stable;
 }
 /* overflow:hidden 금지 — 머리의 sticky가 죽는다. */
