@@ -5,11 +5,12 @@
  * 이전/다음 학생은 ←/→ 키로도 넘긴다. 단추는 포커스를 받지 않는다(tabindex=-1,
  * mousedown 기본 동작 차단): 단추에 포커스가 남으면 키 입력이 단추로 가고 테두리가 남는다.
  */
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
-import {ChevronLeft, ChevronRight} from '@lucide/vue'
+import {computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch} from 'vue'
+import {ChevronLeft, ChevronRight, ExternalLink} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
 import UiBytePie from './ui/UiBytePie.vue'
 import {useStudentStore} from '../stores/student'
+import {useAreaStore} from '../stores/area'
 import {byteLength} from '../services/recordText'
 
 const props = defineProps({
@@ -17,9 +18,10 @@ const props = defineProps({
   students: {type: Array, required: true},
   startId: {type: Number, required: true},
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'navigate'])
 
 const studentStore = useStudentStore()
+const areaStore = useAreaStore()
 const index = ref(Math.max(0, props.students.findIndex(s => s.id === props.startId)))
 const current = computed(() => props.students[index.value])
 const bodyRef = ref(null)
@@ -44,6 +46,13 @@ function onKey(e) {
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+// 학생 화면은 KeepAlive라 모달을 연 채 기록 화면에 다녀올 수 있다.
+// 숨은 동안 ←/→가 학생을 넘기지 않게 키를 떼고, 돌아오면 그사이 고친 기록을 DB에서 다시 읽는다.
+onDeactivated(() => window.removeEventListener('keydown', onKey))
+onActivated(() => {
+  window.addEventListener('keydown', onKey)
+  if (current.value) studentStore.fetchStudentOverview(current.value.id)
+})
 
 /** 영역별 요약. 표시용 계산(작성 수·바이트)만 한다. */
 const areas = computed(() => (studentStore.overview?.areas ?? []).map(a => {
@@ -62,6 +71,12 @@ const totals = computed(() => {
 
 /** 영역에 속하지 않은 활동의 기록. 내용이 있는 것만 온다(Rust가 거른다). */
 const unassigned = computed(() => studentStore.overview?.unassigned ?? [])
+
+/** 활동 바로가기: 그 영역·활동·학생 셀을 기록 화면에서 연다. 셀 이동은 기록 화면이 한다. */
+function openCell(areaId, activityId) {
+  areaStore.requestOpenCell({areaId, activityId, studentId: current.value.id})
+  emit('navigate', 'record')
+}
 
 function scrollToArea(id) {
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -114,7 +129,7 @@ function scrollToArea(id) {
       </nav>
 
       <!-- 오른쪽: 영역별 기록 -->
-      <div ref="bodyRef" class="scrollbar-hidden flex-1 w-full min-w-0 overflow-auto px-4 md:px-8 py-6">
+      <div ref="bodyRef" class="@container scrollbar-hidden flex-1 w-full min-w-0 overflow-auto px-4 md:px-8 py-6">
         <div v-if="studentStore.overviewError"
              class="px-4 py-3 bg-red/[8%] border border-red-edge rounded-btn">
           <p class="text-base text-red m-0">{{ studentStore.overviewError }}</p>
@@ -128,16 +143,17 @@ function scrollToArea(id) {
             / <span class="tabular-nums">{{ totals.all }}</span> 활동
           </p>
           <section v-for="a in areas" :key="a.id" :data-area="a.id" class="scroll-mt-6">
-            <header class="flex items-end justify-between gap-4 pb-2 mb-3 border-b border-line">
-              <h3 class="text-lg font-semibold text-ink m-0">{{ a.name }}</h3>
-              <span class="text-base tabular-nums" :class="a.ratio > 1 ? 'text-red' : 'text-ink-4'">
+            <header class="flex flex-col items-start gap-1 @2xl:flex-row @2xl:items-end @2xl:justify-between @2xl:gap-4 pb-2 mb-3 border-b border-line">
+              <h3 class="text-lg font-semibold text-ink m-0 min-w-0">{{ a.name }}</h3>
+              <span class="text-base tabular-nums whitespace-nowrap shrink-0" :class="a.ratio > 1 ? 'text-red' : 'text-ink-4'">
                 {{ a.bytes.toLocaleString() }}<template v-if="a.byte_limit"> / {{ a.byte_limit.toLocaleString() }} 바이트</template>
                 <template v-else> 바이트</template>
               </span>
             </header>
             <ul class="list-none m-0 p-0 flex flex-col gap-3">
-              <li v-for="x in a.activities" :key="x.id" class="grid grid-cols-1 md:grid-cols-[12rem_1fr] gap-1 md:gap-4">
-                <span class="text-base font-medium text-ink-3 pt-0.5">{{ x.name }}</span>
+              <li v-for="x in a.activities" :key="x.id" class="grid grid-cols-1 @2xl:grid-cols-[12rem_1fr] gap-1 @2xl:gap-4">
+                <span class="pt-0.5"><button type="button" class="act-jump" :title="`${x.name} 셀을 기록 화면에서 엽니다`"
+                        @click="openCell(a.id, x.id)"><span class="act-jump-name">{{ x.name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button></span>
                 <p v-if="x.content?.trim()" class="text-base text-ink-2 whitespace-pre-wrap leading-[1.7] m-0">{{ x.content }}</p>
                 <p v-else class="text-base text-ink-5 italic m-0">미작성</p>
               </li>
@@ -149,8 +165,10 @@ function scrollToArea(id) {
               <h3 class="text-lg font-semibold text-ink m-0">영역이 지정되지 않은 활동</h3>
             </header>
             <ul class="list-none m-0 p-0 flex flex-col gap-3">
-              <li v-for="x in unassigned" :key="x.id" class="grid grid-cols-1 md:grid-cols-[12rem_1fr] gap-1 md:gap-4">
-                <span class="text-base font-medium text-ink-3 pt-0.5">{{ x.name }}</span>
+              <li v-for="x in unassigned" :key="x.id" class="grid grid-cols-1 @2xl:grid-cols-[12rem_1fr] gap-1 @2xl:gap-4">
+                <!-- 영역이 없는 활동은 기록 화면에 칸이 없어 열 수 없다 -->
+                <span class="pt-0.5"><button type="button" class="act-jump" disabled
+                        title="영역이 지정되지 않은 활동이라 기록 화면에 칸이 없습니다."><span class="act-jump-name">{{ x.name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button></span>
                 <p class="text-base text-ink-2 whitespace-pre-wrap leading-[1.7] m-0">{{ x.content }}</p>
               </li>
             </ul>

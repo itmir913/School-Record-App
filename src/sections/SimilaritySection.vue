@@ -523,23 +523,16 @@ onBeforeUnmount(() => sim.reset())
                 <span v-if="!e.isRep" class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">
                   포함도 <b class="sim-num">{{ e.overlap }}%</b> · 코사인 <b class="sim-num">{{ e.cosine }}%</b> · 연속 일치 <b class="sim-num">{{ e.run }}어절</b> · 중복 {{ e.overlap_chars }}자
                 </span>
-                <button v-if="e.parts.length === 1" type="button" class="btn-secondary"
-                        :disabled="e.student.open_area_id == null"
-                        :title="openTitle(e.student, e.parts[0].activity_name)"
-                        @click="openCell(e.student, e.parts[0].activity_id)">
-                  <ExternalLink :size="16"/>
-                  기록에서 열기
-                </button>
               </div>
               <!-- 한 덩어리 글: 영역 단위는 활동 문장을 합친 글로 비교하므로 화면도 합친 그대로 잇는다.
-                   활동이 바뀌는 자리에만 활동 이름 표시를 두고, 그 표시를 누르면 그 활동 셀을 기록 화면에서 연다. -->
+                   활동마다 첫머리에 활동 이름 배지를 두고(활동이 하나여도), 그 표시를 누르면 그 활동 셀을 기록 화면에서 연다. -->
               <p class="text-base text-ink-2 leading-relaxed m-0">
                 <template v-for="(p, pi) in e.parts" :key="p.activity_id">
                   <template v-if="pi > 0">{{ ' ' }}</template>
-                  <button v-if="e.parts.length > 1" type="button" class="sim-act-tag"
+                  <button type="button" class="act-jump"
                           :disabled="e.student.open_area_id == null"
                           :title="openTitle(e.student, p.activity_name)"
-                          @click="openCell(e.student, p.activity_id)">{{ p.activity_name }}<ExternalLink :size="14" aria-hidden="true"/></button>
+                          @click="openCell(e.student, p.activity_id)"><span class="act-jump-name">{{ p.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
                   <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" :class="markClass(s)">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                 </template>
               </p>
@@ -593,21 +586,14 @@ onBeforeUnmount(() => sim.reset())
                     <span class="text-base font-semibold text-ink-2">{{ whoNo(r.student) }} {{ r.student.name }}</span>
                     <span class="text-base text-ink-4">{{ recordPlace(r.scope, r) }}</span>
                   </span>
-                  <button v-if="r.parts.length === 1" type="button" class="btn-secondary"
-                          :disabled="r.student.open_area_id == null"
-                          :title="openTitle(r.student, r.parts[0].activity_name)"
-                          @click="openCell(r.student, r.parts[0].activity_id)">
-                    <ExternalLink :size="16"/>
-                    기록에서 열기
-                  </button>
                 </div>
                 <p class="text-base text-ink-2 leading-relaxed m-0">
                   <template v-for="(p, pi) in r.parts" :key="p.activity_id">
                     <template v-if="pi > 0">{{ ' ' }}</template>
-                    <button v-if="r.parts.length > 1" type="button" class="sim-act-tag"
+                    <button type="button" class="act-jump"
                             :disabled="r.student.open_area_id == null"
                             :title="openTitle(r.student, p.activity_name)"
-                            @click="openCell(r.student, p.activity_id)">{{ p.activity_name }}<ExternalLink :size="14" aria-hidden="true"/></button>
+                            @click="openCell(r.student, p.activity_id)"><span class="act-jump-name">{{ p.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
                     <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                   </template>
                 </p>
@@ -673,13 +659,6 @@ onBeforeUnmount(() => sim.reset())
 .sim-swatch--a { background-color: var(--c-red); }
 .sim-swatch--b { background-color: var(--c-green); }
 /* 합친 글 안의 활동 경계 표시. 글 흐름을 끊지 않게 인라인, 누르면 그 활동 셀로 이동. */
-.sim-act-tag {
-  display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.375rem; padding: 0 0.5rem;
-  border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-base);
-  font-size: 1rem; line-height: 1.5; color: var(--c-ink-4); cursor: pointer; vertical-align: baseline;
-  transition: color 150ms, border-color 150ms;
-}
-.sim-act-tag:hover { color: var(--c-blue-2, var(--c-blue)); border-color: var(--c-blue-edge); }
 .sim-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 1rem; line-height: 1.4; color: var(--c-ink-2); }
 .sim-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-phrase-row { flex-direction: row; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--c-line-soft); }

@@ -362,6 +362,18 @@ input[type="password"]::-ms-clear {
 /* 공용 컴포넌트 클래스는 components 층에 둔다. 그래야 템플릿의 Tailwind 유틸이
  * 덮을 수 있다(예: `.ui-input`의 w-full을 `w-auto`로). 층 밖에 두면 유틸이 진다. */
 @layer components {
+/* ── 활동 바로가기 배지: 누르면 그 활동 셀을 기록 화면에서 연다(유사도 검증·학생 미리보기) ── */
+.act-jump {
+  display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.375rem; padding: 0 0.5rem;
+  border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-base);
+  font-size: 1rem; line-height: 1.5; color: var(--c-ink-4); cursor: pointer; vertical-align: baseline;
+  transition: color 150ms, border-color 150ms;
+}
+.act-jump:hover:not(:disabled) { color: var(--c-blue-2, var(--c-blue)); border-color: var(--c-blue-edge); }
+.act-jump:disabled { cursor: default; opacity: 0.6; }
+/* 이름이 길면 알약이 여러 줄로 부풀지 않게 한 줄로 두고 끝을 줄인다. 전체 이름은 title로 본다. */
+.act-jump { max-width: 100%; }
+.act-jump-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ── Modal overlay ────────────────────────────────── */
 .modal-overlay {
   @apply fixed inset-0 z-50 flex items-center justify-center;

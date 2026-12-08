@@ -46,7 +46,7 @@ const sectionMap = {
 }
 
 // 컴포넌트 이름(<script setup>은 파일 이름)으로 고른다.
-const KEEP_ALIVE = ['SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection']
+const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection']
 
 const currentSection = computed(() => sectionMap[activeSection.value])
 

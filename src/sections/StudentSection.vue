@@ -1,5 +1,5 @@
 <script setup>
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onActivated, ref, watch} from 'vue'
 import {Eye, GraduationCap, Pencil, Plus, TableProperties, Users} from '@lucide/vue'
 import {useStudentStore} from '../stores/student'
 import StudentModal from '../components/StudentModal.vue'
@@ -8,6 +8,7 @@ import StudentOverviewModal from "../components/StudentOverviewModal.vue"
 
 const overviewId = ref(null)
 
+const emit = defineEmits(['navigate'])
 const studentStore = useStudentStore()
 
 const modalVisible = ref(false)
@@ -17,7 +18,8 @@ const studentModalRef = ref(null)
 const bulkModalVisible = ref(false)
 const saving = ref(false)
 
-onMounted(() => {
+// KeepAlive 화면이라 돌아올 때마다 다시 읽는다(첫 표시에도 불린다).
+onActivated(() => {
   // 실패는 store의 error를 통해 화면에 표시된다. 여기서는 rejection만 흡수한다.
   studentStore.fetchStudents().catch(() => {})
 })
@@ -354,6 +356,7 @@ async function handleDeleted() {
         :students="studentStore.students"
         :start-id="overviewId"
         @close="overviewId = null"
+        @navigate="emit('navigate', $event)"
     />
 
     <!-- 학생 추가/수정 모달 -->
