@@ -3,6 +3,8 @@ import {ref} from 'vue'
 import {getVersion} from '@tauri-apps/api/app'
 
 const RELEASES_API = 'https://api.github.com/repos/itmir913/School-Record-App/releases/latest'
+// 내려받기 단추가 여는 주소. GitHub가 항상 최신 릴리즈 페이지로 넘겨 준다(조회 결과와 무관한 고정 주소).
+const LATEST_RELEASE_PAGE = 'https://github.com/itmir913/School-Record-App/releases/latest'
 const REQUEST_TIMEOUT_MS = 10_000
 
 /**
@@ -44,7 +46,7 @@ export const useUpdateStore = defineStore('update', () => {
     // import.meta.env.DEV 안에 있어 배포 빌드에서는 코드째 빠진다.
     if (import.meta.env.DEV && import.meta.env.VITE_UPDATE_STUB === 'found') {
       await new Promise(r => setTimeout(r, 800))
-      return {tag_name: 'v99.0.0', html_url: 'https://github.com/itmir913/School-Record-App/releases'}
+      return {tag_name: 'v99.0.0'}
     }
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS)
@@ -54,7 +56,7 @@ export const useUpdateStore = defineStore('update', () => {
       const data = await res.json()
       // 응답의 모양까지 확인한다. 프록시가 200과 함께 엉뚱한 JSON을 돌려주면
       // "새 버전이 있습니다 — "라는 빈 제목과 열리지 않는 내려받기 버튼이 뜬다.
-      if (!data?.tag_name || !data?.html_url) throw new Error('릴리즈 정보를 알아볼 수 없습니다')
+      if (!data?.tag_name) throw new Error('릴리즈 정보를 알아볼 수 없습니다')
       return data
     } finally {
       clearTimeout(timer)
@@ -63,7 +65,7 @@ export const useUpdateStore = defineStore('update', () => {
 
   function applyResult(data) {
     latestVersion.value = data.tag_name
-    releaseUrl.value = data.html_url
+    releaseUrl.value = LATEST_RELEASE_PAGE
     status.value = normalize(data.tag_name) === normalize(currentVersion.value) ? 'latest' : 'found'
   }
 
