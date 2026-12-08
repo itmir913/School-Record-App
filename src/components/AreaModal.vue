@@ -94,7 +94,8 @@ function handleDelete() {
     <div class="flex items-stretch min-h-[55vh]">
 
       <!-- 좌측: 기본 정보 -->
-      <div class="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
+      <!-- pr-3: 스크롤 막대 자리(12px, scrollbar-gutter)를 더해 오른쪽 여백이 왼쪽 24px과 같아진다. -->
+      <div class="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto pl-6 pr-3 pt-5 pb-6 [scrollbar-gutter:stable]">
         <p class="text-base font-semibold text-ink-5 m-0">기본 정보</p>
 
         <div class="flex flex-col gap-1.5">
@@ -145,10 +146,10 @@ function handleDelete() {
       </div>
 
       <!-- 구분선 -->
-      <div class="w-px bg-line shrink-0 my-5"/>
+      <div class="w-px bg-line shrink-0 mt-5 mb-6"/>
 
       <!-- 우측: 활동 선택 -->
-      <div class="flex flex-col flex-1 px-6 py-5 gap-4">
+      <div class="flex flex-col flex-1 px-6 pt-5 pb-6 gap-4">
         <div class="flex items-center justify-between">
           <p class="text-base font-semibold text-ink-3 m-0">포함할 활동</p>
           <span v-if="allActivities.length > 0" class="text-base text-ink-5">
