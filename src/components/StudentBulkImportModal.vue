@@ -276,10 +276,11 @@ async function doImport() {
         </button>
 
         <!-- 파일 선택됨: 2단 레이아웃 -->
-        <div v-else class="flex gap-4 items-stretch">
+        <!-- 반응형 2열 그리드: 넓으면 열 매핑 | 미리보기, 좁으면 위아래로 쌓는다(개요 화면과 같은 lg 기준). -->
+      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
 
           <!-- 좌: 열 매핑 -->
-          <div class="w-[300px] shrink-0">
+          <div class="min-w-0">
             <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
               <div class="flex items-center justify-between">
                 <p class="text-base font-semibold text-ink-3 m-0 ">열 매핑 확인</p>
@@ -328,7 +329,7 @@ async function doImport() {
           </div>
 
           <!-- 우: 실시간 미리보기 -->
-          <div class="flex-1 min-w-0">
+          <div class="min-w-0">
             <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
               <p class="text-base font-semibold text-ink-3 m-0 ">미리보기</p>
               <p class="text-base text-ink-4 -mt-1.5 m-0">

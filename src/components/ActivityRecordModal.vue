@@ -27,7 +27,7 @@ function isNewGroup(list, idx) {
   <BaseModal
       :title="`활동 기록 명단`"
       :label="activity.name"
-      max-width="92vw"
+      max-width="95vw"
       <!-- 목록이 비동기로 차는 동안 모달이 출렁이지 않게 높이를 고정한다.
            값은 .modal-container의 상한과 같다. -->
       height="min(95vh, calc(100vh - 3rem))"

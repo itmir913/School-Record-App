@@ -19,9 +19,11 @@ export interface RuleImportSpec {
   title: string
   intro: string[]
   fields: RuleImportField[]
+  /** 내보내기·샘플 파일의 시트 이름과 기본 파일 이름. 샘플 내용은 src/services/ruleExport.ts에 있다
+   *  (내보내기와 같은 변환을 지나야 하므로 여기 행으로 적지 않는다). */
+  sheetName: string
+  exportFileName: string
   sampleFileName: string
-  /** 참/거짓은 boolean으로 둔다 — 엑셀에 TRUE/FALSE 값으로 들어간다. */
-  sampleRows: (string | number | boolean)[][]
   /** 가져오기 단추·결과 문구의 단위 */
   unit: string
 }
@@ -40,13 +42,9 @@ export const REPLACE_IMPORT_SPEC: RuleImportSpec = {
     {key: 'enabled', header: '활성화', aliases: ['활성화', '사용', '사용여부', 'enabled'], required: false},
     {key: 'priority', header: '우선순위', aliases: ['우선순위', '순위', 'priority'], required: false},
   ],
+  sheetName: '치환 규칙',
+  exportFileName: '치환규칙.xlsx',
   sampleFileName: '예시_치환_규칙.xlsx',
-  sampleRows: [
-    ['찾을 텍스트', '바꿀 텍스트', '정규식 사용', '활성화', '우선순위'],
-    ['하였음', '하였다', false, true, 0],
-    ['\\s{2,}', ' ', true, true, 1],
-    ['함.', '함', false, false, 2],
-  ],
   unit: '개',
 }
 
@@ -54,19 +52,15 @@ export const SYNONYM_IMPORT_SPEC: RuleImportSpec = {
   title: '유의어 일괄 추가',
   intro: [
     '유의어가 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.',
-    "'그룹, 단어' 열이 있어야 하며 한 행에 단어 하나를 적습니다. 이미 있는 그룹에는 새 단어만 더하고, 기존 단어는 지우지 않습니다.",
+    "'그룹, 단어' 열이 있어야 하며 한 행에 단어 하나를 적습니다. 단어 칸이 빈 행은 그룹만 만듭니다.",
+    '이미 있는 그룹에는 새 단어만 더하고 기존 단어는 지우지 않습니다. 단어 삭제는 화면에서 직접 해 주세요.',
   ],
   fields: [
     {key: 'group', header: '그룹', aliases: ['그룹', '그룹명', '그룹이름', 'group', 'groupname'], required: true},
     {key: 'word', header: '단어', aliases: ['단어', '유의어', 'word', 'synonym'], required: true},
   ],
+  sheetName: '유의어',
+  exportFileName: '유의어.xlsx',
   sampleFileName: '예시_유의어.xlsx',
-  sampleRows: [
-    ['그룹', '단어'],
-    ['성실', '성실하다'],
-    ['성실', '근면하다'],
-    ['적극', '적극적'],
-    ['적극', '능동적'],
-  ],
   unit: '개 그룹',
 }

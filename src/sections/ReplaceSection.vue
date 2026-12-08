@@ -24,7 +24,7 @@ import UiStepper from '../components/ui/UiStepper.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
 import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
 import {REPLACE_IMPORT_SPEC} from '../data/ruleImport'
-import {exportReplaceRules} from '../services/ruleExport'
+import {exportReplaceRules, saveReplaceSample} from '../services/ruleExport'
 import {useFileStore} from '../stores/file'
 
 const ruleStore = useReplaceRuleStore()
@@ -334,6 +334,7 @@ onMounted(async () => {
         :spec="REPLACE_IMPORT_SPEC"
         :preview="ruleStore.previewImport"
         :commit="ruleStore.importRules"
+        :save-sample="saveReplaceSample"
         @close="bulkVisible = false"
     />
 

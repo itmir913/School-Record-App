@@ -24,7 +24,7 @@ import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
 import {SYNONYM_IMPORT_SPEC} from '../data/ruleImport'
-import {exportSynonyms} from '../services/ruleExport'
+import {exportSynonyms, saveSynonymSample} from '../services/ruleExport'
 
 const store = useSynonymStore()
 const areaStore = useAreaStore()
@@ -440,6 +440,7 @@ onMounted(() => {
         :spec="SYNONYM_IMPORT_SPEC"
         :preview="store.previewImport"
         :commit="store.importSynonyms"
+        :save-sample="saveSynonymSample"
         @close="bulkVisible = false"
     />
 

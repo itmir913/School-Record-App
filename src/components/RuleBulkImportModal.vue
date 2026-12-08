@@ -10,10 +10,8 @@
 import {computed, ref, watch} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
-import {Workbook} from 'exceljs'
 import {useFileStore} from '../stores/file.js'
-import {bufferToBase64, decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
-import {save} from '@tauri-apps/plugin-dialog'
+import {decodeCsvBytes, loadXlsxRows, parseCsv} from '../services/spreadsheet'
 
 const props = defineProps({
   /** 'replace' | 'synonym' — 미리보기 표의 모양만 가른다. */
@@ -24,6 +22,8 @@ const props = defineProps({
   preview: {type: Function, required: true},
   /** (rows) => Promise<{added, updated, skipped}> — 같은 판정으로 저장한다. */
   commit: {type: Function, required: true},
+  /** (writeBytesFile) => Promise — 샘플 저장. 내보내기와 같은 코드(ruleExport.ts)를 지난다. */
+  saveSample: {type: Function, required: true},
 })
 
 const emit = defineEmits(['close', 'imported'])
@@ -96,17 +96,7 @@ const STATUS_BADGE = computed(() => ({
 
 async function downloadSample() {
   try {
-    const path = await save({
-      title: '샘플 파일 저장',
-      defaultPath: props.spec.sampleFileName,
-      filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
-    })
-    if (!path) return
-    const workbook = new Workbook()
-    const worksheet = workbook.addWorksheet('예시')
-    for (const row of props.spec.sampleRows) worksheet.addRow(row)
-    const buffer = await workbook.xlsx.writeBuffer()
-    await fileStore.writeBytesFile(path, bufferToBase64(buffer))
+    await props.saveSample(fileStore.writeBytesFile)
   } catch (e) {
     parseError.value = '샘플 파일 저장 실패: ' + String(e)
   }
@@ -255,10 +245,11 @@ defineExpose({processFile})
       </button>
 
       <!-- 파일 선택됨: 2단 레이아웃 -->
-      <div v-else class="flex gap-4 items-stretch">
+      <!-- 반응형 2열 그리드: 넓으면 열 매핑 | 미리보기, 좁으면 위아래로 쌓는다(개요 화면과 같은 lg 기준). -->
+      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
 
         <!-- 좌: 열 매핑 -->
-        <div class="w-[300px] shrink-0">
+        <div class="min-w-0">
           <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <p class="text-base font-semibold text-ink-3 m-0">열 매핑 확인</p>
@@ -292,15 +283,16 @@ defineExpose({processFile})
         </div>
 
         <!-- 우: 미리보기 (Rust 판정) -->
-        <div class="flex-1 min-w-0">
+        <div class="min-w-0">
           <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
             <p class="text-base font-semibold text-ink-3 m-0">미리보기</p>
             <p class="text-base text-ink-4 -mt-1.5 m-0">
               <template v-if="!allMapped">필수 열을 고르면 추가·갱신될 항목이 표시됩니다.</template>
               <template v-else-if="previewing && !summary">확인하는 중...</template>
               <template v-else-if="summary">
-                {{ STATUS_BADGE.add.label }} {{ summary.add }} · {{ STATUS_BADGE.update.label }} {{ summary.update }} · 변경 없음 {{ summary.same }}
-                <span v-if="summary.error > 0" class="text-red">· 오류 {{ summary.error }} (제외)</span>
+                <!-- 추가·갱신·변경 없음은 항목(규칙·그룹) 단위, 오류는 파일 행 단위다. 단위를 붙여 섞이지 않게 한다. -->
+                {{ STATUS_BADGE.add.label }} {{ summary.add }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ summary.update }}{{ spec.unit }} · 변경 없음 {{ summary.same }}{{ spec.unit }}
+                <span v-if="summary.error > 0" class="text-red">· 오류 {{ summary.error }}행 (제외)</span>
               </template>
             </p>
             <div v-if="previewResult" class="border border-line rounded-btn overflow-y-auto max-h-[300px]">
