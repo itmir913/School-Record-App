@@ -6,7 +6,8 @@ use crate::crypto::{maybe_decrypt, maybe_encrypt};
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::types::{
     ActivityItem, ActivityRecordItem, AreaGridData, BulkImportResult, HistoryEntry,
-    ImportRecordInput, PreviewImportItem, RecordCell, StudentItem,
+    ImportRecordInput, OverviewActivity, OverviewArea, PreviewImportItem, RecordCell,
+    StudentItem, StudentOverview,
 };
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
@@ -746,6 +747,114 @@ pub fn get_activity_records(
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     get_activity_records_impl(conn, activity_id, key)
+}
+
+/// 학생 한 명이 속한 모든 영역과, 각 영역의 모든 활동 기록(#78).
+///
+/// 영역·활동 순서는 기록 화면(`get_area_grid_impl`, `get_areas`)과 같은 이름순이다.
+/// 기록이 없는 활동도 빈 내용으로 넣는다 — 미작성이 보여야 하는 화면이다.
+///
+/// `unassigned`: 앱의 기록 단위는 `ActivityRecord`이므로, 활동이 "학생이 속한 어떤
+/// 영역에도 들어 있지 않은" 기록(영역에 배정되지 않았거나 학생이 속하지 않은 영역의 활동)도 보여야 한다.
+/// 비어 있는지는 복호화한 뒤 Rust에서 판정한다(SQL에서 보면 암호문을 보게 된다).
+pub fn get_student_overview_impl(
+    conn: &Connection,
+    student_id: i64,
+    key: Option<[u8; 32]>,
+) -> Result<StudentOverview, String> {
+    let exists: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM Student WHERE id = ?1)", [student_id], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if !exists {
+        return Err("학생을 찾을 수 없습니다.".to_string());
+    }
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.id, a.name, a.byte_limit, act.id, act.name, ar.content
+             FROM AreaStudent as_
+             JOIN Area a ON a.id = as_.area_id
+             LEFT JOIN AreaActivity aa ON aa.area_id = a.id
+             LEFT JOIN Activity act ON act.id = aa.activity_id
+             LEFT JOIN ActivityRecord ar ON ar.activity_id = act.id AND ar.student_id = as_.student_id
+             WHERE as_.student_id = ?1
+             ORDER BY a.name ASC, a.id ASC, act.name ASC, act.id ASC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = stmt
+        .query_map([student_id], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    let mut areas: Vec<OverviewArea> = Vec::new();
+    for (area_id, area_name, byte_limit, act_id, act_name, content) in rows {
+        if areas.last().map(|a| a.id) != Some(area_id) {
+            areas.push(OverviewArea { id: area_id, name: area_name, byte_limit, activities: Vec::new() });
+        }
+        if let (Some(id), Some(name)) = (act_id, act_name) {
+            let content = match content {
+                Some(c) => maybe_decrypt(c, key)?,
+                None => String::new(),
+            };
+            areas.last_mut().expect("방금 넣은 영역").activities.push(OverviewActivity { id, name, content });
+        }
+    }
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT act.id, act.name, ar.content
+             FROM ActivityRecord ar
+             JOIN Activity act ON act.id = ar.activity_id
+             WHERE ar.student_id = ?1
+               AND NOT EXISTS (
+                   SELECT 1 FROM AreaActivity aa
+                   JOIN AreaStudent s ON s.area_id = aa.area_id AND s.student_id = ar.student_id
+                   WHERE aa.activity_id = ar.activity_id)
+             ORDER BY act.name ASC, act.id ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([student_id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let mut unassigned: Vec<OverviewActivity> = Vec::new();
+    for (id, name, content) in rows {
+        let content = maybe_decrypt(content, key)?;
+        if content.trim().is_empty() {
+            continue;
+        }
+        unassigned.push(OverviewActivity { id, name, content });
+    }
+
+    Ok(StudentOverview { student_id, areas, unassigned })
+}
+
+#[tauri::command]
+pub fn get_student_overview(
+    student_id: i64,
+    state: State<DbState>,
+    crypto: State<CryptoStateHandle>,
+) -> Result<StudentOverview, String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard
+        .as_ref()
+        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    let key = resolve_data_key(conn, &crypto)?;
+    get_student_overview_impl(conn, student_id, key)
 }
 
 pub fn bulk_quick_replace_impl(

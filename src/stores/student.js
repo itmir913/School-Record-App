@@ -42,5 +42,32 @@ export const useStudentStore = defineStore('student', () => {
         return await invoke('bulk_upsert_students', {students})
     }
 
-    return {students, loading, error, fetchStudents, createStudent, updateStudent, deleteStudent, bulkUpsertStudents}
+    // ── 학생 한 명의 전체 기록 (미리보기 모달) ──
+    const overview = ref(null)
+    const overviewLoading = ref(false)
+    const overviewError = ref('')
+    // 화살표로 빠르게 넘길 때 늦게 도착한 이전 학생의 응답이 덮어쓰지 않게 한다.
+    let overviewSeq = 0
+
+    async function fetchStudentOverview(studentId) {
+        const seq = ++overviewSeq
+        overviewLoading.value = true
+        overviewError.value = ''
+        try {
+            const data = await invoke('get_student_overview', {studentId})
+            if (seq === overviewSeq) overview.value = data
+        } catch (e) {
+            if (seq === overviewSeq) {
+                overview.value = null
+                overviewError.value = String(e)
+            }
+        } finally {
+            if (seq === overviewSeq) overviewLoading.value = false
+        }
+    }
+
+    return {
+        students, loading, error, fetchStudents, createStudent, updateStudent, deleteStudent, bulkUpsertStudents,
+        overview, overviewLoading, overviewError, fetchStudentOverview,
+    }
 })

@@ -57,6 +57,7 @@ fn main() {
             preview_import_records,
             bulk_quick_replace,
             get_activity_records,
+            get_student_overview,
             write_bytes_file,
             paths_exist,
             create_snapshot,

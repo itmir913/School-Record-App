@@ -1,6 +1,6 @@
 use crate::commands::record::{
     bulk_import_records_impl, bulk_quick_replace_impl, get_area_grid_impl, get_record_history_impl,
-    preview_import_records_impl, save_snapshot_internal, update_history_note_impl,
+    get_student_overview_impl, preview_import_records_impl, save_snapshot_internal, update_history_note_impl,
     upsert_record_impl,
 };
 use crate::types::ImportRecordInput;
@@ -1019,4 +1019,159 @@ fn test_update_history_note_encrypted_stores_ciphertext_reads_plaintext() {
     let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
     assert_eq!(entries[0].note.as_deref(), Some("고친 평문 메모"));
     assert_eq!(entries[0].content, "내용");
+}
+
+// ── get_student_overview (#78) ────────────────────────────────
+
+fn link_area(conn: &rusqlite::Connection, area_id: i64, activity_ids: &[i64], student_ids: &[i64]) {
+    for a in activity_ids {
+        conn.execute("INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)", [area_id, *a]).unwrap();
+    }
+    for s in student_ids {
+        conn.execute("INSERT INTO AreaStudent (area_id, student_id) VALUES (?1, ?2)", [area_id, *s]).unwrap();
+    }
+}
+
+#[test]
+fn overview_lists_member_areas_by_name_with_empty_activities() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let other = insert_student(&conn, 1, 1, 2, "김철수");
+    let jin = insert_area(&conn, "진로활동", 2100);
+    let ja = insert_area(&conn, "자율활동", 1500);
+    let not_mine = insert_area(&conn, "동아리활동", 1500);
+    let b = insert_activity(&conn, "학급 회의");
+    let a = insert_activity(&conn, "캠페인");
+    let c = insert_activity(&conn, "특강");
+    link_area(&conn, ja, &[b, a], &[me, other]);
+    link_area(&conn, jin, &[c], &[me]);
+    link_area(&conn, not_mine, &[a], &[other]);
+    insert_record(&conn, a, me, "캠페인 기록");
+    insert_record(&conn, b, other, "남의 기록");
+
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    let names: Vec<_> = ov.areas.iter().map(|x| x.name.as_str()).collect();
+    assert_eq!(names, ["자율활동", "진로활동"], "소속 영역만, 이름순");
+    let ja_acts: Vec<_> = ov.areas[0].activities.iter().map(|x| (x.name.as_str(), x.content.as_str())).collect();
+    assert_eq!(ja_acts, [("캠페인", "캠페인 기록"), ("학급 회의", "")], "미작성 활동은 빈 내용, 남의 기록은 섞이지 않는다");
+    assert_eq!(ov.areas[1].byte_limit, 2100);
+    assert_eq!(ov.areas[1].activities[0].content, "");
+}
+
+#[test]
+fn overview_keeps_area_without_activities() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let area = insert_area(&conn, "빈 영역", 500);
+    link_area(&conn, area, &[], &[me]);
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert_eq!(ov.areas.len(), 1);
+    assert!(ov.areas[0].activities.is_empty());
+}
+
+#[test]
+fn overview_unknown_student_is_error() {
+    let conn = setup_test_db();
+    assert!(get_student_overview_impl(&conn, 999, None).is_err());
+}
+
+#[test]
+fn overview_decrypts_content() {
+    let conn = setup_test_db();
+    let key = Some(enc_key());
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let area = insert_area(&conn, "자율활동", 1500);
+    let act = insert_activity(&conn, "발표");
+    link_area(&conn, area, &[act], &[me]);
+    upsert_record_impl(&conn, act, me, "비밀 기록", key).unwrap();
+    let ov = get_student_overview_impl(&conn, me, key).unwrap();
+    assert_eq!(ov.areas[0].activities[0].content, "비밀 기록");
+}
+
+#[test]
+fn overview_unassigned_includes_activity_in_no_area() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let act = insert_activity(&conn, "고아 활동");
+    insert_record(&conn, act, me, "내용");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert_eq!(ov.unassigned.len(), 1);
+    assert_eq!(ov.unassigned[0].name, "고아 활동");
+    assert_eq!(ov.unassigned[0].content, "내용");
+}
+
+#[test]
+fn overview_unassigned_includes_activity_of_non_member_area() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let other = insert_student(&conn, 1, 1, 2, "김철수");
+    let area = insert_area(&conn, "남의 영역", 1500);
+    let act = insert_activity(&conn, "남의 활동");
+    link_area(&conn, area, &[act], &[other]);
+    insert_record(&conn, act, me, "내용");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert_eq!(ov.unassigned.len(), 1);
+    assert!(ov.areas.is_empty());
+}
+
+#[test]
+fn overview_unassigned_hides_empty_and_whitespace_content() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let a = insert_activity(&conn, "빈 활동");
+    let b = insert_activity(&conn, "공백 활동");
+    insert_record(&conn, a, me, "");
+    insert_record(&conn, b, me, " \n\t ");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert!(ov.unassigned.is_empty());
+}
+
+#[test]
+fn overview_unassigned_excludes_activity_in_member_area() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let area = insert_area(&conn, "자율활동", 1500);
+    let act = insert_activity(&conn, "발표");
+    link_area(&conn, area, &[act], &[me]);
+    insert_record(&conn, act, me, "내용");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert_eq!(ov.areas[0].activities[0].content, "내용");
+    assert!(ov.unassigned.is_empty(), "영역에 이미 나온 기록은 중복해서 넣지 않는다");
+}
+
+#[test]
+fn overview_unassigned_excludes_activity_shared_with_other_area() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let other = insert_student(&conn, 1, 1, 2, "김철수");
+    let mine = insert_area(&conn, "내 영역", 1500);
+    let theirs = insert_area(&conn, "남의 영역", 1500);
+    let act = insert_activity(&conn, "공유 활동");
+    link_area(&conn, mine, &[act], &[me]);
+    link_area(&conn, theirs, &[act], &[other]);
+    insert_record(&conn, act, me, "내용");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert!(ov.unassigned.is_empty());
+}
+
+#[test]
+fn overview_unassigned_for_student_with_no_areas() {
+    let conn = setup_test_db();
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let act = insert_activity(&conn, "활동");
+    insert_record(&conn, act, me, "내용");
+    let ov = get_student_overview_impl(&conn, me, None).unwrap();
+    assert!(ov.areas.is_empty());
+    assert_eq!(ov.unassigned.len(), 1);
+}
+
+#[test]
+fn overview_unassigned_decrypts_content() {
+    let conn = setup_test_db();
+    let key = Some(enc_key());
+    let me = insert_student(&conn, 1, 1, 1, "홍길동");
+    let act = insert_activity(&conn, "활동");
+    upsert_record_impl(&conn, act, me, "비밀 기록", key).unwrap();
+    let ov = get_student_overview_impl(&conn, me, key).unwrap();
+    assert_eq!(ov.unassigned[0].content, "비밀 기록");
 }

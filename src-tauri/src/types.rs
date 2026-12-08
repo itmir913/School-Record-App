@@ -170,6 +170,32 @@ pub struct ActivityRecordItem {
     pub content: String,
 }
 
+// ── 학생 전체 기록 미리보기 (#78) ────────────────────────────
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct OverviewActivity {
+    pub id: i64,
+    pub name: String,
+    /// 기록이 없으면 빈 문자열.
+    pub content: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct OverviewArea {
+    pub id: i64,
+    pub name: String,
+    pub byte_limit: i64,
+    pub activities: Vec<OverviewActivity>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct StudentOverview {
+    pub student_id: i64,
+    pub areas: Vec<OverviewArea>,
+    /// 활동이 이 학생이 속한 어떤 영역에도 들어 있지 않은 기록(내용이 있는 것만).
+    pub unassigned: Vec<OverviewActivity>,
+}
+
 // ── 스냅샷 관련 ──────────────────────────────────────────────
 
 #[derive(Serialize)]
