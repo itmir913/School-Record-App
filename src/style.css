@@ -563,7 +563,17 @@ input[type="password"]::-ms-clear {
 .roster-card-head {
   @apply sticky top-0 z-10 border-b border-line text-base font-semibold text-ink-2 px-4 py-2.5;
   background-color: var(--c-base);
-  box-shadow: 0 -1px 0 var(--c-line);
+  container-type: scroll-state;
+}
+/* 고정된 동안에만 위 변을 긋는다. 평소엔 카드의 위 테두리가 바로 위에 있어 두 줄이 된다.
+ * 머리가 카드 테두리 안쪽에 있으므로 선을 좌우로 1px씩 늘려 카드 옆 테두리와 잇는다.
+ * scroll-state를 모르는 웹뷰에선 선이 없을 뿐이다. */
+.roster-card-head::before {
+  content: ''; position: absolute; top: 0; left: -1px; right: -1px; height: 1px;
+  background-color: var(--c-line); display: none;
+}
+@container scroll-state(stuck: top) {
+  .roster-card-head::before { display: block; }
 }
 
 /* 카드. 글자가 놓이는 면이라 불투명하다. */
