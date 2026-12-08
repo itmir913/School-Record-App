@@ -3,7 +3,8 @@ use crate::crypto::{maybe_decrypt, maybe_encrypt};
 use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::types::{BulkUpsertResult, StudentInput, StudentItem};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
+use std::collections::HashSet;
 use tauri::State;
 
 pub fn get_students_impl(
@@ -96,16 +97,21 @@ pub fn update_student_impl(
 ) -> Result<(), String> {
     validate_student_identity(grade, class_num, number)?;
     let stored_name = maybe_encrypt(name, key)?;
-    conn.execute(
-        "UPDATE Student SET grade = ?1, class_num = ?2, number = ?3, name = ?4 WHERE id = ?5",
-        rusqlite::params![grade, class_num, number, stored_name, id],
-    )
-    .map_err(|e| {
-        constraint_err(
-            &e,
-            &format!("이미 같은 학번의 학생이 있습니다: {grade}학년 {class_num}반 {number}번"),
+    let n = conn
+        .execute(
+            "UPDATE Student SET grade = ?1, class_num = ?2, number = ?3, name = ?4 WHERE id = ?5",
+            rusqlite::params![grade, class_num, number, stored_name, id],
         )
-    })?;
+        .map_err(|e| {
+            constraint_err(
+                &e,
+                &format!("이미 같은 학번의 학생이 있습니다: {grade}학년 {class_num}반 {number}번"),
+            )
+        })?;
+    // 값이 같은 UPDATE도 SQLite는 1행으로 센다. 0이면 그 id가 없다는 뜻이다.
+    if n == 0 {
+        return Err("수정할 학생을 찾을 수 없습니다(이미 삭제되었을 수 있습니다). 목록을 새로 고친 뒤 다시 시도하세요.".to_string());
+    }
     Ok(())
 }
 
@@ -120,31 +126,77 @@ pub fn bulk_upsert_students_impl(
     students: &[StudentInput],
     key: Option<[u8; 32]>,
 ) -> Result<BulkUpsertResult, String> {
+    // 쓰기 전에 전부 검사한다. 같은 학번이 입력에 두 번 있으면 뒤 줄이 앞 줄을 조용히
+    // 덮어쓰고 '수정됨'으로 집계되므로, 아무것도 쓰지 않고 학번을 알려준다.
+    let mut seen = HashSet::new();
+    let mut dups: Vec<(i64, i64, i64)> = Vec::new();
+    for s in students.iter() {
+        validate_student_identity(s.grade, s.class_num, s.number)?;
+        let id = (s.grade, s.class_num, s.number);
+        if !seen.insert(id) && !dups.contains(&id) {
+            dups.push(id);
+        }
+    }
+    if !dups.is_empty() {
+        let list = dups
+            .iter()
+            .map(|(g, c, n)| format!("{g}학년 {c}반 {n}번"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "파일 안에 같은 학번이 두 번 이상 있습니다: {list}. 한 줄만 남기고 다시 시도해주세요."
+        ));
+    }
+
     with_transaction(conn, || {
         let mut inserted: i64 = 0;
         let mut updated: i64 = 0;
+        let mut unchanged: i64 = 0;
         for s in students.iter() {
-            validate_student_identity(s.grade, s.class_num, s.number)?;
             let stored_name = maybe_encrypt(&s.name, key)?;
-            conn.execute(
-                "INSERT OR IGNORE INTO Student (grade, class_num, number, name)
-                 VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![s.grade, s.class_num, s.number, stored_name],
-            )
-            .map_err(|e| e.to_string())?;
-
-            if conn.changes() > 0 {
-                inserted += 1;
-            } else {
-                conn.execute(
-                    "UPDATE Student SET name = ?1 WHERE grade=?2 AND class_num=?3 AND number=?4",
-                    rusqlite::params![stored_name, s.grade, s.class_num, s.number],
+            let existing: Option<(i64, String)> = conn
+                .query_row(
+                    "SELECT id, name FROM Student WHERE grade = ?1 AND class_num = ?2 AND number = ?3",
+                    rusqlite::params![s.grade, s.class_num, s.number],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
+                .optional()
                 .map_err(|e| e.to_string())?;
-                updated += 1;
+
+            match existing {
+                None => {
+                    conn.execute(
+                        "INSERT INTO Student (grade, class_num, number, name)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        rusqlite::params![s.grade, s.class_num, s.number, stored_name],
+                    )
+                    .map_err(|e| {
+                        constraint_err(
+                            &e,
+                            &format!(
+                                "이미 같은 학번의 학생이 있습니다: {}학년 {}반 {}번",
+                                s.grade, s.class_num, s.number
+                            ),
+                        )
+                    })?;
+                    inserted += 1;
+                }
+                Some((id, old_name)) => {
+                    // 암호문은 nonce 때문에 매번 달라지므로 평문끼리 비교한다.
+                    if maybe_decrypt(old_name, key)? == s.name {
+                        unchanged += 1;
+                    } else {
+                        conn.execute(
+                            "UPDATE Student SET name = ?1 WHERE id = ?2",
+                            rusqlite::params![stored_name, id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        updated += 1;
+                    }
+                }
             }
         }
-        Ok(BulkUpsertResult { inserted, updated })
+        Ok(BulkUpsertResult { inserted, updated, unchanged })
     })
 }
 
@@ -168,18 +220,33 @@ pub fn set_area_students_impl(
     student_ids: &[i64],
 ) -> Result<(), String> {
     with_transaction(conn, || {
+        // 목록이 비어 있으면 INSERT가 없어 FK가 영역 부재를 잡지 못한다. 먼저 확인한다.
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM Area WHERE id = ?1)",
+                rusqlite::params![area_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if !exists {
+            return Err("영역을 찾을 수 없습니다(이미 삭제되었을 수 있습니다). 목록을 새로 고친 뒤 다시 시도하세요.".to_string());
+        }
+
         conn.execute(
             "DELETE FROM AreaStudent WHERE area_id = ?1",
             rusqlite::params![area_id],
         )
         .map_err(|e| e.to_string())?;
 
-        for student_id in student_ids.iter() {
+        // 같은 학생을 두 번 연결하는 요청은 "연결하겠다"는 뜻이 한 번이므로 오류가 아니라
+        // 하나로 합친다(순서는 처음 나온 대로).
+        let mut seen = HashSet::new();
+        for student_id in student_ids.iter().filter(|id| seen.insert(**id)) {
             conn.execute(
                 "INSERT INTO AreaStudent (area_id, student_id) VALUES (?1, ?2)",
                 rusqlite::params![area_id, student_id],
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| constraint_err(&e, "같은 항목이 두 번 연결되었습니다."))?;
         }
         Ok(())
     })
@@ -198,12 +265,15 @@ pub(crate) fn replace_area_activities(
     )
     .map_err(|e| e.to_string())?;
 
-    for act_id in activity_ids.iter() {
+    // 같은 활동을 두 번 연결하는 요청은 "연결하겠다"는 뜻이 한 번이므로 오류가 아니라
+    // 하나로 합친다(순서는 처음 나온 대로).
+    let mut seen = HashSet::new();
+    for act_id in activity_ids.iter().filter(|id| seen.insert(**id)) {
         conn.execute(
             "INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)",
             rusqlite::params![area_id, act_id],
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| constraint_err(&e, "같은 항목이 두 번 연결되었습니다."))?;
     }
     Ok(())
 }

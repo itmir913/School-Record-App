@@ -10,6 +10,7 @@ import {useStudentStore} from '../stores/student.js'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
+import {describeBulkResult} from '../utils/bulkImportResult'
 import {detectColumns, parseCsv, readSheet} from '../services/spreadsheet'
 
 const props = defineProps({
@@ -92,7 +93,7 @@ function submit() {
 const fileInputRef = ref(null)
 const dragging = ref(false)
 const excelError = ref('')
-const excelStatus = ref(null) // { selected, newlyAdded, updated, skipped } | null
+const excelStatus = ref(null) // { selected, summary, skipped } | null
 const parsing = ref(false)
 
 // 중앙 별칭표를 그대로 쓴다. 여기에 재선언해 두면 별칭을 중앙에 추가해도
@@ -217,7 +218,7 @@ async function processFile(file) {
 
       // 학생 일괄 upsert. 학생 일괄 추가와 같은 명령이라, 이미 있는 학년·반·번호는
       // **이름을 파일의 값으로 갱신한다.** 모달의 저장과 무관하게 이 시점에 반영된다.
-      const {inserted, updated} = await studentStore.bulkUpsertStudents(
+      const bulk = await studentStore.bulkUpsertStudents(
           parsedRows.map(r => ({grade: r.grade, class_num: r.classNum, number: r.number, name: r.name}))
       )
       await studentStore.fetchStudents()
@@ -234,10 +235,10 @@ async function processFile(file) {
       }
 
       selectedIds.value = matchedIds
-      excelStatus.value = {selected: matchedIds.size, newlyAdded: inserted, updated, skipped}
+      excelStatus.value = {selected: matchedIds.size, summary: describeBulkResult(bulk), skipped}
       currentView.value = 'list'
     } catch (err) {
-      excelError.value = '파일 파싱 중 오류가 발생했습니다: ' + err.message
+      excelError.value = '파일 파싱 중 오류가 발생했습니다: ' + (err?.message ?? String(err))
     } finally {
       parsing.value = false
     }
@@ -264,12 +265,7 @@ async function processFile(file) {
       <div v-if="excelStatus"
            class="flex flex-wrap items-center gap-1.5 mx-6 mb-1 px-3 py-2 bg-green/[0.08] rounded-btn text-base">
         <span class="text-green font-semibold">{{ excelStatus.selected }}명 선택됨</span>
-        <span v-if="excelStatus.newlyAdded > 0" class="text-blue-2">
-          · {{ excelStatus.newlyAdded }}명 신규 추가됨
-        </span>
-        <span v-if="excelStatus.updated > 0" class="text-blue-2">
-          · 이미 등록된 {{ excelStatus.updated }}명은 파일의 이름으로 맞춤
-        </span>
+        <span v-if="excelStatus.summary" class="text-blue-2">· {{ excelStatus.summary }}</span>
       </div>
       <div v-if="excelStatus && excelStatus.skipped > 0"
            class="mx-6 mb-1 px-3 py-2 bg-amber/[0.08] rounded-btn text-base text-amber">

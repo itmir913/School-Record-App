@@ -368,3 +368,129 @@ fn test_bulk_upsert_students_rejects_invalid_identity_and_rolls_back() {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+// ── #96 없는 id 수정은 조용히 성공하지 않는다 ─────────────────────
+
+#[test]
+fn test_update_student_missing_id_errors() {
+    let conn = setup_test_db();
+    let err = update_student_impl(&conn, 9999, 1, 1, 1, "없는 학생", None).unwrap_err();
+    assert!(err.contains("수정할 학생을 찾을 수 없습니다"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_update_student_same_values_still_ok() {
+    let conn = setup_test_db();
+    let id = insert_student(&conn, 1, 1, 1, "홍길동");
+    update_student_impl(&conn, id, 1, 1, 1, "홍길동", None).unwrap();
+}
+
+// ── #97 연결 목록의 중복·삭제된 항목 ─────────────────────────────
+
+fn area_student_count(conn: &rusqlite::Connection, area_id: i64) -> i64 {
+    conn.query_row(
+        "SELECT COUNT(*) FROM AreaStudent WHERE area_id = ?1",
+        rusqlite::params![area_id],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn test_set_area_students_duplicate_ids_collapse_to_one_row() {
+    let conn = setup_test_db();
+    let area = insert_area(&conn, "자율", 500);
+    let s = insert_student(&conn, 1, 1, 1, "가");
+    set_area_students_impl(&conn, area, &[s, s]).unwrap();
+    assert_eq!(area_student_count(&conn, area), 1);
+}
+
+#[test]
+fn test_set_area_students_missing_student_errors_and_keeps_links() {
+    let conn = setup_test_db();
+    let area = insert_area(&conn, "자율", 500);
+    let s = insert_student(&conn, 1, 1, 1, "가");
+    set_area_students_impl(&conn, area, &[s]).unwrap();
+
+    let err = set_area_students_impl(&conn, area, &[s, 9999]).unwrap_err();
+    assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
+    assert_eq!(get_area_students_impl(&conn, area).unwrap(), vec![s]);
+}
+
+#[test]
+fn test_set_area_students_missing_area_with_empty_list_errors() {
+    let conn = setup_test_db();
+    let err = set_area_students_impl(&conn, 9999, &[]).unwrap_err();
+    assert!(err.contains("영역을 찾을 수 없습니다"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_replace_area_activities_duplicate_ids_collapse_to_one_row() {
+    let conn = setup_test_db();
+    let area = insert_area(&conn, "자율", 500);
+    let act = insert_activity(&conn, "봉사");
+    replace_area_activities(&conn, area, &[act, act]).unwrap();
+    let n: i64 = conn
+        .query_row("SELECT COUNT(*) FROM AreaActivity WHERE area_id = ?1", rusqlite::params![area], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn test_replace_area_activities_missing_activity_is_korean_error() {
+    let conn = setup_test_db();
+    let area = insert_area(&conn, "자율", 500);
+    let err = replace_area_activities(&conn, area, &[9999]).unwrap_err();
+    assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
+}
+
+// ── #98 일괄 가져오기 집계 ──────────────────────────────────────
+
+fn input(grade: i64, class_num: i64, number: i64, name: &str) -> StudentInput {
+    StudentInput { grade, class_num, number, name: name.to_string() }
+}
+
+#[test]
+fn test_bulk_upsert_same_list_twice_second_is_all_unchanged() {
+    let conn = setup_test_db();
+    let students = vec![input(1, 1, 1, "가"), input(1, 1, 2, "나")];
+    let first = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    assert_eq!((first.inserted, first.updated, first.unchanged), (2, 0, 0));
+    let second = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    assert_eq!((second.inserted, second.updated, second.unchanged), (0, 0, 2));
+}
+
+#[test]
+fn test_bulk_upsert_name_change_counts_as_updated() {
+    let conn = setup_test_db();
+    insert_student(&conn, 1, 1, 1, "가");
+    let r = bulk_upsert_students_impl(&conn, &[input(1, 1, 1, "가나")], None).unwrap();
+    assert_eq!((r.inserted, r.updated, r.unchanged), (0, 1, 0));
+    assert_eq!(get_students_impl(&conn, None).unwrap()[0].name, "가나");
+}
+
+#[test]
+fn test_bulk_upsert_duplicate_identity_in_input_errors_and_writes_nothing() {
+    let conn = setup_test_db();
+    let students = vec![
+        input(1, 1, 1, "가"),
+        input(1, 1, 2, "나"),
+        input(1, 1, 1, "다"),
+        input(1, 1, 1, "라"),
+    ];
+    let err = bulk_upsert_students_impl(&conn, &students, None).err().expect("오류여야 한다");
+    assert!(err.contains("1학년 1반 1번"), "에러 메시지: {err}");
+    assert_eq!(err.matches("1학년 1반 1번").count(), 1, "중복 없이 한 번만: {err}");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM Student", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn test_bulk_upsert_with_key_same_name_is_unchanged() {
+    let conn = setup_test_db();
+    let key = Some([7u8; 32]);
+    let students = vec![input(1, 1, 1, "가")];
+    bulk_upsert_students_impl(&conn, &students, key).unwrap();
+    let again = bulk_upsert_students_impl(&conn, &students, key).unwrap();
+    assert_eq!((again.inserted, again.updated, again.unchanged), (0, 0, 1));
+}

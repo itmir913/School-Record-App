@@ -15,7 +15,8 @@ pub fn get_areas_impl(conn: &Connection) -> Result<Vec<AreaItem>, String> {
              FROM Area a
              LEFT JOIN AreaActivity aa ON a.id = aa.area_id
              LEFT JOIN Activity act ON aa.activity_id = act.id
-             ORDER BY a.name ASC",
+             -- 활동 순서는 기록 그리드(record.rs)와 같은 이름순. 순서 컬럼은 두지 않는다.
+             ORDER BY a.name ASC, act.name ASC, act.id ASC",
         )
         .map_err(|e| e.to_string())?;
 
@@ -81,11 +82,16 @@ pub fn create_area_impl(conn: &Connection, name: &str, byte_limit: i64) -> Resul
 
 pub fn update_area_impl(conn: &Connection, id: i64, name: &str, byte_limit: i64) -> Result<(), String> {
     validate_byte_limit(byte_limit)?;
-    conn.execute(
-        "UPDATE Area SET name = ?1, byte_limit = ?2 WHERE id = ?3",
-        rusqlite::params![name, byte_limit, id],
-    )
-    .map_err(|e| constraint_err(&e, &format!("이미 같은 이름의 영역이 있습니다: {name}")))?;
+    let n = conn
+        .execute(
+            "UPDATE Area SET name = ?1, byte_limit = ?2 WHERE id = ?3",
+            rusqlite::params![name, byte_limit, id],
+        )
+        .map_err(|e| constraint_err(&e, &format!("이미 같은 이름의 영역이 있습니다: {name}")))?;
+    // 값이 같은 UPDATE도 SQLite는 1행으로 센다. 0이면 그 id가 없다는 뜻이다.
+    if n == 0 {
+        return Err("수정할 영역을 찾을 수 없습니다(이미 삭제되었을 수 있습니다). 목록을 새로 고친 뒤 다시 시도하세요.".to_string());
+    }
 
     Ok(())
 }

@@ -231,3 +231,40 @@ fn test_save_activity_edit_rolls_back_all_when_link_fails() {
     assert_eq!(acts[0].name, "봉사", "이름 변경도 되돌려야 한다");
     assert_eq!(activity_links(&conn, id), vec![ar1], "기존 연결 삭제도 되돌려야 한다");
 }
+
+// ── #96 없는 id 수정은 조용히 성공하지 않는다 ─────────────────────
+
+#[test]
+fn test_update_activity_missing_id_errors() {
+    let conn = setup_test_db();
+    let err = update_activity_impl(&conn, 9999, "없는 활동").unwrap_err();
+    assert!(err.contains("수정할 활동을 찾을 수 없습니다"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_save_activity_missing_id_errors_and_creates_no_links() {
+    let conn = setup_test_db();
+    let ar = insert_area(&conn, "자율", 500);
+    let err = save_activity_impl(&conn, Some(9999), "유령", &[ar]).unwrap_err();
+    assert!(err.contains("수정할 활동을 찾을 수 없습니다"), "에러 메시지: {err}");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM AreaActivity", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+// ── #97 save_activity의 중복·삭제된 영역 ─────────────────────────
+
+#[test]
+fn test_save_activity_duplicate_area_ids_collapse_to_one_row() {
+    let conn = setup_test_db();
+    let ar = insert_area(&conn, "자율", 500);
+    let id = save_activity_impl(&conn, None, "봉사", &[ar, ar]).unwrap();
+    assert_eq!(activity_links(&conn, id), vec![ar]);
+}
+
+#[test]
+fn test_save_activity_missing_area_does_not_create_activity() {
+    let conn = setup_test_db();
+    let err = save_activity_impl(&conn, None, "봉사", &[9999]).unwrap_err();
+    assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
+    assert!(get_activities_impl(&conn).unwrap().is_empty());
+}

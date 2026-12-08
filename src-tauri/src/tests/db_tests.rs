@@ -298,6 +298,18 @@ fn test_constraint_err_translates_unique_violation() {
 }
 
 #[test]
+fn test_constraint_err_translates_foreign_key_violation() {
+    let conn = crate::tests::setup_test_db();
+    let e = conn
+        .execute("INSERT INTO AreaStudent (area_id, student_id) VALUES (9999, 9999)", [])
+        .unwrap_err();
+
+    let msg = crate::state::constraint_err(&e, "중복입니다");
+    assert!(!msg.contains("FOREIGN KEY"), "영문 원문 노출: {msg}");
+    assert!(msg.contains("삭제된 항목이 포함되어 있습니다"), "메시지: {msg}");
+}
+
+#[test]
 fn test_constraint_err_passes_through_other_errors() {
     let conn = crate::tests::setup_test_db();
     let e = conn.execute("INSERT INTO 없는테이블 (a) VALUES (1)", []).unwrap_err();
