@@ -42,6 +42,40 @@ function updateListFade() {
 }
 watch(recentRows, () => nextTick(updateListFade))
 
+// 최근 목록이 비면 오른쪽 열이 빠지고 카드가 두 열(1000px)에서 한 열(480px)로 바뀐다. 그대로 두면 한
+// 프레임에 튀므로, 열을 먼저 흐리게 지운 뒤 카드 폭을 이전 폭에서 새 폭으로 줄인다.
+const cardEl = ref(null)
+const recentLeaving = ref(false)
+const RECENT_FADE_MS = 180
+const CARD_SHRINK_MS = 260
+async function withRecentCollapse(action) {
+  const card = cardEl.value
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (!card || !hasRecent.value || reduce || recentLeaving.value) return action()
+  recentLeaving.value = true
+  try {
+    await new Promise(r => setTimeout(r, RECENT_FADE_MS))
+    const from = card.getBoundingClientRect().width
+    action()
+    await nextTick()
+    if (hasRecent.value) return // 실패 등으로 목록이 남았다
+    const to = card.getBoundingClientRect().width
+    if (Math.abs(from - to) > 1) {
+      card.animate([{width: `${from}px`, maxWidth: `${from}px`}, {width: `${to}px`, maxWidth: `${to}px`}],
+          {duration: CARD_SHRINK_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)'})
+    }
+  } finally {
+    recentLeaving.value = false
+  }
+}
+const clearRecent = () => withRecentCollapse(() => recent.clear())
+const removeRecent = path => recent.items.length === 1
+    ? withRecentCollapse(() => recent.remove(path))
+    : recent.remove(path)
+const toggleRecentEnabled = () => recent.enabled
+    ? withRecentCollapse(() => recent.setEnabled(false))
+    : recent.setEnabled(true)
+
 /** 열기에 성공한 파일을 최근 목록에 남긴다. 실패해도 열기는 막지 않고 작업 화면 배너로 알린다. */
 function recordRecent(locked) {
   try {
@@ -267,7 +301,7 @@ function handlePasswordCancel() {
       <!-- 유리 카드. 창 바탕의 무늬가 비친다(#52). 홈은 뒤가 멈춰 있어 흐림 비용이 없다.
            최근 파일이 있으면 카드가 넓어지고 세로 구분선 오른쪽에 목록 열이 붙는다(#58).
            창이 좁으면 목록 열을 통째로 숨겨 지금 홈과 같아진다 — 아래로 내려 보내지 않는다. -->
-      <main class="home-card" :class="hasRecent ? 'home-card--recent' : ''">
+      <main ref="cardEl" class="home-card" :class="hasRecent ? 'home-card--recent' : ''">
 
         <!-- 왼쪽: 최근 파일이 없을 때의 홈 그대로 -->
         <div class="home-main">
@@ -328,7 +362,7 @@ function handlePasswordCancel() {
                 class="ui-switch"
                 :aria-checked="recent.enabled"
                 aria-labelledby="recent-switch-label"
-                @click="recent.setEnabled(!recent.enabled)"
+                @click="toggleRecentEnabled"
             >
               <span class="ui-switch-thumb"/>
             </button>
@@ -342,7 +376,7 @@ function handlePasswordCancel() {
         </div>
 
         <!-- 오른쪽: 최근 파일. 넘치면 이 열 안에서만 스크롤한다. -->
-        <section v-if="hasRecent" class="home-recent" aria-labelledby="recent-title">
+        <section v-if="hasRecent" class="home-recent" :class="recentLeaving ? 'home-recent--leaving' : ''" aria-labelledby="recent-title">
           <div class="flex items-center gap-2 mb-2 pl-2.5">
             <Clock :size="16" class="text-ink-4" aria-hidden="true"/>
             <h2 id="recent-title" class="text-base font-semibold text-ink-2 m-0">최근 파일</h2>
@@ -351,7 +385,7 @@ function handlePasswordCancel() {
                 class="recent-icon-btn ml-auto"
                 aria-label="최근 목록 비우기 (파일은 지워지지 않음)"
                 title="최근 목록 비우기 (파일은 지워지지 않음)"
-                @click="recent.clear()"
+                @click="clearRecent"
             >
               <Trash2 :size="16" aria-hidden="true"/>
             </button>
@@ -384,7 +418,7 @@ function handlePasswordCancel() {
                   class="recent-icon-btn recent-remove"
                   :aria-label="`${it.name} 목록에서 제거 (파일은 지워지지 않음)`"
                   title="목록에서 제거 (파일은 지워지지 않음)"
-                  @click="recent.remove(it.path)"
+                  @click="removeRecent(it.path)"
               >
                 <X :size="16" aria-hidden="true"/>
               </button>
@@ -461,6 +495,11 @@ function handlePasswordCancel() {
   /* 높이는 왼쪽 열이 정한다. 목록은 그 안에서만 스크롤한다(height 0 + min-height 100%). */
   height: 0;
   min-height: 100%;
+}
+.home-recent { transition: opacity 180ms ease, transform 180ms ease; }
+.home-recent--leaving { opacity: 0; transform: translateX(12px); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .home-recent { transition: none; }
 }
 /* 창이 좁으면 목록 열을 통째로 숨기고 지금 홈으로 돌아간다(아래로 내려 보내지 않는다). */
 @media (max-width: 1080px) {
