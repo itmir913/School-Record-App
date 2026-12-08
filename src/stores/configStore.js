@@ -47,7 +47,7 @@ const RECORD_TOOLBAR_CONFIG_KEYS = {
 const RECORD_TOOLBAR_DEFAULTS = {
     freezeColumns: true,
     smartScroll: true,
-    compactCell: true,
+    compactCell: false,
     highlightEmpty: false,
     showPreview: false,
     collapsePersonalInfo: false,
