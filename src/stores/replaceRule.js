@@ -64,9 +64,12 @@ export const useReplaceRuleStore = defineStore('replaceRule', () => {
     return await invoke('preview_replace_rule_import', { rows })
   }
 
+  // 저장과 목록 다시 읽기를 나눈다. 저장은 끝났는데 다시 읽기만 실패하면 가져오기 실패로
+  // 보이지 않게 결과에 reloadError를 담는다(fetchRules는 실패를 error에 담고 던지지 않는다).
   async function importRules(rows) {
     const result = await invoke('import_replace_rules', { rows })
     await fetchRules()
+    if (error.value) result.reloadError = error.value
     return result
   }
 

@@ -20,7 +20,7 @@ const props = defineProps({
   spec: {type: Object, required: true},
   /** (rows) => Promise<{items, summary}> — Rust 판정. 저장하지 않는다. */
   preview: {type: Function, required: true},
-  /** (rows) => Promise<{added, updated, skipped}> — 같은 판정으로 저장한다. */
+  /** (rows) => Promise<{added, updated, same, skipped, blank, reloadError?}> — 같은 판정으로 저장한다. */
   commit: {type: Function, required: true},
   /** (writeBytesFile) => Promise — 샘플 저장. 내보내기와 같은 코드(ruleExport.ts)를 지난다. */
   saveSample: {type: Function, required: true},
@@ -33,6 +33,8 @@ const fileStore = useFileStore()
 const dragging = ref(false)
 const fileName = ref('')
 const parseError = ref('')
+// 미리보기 실패는 파일 오류와 따로 둔다 — 다음 미리보기가 시작되면 지운다.
+const previewError = ref('')
 const importing = ref(false)
 const importResult = ref(null)
 
@@ -41,6 +43,8 @@ const rawData = ref([])
 // 데이터 첫 행의 파일 행 번호
 const dataFirstRow = ref(2)
 const colMap = ref({})
+// 자동 인식이 고른 열. 지금 값이 이것과 같으면 "자동", 손으로 바꿨으면 "선택됨"을 붙인다.
+const autoMap = ref({})
 
 const fileInputRef = ref(null)
 
@@ -71,13 +75,14 @@ let previewSeq = 0
 watch(mappedRows, async (rows) => {
   const seq = ++previewSeq
   previewResult.value = null
+  previewError.value = ''
   if (!rows.length) return
   previewing.value = true
   try {
     const res = await props.preview(rows)
     if (seq === previewSeq) previewResult.value = res
   } catch (e) {
-    if (seq === previewSeq) parseError.value = '미리보기 실패: ' + String(e)
+    if (seq === previewSeq) previewError.value = '미리보기 실패: ' + String(e)
   } finally {
     if (seq === previewSeq) previewing.value = false
   }
@@ -85,6 +90,13 @@ watch(mappedRows, async (rows) => {
 
 const summary = computed(() => previewResult.value?.summary ?? null)
 const importable = computed(() => summary.value ? summary.value.add + summary.value.update : 0)
+
+// 저장 결과가 미리보기 요약과 다르면 미리보기 뒤에 목록이 바뀐 것이다(Rust가 저장 시점으로 다시 판정).
+const resultDiffers = computed(() => {
+  const r = importResult.value, s = summary.value
+  if (!r || !s) return false
+  return r.added !== s.add || r.updated !== s.update || r.same !== s.same || r.skipped !== s.error
+})
 
 // 유의어의 "갱신"은 기존 그룹에 새 단어를 더하는 것뿐이라(지우지 않음) 그렇게 부른다.
 const STATUS_BADGE = computed(() => ({
@@ -168,12 +180,15 @@ function resetFile() {
   rawHeaders.value = []
   rawData.value = []
   colMap.value = {}
+  autoMap.value = {}
   parseError.value = ''
+  previewError.value = ''
   importResult.value = null
 }
 
 function autoDetectColumns() {
   colMap.value = detectColumns(rawHeaders.value, Object.fromEntries(props.spec.fields.map(f => [f.key, f.aliases])))
+  autoMap.value = {...colMap.value}
 }
 
 async function doImport() {
@@ -193,8 +208,7 @@ defineExpose({processFile})
 </script>
 
 <template>
-  <!-- 일괄 추가는 열 매핑과 미리보기를 나란히 보는 화면이라 넓은 모달이다. 너비는 가장 넓은 모달(CellHistoryModal)과
-       같은 1280px · 상한 95vw. 높이는 내용만큼(공통 상한 min(95vh, 100vh - 3rem)) — 파일을 고르기 전에는 내용이 짧다. -->
+  <!-- 일괄 추가는 열 매핑과 미리보기를 나란히 보는 화면이라 화면을 꽉 채운다(95vw × 95vh, 학생 일괄 추가와 같다). -->
   <BaseModal :title="spec.title" width="95vw" max-width="95vw" height="95vh" @close="emit('close')">
 
     <input
@@ -238,7 +252,7 @@ defineExpose({processFile})
 
       <!-- 파일 선택됨: 2단 레이아웃 -->
       <!-- 반응형 2열 그리드: 넓으면 열 매핑 | 미리보기, 좁으면 위아래로 쌓는다(개요 화면과 같은 lg 기준). -->
-      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]">
 
         <!-- 좌: 열 매핑 -->
         <div class="min-w-0">
@@ -266,7 +280,8 @@ defineExpose({processFile})
                   </option>
                 </select>
                 <!-- badge: 매핑 상태 -->
-                <span v-if="colMap[f.key] != null" class="badge badge--green shrink-0">자동</span>
+                <span v-if="colMap[f.key] != null && colMap[f.key] === autoMap[f.key]" class="badge badge--green shrink-0">자동</span>
+                <span v-else-if="colMap[f.key] != null" class="badge badge--blue shrink-0">선택됨</span>
                 <span v-else-if="f.required" class="badge badge--amber shrink-0">미선택</span>
                 <span v-else class="badge badge--muted shrink-0">선택</span>
               </div>
@@ -275,8 +290,8 @@ defineExpose({processFile})
         </div>
 
         <!-- 우: 미리보기 (Rust 판정) -->
-        <div class="min-w-0">
-          <div class="h-full bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
+        <div class="min-w-0 lg:min-h-0">
+          <div class="h-full min-h-0 bg-base border border-line rounded-card py-4 px-5 flex flex-col gap-3">
             <p class="text-base font-semibold text-ink-3 m-0">미리보기</p>
             <p class="text-base text-ink-4 -mt-1.5 m-0">
               <template v-if="!allMapped">필수 열을 고르면 추가·갱신될 항목이 표시됩니다.</template>
@@ -285,9 +300,11 @@ defineExpose({processFile})
                 <!-- 추가·갱신·변경 없음은 항목(규칙·그룹) 단위, 오류는 파일 행 단위다. 단위를 붙여 섞이지 않게 한다. -->
                 {{ STATUS_BADGE.add.label }} {{ summary.add }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ summary.update }}{{ spec.unit }} · 변경 없음 {{ summary.same }}{{ spec.unit }}
                 <span v-if="summary.error > 0" class="text-red">· 오류 {{ summary.error }}행 (제외)</span>
+                <span v-if="summary.blank > 0"> · 빈 행 {{ summary.blank }}행 (건너뜀)</span>
               </template>
             </p>
-            <div v-if="previewResult" class="border border-line rounded-btn overflow-y-auto max-h-[300px]">
+            <div v-if="previewResult" class="border border-line rounded-btn overflow-y-auto max-h-[300px] lg:max-h-none lg:flex-1 lg:min-h-0">
+              <!-- text-caption: 표 머리글은 본문(text-base)보다 한 단계 작게 둬 행과 구분한다(CLAUDE.md 예외: 표 머리글). -->
               <table class="w-full border-collapse [&_tr:last-child_td]:border-b-0">
                 <thead class="sticky top-0">
                 <tr>
@@ -316,9 +333,11 @@ defineExpose({processFile})
                       <span class="break-all">{{ it.newText === '' ? '(빈 칸)' : it.newText.trim() === '' ? '(공백)' : it.newText }}</span>
                       <span v-if="it.isRegex" class="badge badge--blue">정규식</span>
                       <span v-if="it.enabled === false" class="badge badge--muted">꺼짐</span>
-                      <span v-if="it.priority" class="badge badge--muted">우선 {{ it.priority }}</span>
+                      <span v-if="it.priority != null" class="badge badge--muted">우선 {{ it.priority }}</span>
                     </div>
-                    <p v-if="it.changes?.length" class="text-caption text-amber m-0 mt-0.5">{{ it.changes.join(' · ') }}</p>
+                    <!-- text-caption: 셀 안 보조 문구(바뀌는 항목·주의·오류). 본문 값보다 작게 둬 값과 구분한다. -->
+                    <p v-if="it.changes?.length" class="text-caption text-ink-3 m-0 mt-0.5">바뀜: {{ it.changes.join(' · ') }}</p>
+                    <p v-for="w in it.warnings ?? []" :key="w" class="text-caption text-amber m-0 mt-0.5">주의: {{ w }}</p>
                     <p v-if="it.message" class="text-caption text-red m-0 mt-0.5">{{ it.message }}</p>
                   </td>
                   <!-- 유의어: 그룹 / 단어. 갱신은 새 단어를 더하기만 한다(기존 단어는 지우지 않음) -->
@@ -326,7 +345,9 @@ defineExpose({processFile})
                     <td class="text-base text-ink-2 py-2 px-2.5 border-b border-line-soft whitespace-nowrap">{{ it.group || '(빈 칸)' }}</td><!-- table cell preview -->
                     <td class="text-base text-ink-2 py-2 px-2.5 border-b border-line-soft"><!-- table cell preview -->
                       {{ it.words.join(' · ') }}
+                      <!-- text-caption: 셀 안 보조 문구(더할 단어·주의·오류) -->
                       <p v-if="it.added?.length" class="text-caption text-green m-0 mt-0.5">+ {{ it.added.join(', ') }}</p>
+                      <p v-for="w in it.warnings ?? []" :key="w" class="text-caption text-amber m-0 mt-0.5">주의: {{ w }}</p>
                       <p v-if="it.message" class="text-caption text-red m-0 mt-0.5">{{ it.message }}</p>
                     </td>
                   </template>
@@ -344,10 +365,24 @@ defineExpose({processFile})
         {{ parseError }}
       </div>
 
-      <div v-if="importResult" class="msg-success flex items-center gap-2">
+      <div v-if="previewError" role="alert" class="msg-error flex items-center gap-2">
+        <AlertCircle :size="15"/>
+        {{ previewError }}
+      </div>
+
+      <div v-if="importResult" role="status" class="msg-success flex items-center gap-2 flex-wrap">
         <CheckCircle2 :size="15"/>
-        {{ STATUS_BADGE.add.label }} {{ importResult.added }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ importResult.updated }}{{ spec.unit }} 완료.
-        <template v-if="importResult.skipped > 0">오류 {{ importResult.skipped }}건은 건너뛰었습니다.</template>
+        {{ STATUS_BADGE.add.label }} {{ importResult.added }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ importResult.updated }}{{ spec.unit }} · 변경 없음 {{ importResult.same }}{{ spec.unit }} 완료.
+        <template v-if="importResult.skipped > 0">오류 {{ importResult.skipped }}행은 건너뛰었습니다.</template>
+        <template v-if="importResult.blank > 0">빈 행 {{ importResult.blank }}행은 건너뛰었습니다.</template>
+      </div>
+      <div v-if="resultDiffers" role="alert" class="msg-warning flex items-center gap-2">
+        <AlertCircle :size="15"/>
+        미리보기 뒤 목록이 바뀌어 결과가 미리보기와 다릅니다.
+      </div>
+      <div v-if="importResult?.reloadError" role="alert" class="msg-error flex items-center gap-2">
+        <AlertCircle :size="15"/>
+        저장했지만 목록을 다시 읽지 못했습니다: {{ importResult.reloadError }}
       </div>
 
     </div>

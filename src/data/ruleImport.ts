@@ -32,8 +32,8 @@ export const REPLACE_IMPORT_SPEC: RuleImportSpec = {
   title: '치환 규칙 일괄 추가',
   intro: [
     '치환 규칙이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.',
-    "'찾을 텍스트, 바꿀 텍스트' 열은 꼭 있어야 합니다. '정규식 사용, 활성화'는 TRUE·FALSE로 적고, 비워 두면 각각 FALSE·TRUE로 봅니다.",
-    '우선순위를 비워 두면 새 규칙은 목록 맨 아래에 파일 순서대로 붙고, 기존 규칙은 지금 순위를 유지합니다.',
+    "'찾을 텍스트, 바꿀 텍스트' 열은 꼭 있어야 합니다. '정규식 사용, 활성화'는 TRUE·FALSE로 적습니다.",
+    '빈 칸은 새 규칙이면 정규식 사용 FALSE·활성화 TRUE·우선순위 맨 아래(파일 순서대로)로, 기존 규칙이면 지금 값 그대로 둡니다.',
   ],
   fields: [
     {key: 'oldText', header: '찾을 텍스트', aliases: ['찾을텍스트', '찾을내용', '찾을말', '찾기', 'old', 'oldtext', 'old_text', 'find'], required: true},
