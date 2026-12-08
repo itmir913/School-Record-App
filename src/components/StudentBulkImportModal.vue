@@ -277,7 +277,7 @@ async function doImport() {
 
         <!-- 파일 선택됨: 2단 레이아웃 -->
         <!-- 반응형 2열 그리드: 넓으면 열 매핑 | 미리보기, 좁으면 위아래로 쌓는다(개요 화면과 같은 lg 기준). -->
-      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
 
           <!-- 좌: 열 매핑 -->
           <div class="min-w-0">
