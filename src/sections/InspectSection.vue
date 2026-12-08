@@ -5,6 +5,7 @@ import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import {
   Check,
+  ChevronRight,
   FileDown,
   Loader2,
   Plus,
@@ -591,9 +592,12 @@ onMounted(() => {
               </div>
 
               <!-- 유의어 일괄 추가 -->
-              <details class="border-t border-line pt-2.5">
-                <summary class="text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+              <details class="group border-t border-line pt-2.5">
+                <!-- 화살표는 가져오기 Step 0 접기·펼치기와 같은 모양(열리면 90° 돈다).
+                     닫혀 있으면 이 줄이 카드 끝이다 — 행간만큼 남는 아래 여백을 당겨 카드 여백(p-6)과 맞춘다(실측). -->
+                <summary class="-mb-1 group-open:mb-0 flex items-center text-base text-ink-5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
                   유의어 일괄 추가
+                  <ChevronRight :size="14" aria-hidden="true" class="shrink-0 ml-1.5 transition-transform duration-200 group-open:rotate-90"/>
                 </summary>
                 <div class="flex flex-col gap-2 mt-3">
                   <textarea
