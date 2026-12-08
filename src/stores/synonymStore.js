@@ -85,7 +85,7 @@ export const useSynonymStore = defineStore('synonym', () => {
     await fetchGroups()
   }
 
-  // 일괄 추가(#76). 판정은 Rust. 갱신되는 그룹은 단어 목록이 파일 내용으로 바뀐다.
+  // 일괄 추가(#76). 판정은 Rust. 이미 있는 그룹에는 새 단어만 더한다(기존 단어는 지우지 않는다).
   async function previewImport(rows) {
     return await invoke('preview_synonym_import', { rows })
   }

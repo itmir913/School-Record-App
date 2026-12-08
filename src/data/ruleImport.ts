@@ -29,18 +29,18 @@ export const REPLACE_IMPORT_SPEC: RuleImportSpec = {
   title: '치환 규칙 일괄 추가',
   intro: [
     '치환 규칙이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.',
-    "'찾을 말, 바꿀 말' 열은 꼭 있어야 하고, '정규식, 사용, 우선순위'는 비워 두면 X·O·0으로 봅니다.",
+    "'찾을 내용, 바꿀 내용' 열은 꼭 있어야 하고, '정규식 사용, 활성화, 우선순위'는 비워 두면 X·O·0으로 봅니다.",
   ],
   fields: [
-    {key: 'oldText', header: '찾을 말', aliases: ['찾을말', '찾을텍스트', '찾기', 'old', 'oldtext', 'old_text', 'find'], required: true},
-    {key: 'newText', header: '바꿀 말', aliases: ['바꿀말', '바꿀텍스트', '바꾸기', 'new', 'newtext', 'new_text', 'replace'], required: true},
-    {key: 'isRegex', header: '정규식', aliases: ['정규식', 'regex', 'isregex', 'is_regex'], required: false},
-    {key: 'enabled', header: '사용', aliases: ['사용', '사용여부', '켜기', 'enabled'], required: false},
+    {key: 'oldText', header: '찾을 내용', aliases: ['찾을내용', '찾을텍스트', '찾을말', '찾기', 'old', 'oldtext', 'old_text', 'find'], required: true},
+    {key: 'newText', header: '바꿀 내용', aliases: ['바꿀내용', '바꿀텍스트', '바꿀말', '바꾸기', 'new', 'newtext', 'new_text', 'replace'], required: true},
+    {key: 'isRegex', header: '정규식 사용', aliases: ['정규식사용', '정규식', 'regex', 'isregex', 'is_regex'], required: false},
+    {key: 'enabled', header: '활성화', aliases: ['활성화', '사용', '사용여부', 'enabled'], required: false},
     {key: 'priority', header: '우선순위', aliases: ['우선순위', '순위', 'priority'], required: false},
   ],
   sampleFileName: '예시_치환_규칙.xlsx',
   sampleRows: [
-    ['찾을 말', '바꿀 말', '정규식', '사용', '우선순위'],
+    ['찾을 내용', '바꿀 내용', '정규식 사용', '활성화', '우선순위'],
     ['하였음', '하였다', 'X', 'O', '0'],
     ['\\s{2,}', ' ', 'O', 'O', '1'],
   ],
@@ -51,7 +51,7 @@ export const SYNONYM_IMPORT_SPEC: RuleImportSpec = {
   title: '유의어 일괄 추가',
   intro: [
     '유의어가 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.',
-    "'그룹, 단어' 열이 있어야 하며 한 행에 단어 하나를 적습니다. 같은 그룹의 행을 모아 한 그룹으로 봅니다.",
+    "'그룹, 단어' 열이 있어야 하며 한 행에 단어 하나를 적습니다. 이미 있는 그룹에는 새 단어만 더하고, 기존 단어는 지우지 않습니다.",
   ],
   fields: [
     {key: 'group', header: '그룹', aliases: ['그룹', '그룹명', '그룹이름', 'group', 'groupname'], required: true},

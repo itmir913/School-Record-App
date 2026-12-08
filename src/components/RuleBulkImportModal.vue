@@ -86,12 +86,13 @@ watch(mappedRows, async (rows) => {
 const summary = computed(() => previewResult.value?.summary ?? null)
 const importable = computed(() => summary.value ? summary.value.add + summary.value.update : 0)
 
-const STATUS_BADGE = {
-  add: {label: '추가', cls: 'badge--green'},
-  update: {label: '갱신', cls: 'badge--amber'},
+// 유의어의 "갱신"은 기존 그룹에 새 단어를 더하는 것뿐이라(지우지 않음) 그렇게 부른다.
+const STATUS_BADGE = computed(() => ({
+  add: {label: props.kind === 'synonym' ? '새 그룹' : '추가', cls: 'badge--green'},
+  update: {label: props.kind === 'synonym' ? '단어 추가' : '갱신', cls: 'badge--amber'},
   same: {label: '변경 없음', cls: 'badge--muted'},
   error: {label: '오류', cls: 'badge--red'},
-}
+}))
 
 async function downloadSample() {
   try {
@@ -296,7 +297,7 @@ defineExpose({processFile})
               <template v-if="!allMapped">필수 열을 고르면 추가·갱신될 항목이 표시됩니다.</template>
               <template v-else-if="previewing && !summary">확인하는 중...</template>
               <template v-else-if="summary">
-                추가 {{ summary.add }} · 갱신 {{ summary.update }} · 변경 없음 {{ summary.same }}
+                {{ STATUS_BADGE.add.label }} {{ summary.add }} · {{ STATUS_BADGE.update.label }} {{ summary.update }} · 변경 없음 {{ summary.same }}
                 <span v-if="summary.error > 0" class="text-red">· 오류 {{ summary.error }} (제외)</span>
               </template>
             </p>
@@ -334,16 +335,12 @@ defineExpose({processFile})
                     <p v-if="it.changes?.length" class="text-caption text-amber m-0 mt-0.5">{{ it.changes.join(' · ') }}</p>
                     <p v-if="it.message" class="text-caption text-red m-0 mt-0.5">{{ it.message }}</p>
                   </td>
-                  <!-- 유의어: 그룹 / 단어 -->
+                  <!-- 유의어: 그룹 / 단어. 갱신은 새 단어를 더하기만 한다(기존 단어는 지우지 않음) -->
                   <template v-else>
                     <td class="text-base text-ink-2 py-2 px-2.5 border-b border-line-soft whitespace-nowrap">{{ it.group || '(빈 칸)' }}</td><!-- table cell preview -->
                     <td class="text-base text-ink-2 py-2 px-2.5 border-b border-line-soft"><!-- table cell preview -->
                       {{ it.words.join(' · ') }}
-                      <p v-if="it.added?.length || it.removed?.length" class="text-caption m-0 mt-0.5">
-                        <span v-if="it.added?.length" class="text-green">+ {{ it.added.join(', ') }}</span>
-                        <span v-if="it.added?.length && it.removed?.length" class="text-ink-5"> · </span>
-                        <span v-if="it.removed?.length" class="text-red">− {{ it.removed.join(', ') }}</span>
-                      </p>
+                      <p v-if="it.added?.length" class="text-caption text-green m-0 mt-0.5">+ {{ it.added.join(', ') }}</p>
                       <p v-if="it.message" class="text-caption text-red m-0 mt-0.5">{{ it.message }}</p>
                     </td>
                   </template>
@@ -355,11 +352,6 @@ defineExpose({processFile})
         </div>
       </div>
 
-      <!-- 유의어 갱신은 단어 목록을 바꾼다 — 빠지는 단어가 있으면 미리 알린다 -->
-      <div v-if="kind === 'synonym' && summary?.removedWords > 0" class="msg-warning flex items-center gap-2">
-        <AlertCircle :size="15"/>
-        갱신되는 그룹은 단어 목록이 파일 내용으로 바뀝니다. 파일에 없는 단어 {{ summary.removedWords }}개가 그룹에서 빠집니다.
-      </div>
 
       <div v-if="parseError" class="msg-error flex items-center gap-2">
         <AlertCircle :size="15"/>
@@ -368,7 +360,7 @@ defineExpose({processFile})
 
       <div v-if="importResult" class="msg-success flex items-center gap-2">
         <CheckCircle2 :size="15"/>
-        {{ importResult.added }}{{ spec.unit }} 추가, {{ importResult.updated }}{{ spec.unit }} 갱신됨.
+        {{ STATUS_BADGE.add.label }} {{ importResult.added }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ importResult.updated }}{{ spec.unit }} 완료.
         <template v-if="importResult.skipped > 0">오류 {{ importResult.skipped }}건은 건너뛰었습니다.</template>
       </div>
 
