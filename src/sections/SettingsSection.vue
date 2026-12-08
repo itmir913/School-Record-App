@@ -37,6 +37,8 @@ async function changeExportSeparator(value) {
 }
 const passwordLoading = ref(false)
 const statusEncryptMessage = ref('')
+// 커밋 뒤 마무리 단계(백업 삭제·키 적용·파일 정리)의 경고. 작업은 이미 성공했다.
+const statusEncryptWarning = ref('')
 const confirmEncryptDisable = ref(false)
 const disableEncryptLoading = ref(false)
 const purgeLoading = ref(false)
@@ -46,6 +48,7 @@ const purgeLoading = ref(false)
 async function handleRetryPurge() {
   purgeLoading.value = true
   statusEncryptMessage.value = ''
+  statusEncryptWarning.value = ''
   try {
     await config.retryEncryptionPurge()
     statusEncryptMessage.value = '파일 정리를 완료했습니다.'
@@ -60,6 +63,7 @@ function openSetup() {
   passwordModalMode.value = 'setup'
   passwordError.value = ''
   statusEncryptMessage.value = ''
+  statusEncryptWarning.value = ''
   showPasswordModal.value = true
 }
 
@@ -67,6 +71,7 @@ function openChange() {
   passwordModalMode.value = 'change'
   passwordError.value = ''
   statusEncryptMessage.value = ''
+  statusEncryptWarning.value = ''
   showPasswordModal.value = true
 }
 
@@ -78,6 +83,7 @@ async function handleDisable() {
   confirmEncryptDisable.value = false
   disableEncryptLoading.value = true
   statusEncryptMessage.value = ''
+  statusEncryptWarning.value = ''
   try {
     await config.disableEncryption()
     statusEncryptMessage.value = '암호화가 비활성화되었습니다.'
@@ -90,14 +96,19 @@ async function handleDisable() {
 
 async function handlePasswordSubmit(payload) {
   passwordError.value = ''
+  statusEncryptWarning.value = ''
   passwordLoading.value = true
   try {
+    let warnings
     if (passwordModalMode.value === 'setup') {
-      await config.enableEncryption(payload.password)
+      warnings = await config.enableEncryption(payload.password)
       statusEncryptMessage.value = '암호화가 활성화되었습니다.'
     } else {
-      await config.changeEncryptionPassword(payload.oldPassword, payload.newPassword)
+      warnings = await config.changeEncryptionPassword(payload.oldPassword, payload.newPassword)
       statusEncryptMessage.value = '비밀번호가 변경되었습니다.'
+    }
+    if (warnings.length > 0) {
+      statusEncryptWarning.value = '작업은 완료됐지만 마무리 단계 일부가 실패했습니다.\n' + warnings.join('\n')
     }
     showPasswordModal.value = false
   } catch (e) {
@@ -317,6 +328,9 @@ async function handlePasswordSubmit(payload) {
             {{ statusEncryptMessage }}
           </p>
         </transition>
+        <p v-if="statusEncryptWarning" class="text-base text-amber m-0 whitespace-pre-line">
+          {{ statusEncryptWarning }}
+        </p>
       </div>
      </div>
     </div>

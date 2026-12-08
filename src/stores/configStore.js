@@ -218,9 +218,12 @@ export const useConfigStore = defineStore('config', () => {
         await refreshEncryptionStatus()
     }
 
+    // 반환값은 커밋 뒤 마무리 단계의 경고 목록이다(빈 배열이면 전부 성공). 작업 자체는
+    // 성공했으므로 경고는 예외가 아니라 값으로 돌려준다 — 예외로 던지면 화면이 실패로 보여
+    // 사용자가 옛 비밀번호가 아직 유효하다고 믿게 된다.
     async function enableEncryption(password) {
         try {
-            await invoke('enable_encryption', { password })
+            return (await invoke('enable_encryption', { password })) ?? []
         } finally {
             // 커밋 뒤 마무리 단계(백업 삭제·VACUUM)에서 실패해도 DB는 이미 암호화되어
             // 있다. 갱신하지 않으면 화면은 '비활성화됨'인데 다시 켜면 '이미 활성화
@@ -239,7 +242,7 @@ export const useConfigStore = defineStore('config', () => {
 
     async function changeEncryptionPassword(oldPassword, newPassword) {
         try {
-            await invoke('change_encryption_password', { oldPassword, newPassword })
+            return (await invoke('change_encryption_password', { oldPassword, newPassword })) ?? []
         } finally {
             await refreshEncryptionStatus()
         }
