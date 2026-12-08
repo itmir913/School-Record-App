@@ -18,19 +18,19 @@ html {
   --c-base:    #0f1115;
   --c-surface: #161920;
   --c-raised:  #20242d;
-  /* 대비 (이슈 #79, WCAG 2.1 AA, 두 테마 공통): 글자는 4.5:1 이상, 컴포넌트 경계(카드·표 구분선·
-     컨트롤)는 가장 불리한 배경(--c-raised·유리면·컨트롤 면)에서도 3:1 이상. 위계는 배경마다
-     --c-line ≤ --c-glass-edge-strong ≤ --c-ctl-border. 화면에서 /50 같은 알파나 opacity로 이 토큰들을
-     흐리지 말 것 — 대비가 기준 아래로 떨어진다. 값을 바꾸면 대비를 다시 계산할 것.
-     예외: --c-glass-edge는 창 구역(제목 표시줄·사이드바·도구 줄·마법사 띠)의 이음매다. 컴포넌트가
-     아니라 면의 농도 차이로 이미 갈리는 구역 경계라 1.4.11 대상이 아니고, 3:1로 그으면 창이 칸막이로
-     읽힌다(소유자 판단, 2026-12-08). 컴포넌트 경계에 이 토큰을 쓰지 말 것. */
-  --c-line:    #6a6e74;
-  /* 표·목록의 행 구분선. 같은 표 안에서 줄마다 반복되는 선이라 --c-line(3:1)으로 그으면 글자보다
-     선이 먼저 보인다. 표 바깥 테두리·카드는 --c-line을 쓴다. 강도는 #84 이전(약 1.1:1)과 --c-line
-     사이에서 절반이 조금 못 되는 자리다(소유자 결정, 2026-12-08). 1.4.11 대상이 아닌 장식 구분선이다. */
-  --c-line-soft: color-mix(in srgb, var(--c-line) 62%, transparent);
-  --c-line-2:  #737882;
+  /* 대비 (이슈 #79): 글자는 4.5:1 이상(WCAG 2.1 AA). 컨트롤 테두리(--c-ctl-border)는 그것만이
+     조작 대상의 경계라 가장 불리한 배경에서도 3:1 이상. 카드·표 테두리(--c-line, --c-line-2,
+     --c-glass-edge-strong)는 면 색으로도 구분되므로 3:1까지 올리지 않고 그 아래(약 2.2~2.5)에 둔다 —
+     3:1로 그으면 화면 전체가 칸막이로 읽힌다(소유자 판단, 2026-12-08). 위계(최저치 기준)는
+     --c-line-soft < --c-line ≤ --c-line-2·--c-glass-edge-strong < --c-ctl-border.
+     --c-glass-edge는 창 구역(제목 표시줄·사이드바·도구 줄·마법사 띠)의 이음매로 가장 옅다.
+     화면에서 /50 같은 알파나 opacity로 이 토큰들을 흐리지 말 것. 값을 바꾸면 대비를 다시 계산할 것. */
+  --c-line:    #55595e;
+  /* 표·목록의 행 구분선과 기록 표 격자. 줄마다 반복되는 선이라 --c-line보다 한 단계 옅다(다크 약 2.0,
+     라이트 약 1.6 — 같은 비라도 밝은 바탕에서 더 진해 보인다). 표 바깥 테두리·카드는 --c-line을 쓴다.
+     --c-line에서 파생하므로 --c-line을 바꾸면 농도를 다시 계산할 것. */
+  --c-line-soft: color-mix(in srgb, var(--c-line) 88%, transparent);
+  --c-line-2:  #5d616a;
   --c-blue:    #4a68de;
   --c-blue-2:  #7191ff;
   --c-ink:     #e8eaee;
@@ -81,7 +81,7 @@ html {
   --c-glass-soft:        rgb(8 11 20 / 44%);
   --c-glass:             rgb(8 11 20 / 62%);
   --c-glass-edge:        rgb(255 255 255 / 14%);
-  --c-glass-edge-strong: rgb(255 255 255 / 44%);
+  --c-glass-edge-strong: rgb(255 255 255 / 29%);
   /* 암색에서 윗변의 밝은 선은 낮춘다. 밝은 쪽 값을 그대로 두면 광원으로 읽힌다. */
   --c-glass-hi:          rgb(255 255 255 / 9%);
   --c-glass-hover:       rgb(255 255 255 / 12%);
@@ -91,13 +91,13 @@ html {
    * 입체) 하고, 옅은 그림자로 띄운다. 꺼진 토글·보조 단추·입력·스테퍼·select가 모두 쓴다. */
   --c-ctl-bg:          rgb(255 255 255 / 6%);
   --c-ctl-bg-hover:    rgb(255 255 255 / 11%);
-  --c-ctl-border:      rgb(255 255 255 / 48%);
+  --c-ctl-border:      rgb(255 255 255 / 36%);
   /* 체크·라디오·스위치 테두리 — 그것만이 경계 단서라 배경 대비 3:1 이상 (WCAG 1.4.11) */
   --c-ctl-mark:        #818997;
   /* 아래 변. 다크에서 검정을 덮으면 바탕(#0f1115)보다 어두워져 대비가 1.1도 안 되고,
      입체가 아니라 변이 잘려 보인다. 위·옆(--c-ctl-border)보다 옅은 흰색으로 두어 '위에서 빛이 온다'는
      차이는 남기되 선은 보이게 한다. */
-  --c-ctl-border-low:  rgb(255 255 255 / 37%);
+  --c-ctl-border-low:  rgb(255 255 255 / 31%);
   --c-ctl-shadow:      inset 0 1px 0 rgb(255 255 255 / 6%), 0 1px 2px rgb(0 0 0 / 30%);
 
   /* 하위 호환 별칭 — 파일 마이그레이션 완료 시 순차 제거 */
@@ -122,9 +122,9 @@ html {
   --c-base:         #f4f5f7;
   --c-surface:      #ffffff;
   --c-raised:       #ffffff;
-  --c-line:         #84868a;
-  --c-line-soft:    color-mix(in srgb, var(--c-line) 45%, transparent);
-  --c-line-2:       #777b81;
+  --c-line:         #9d9ea2;
+  --c-line-soft:    color-mix(in srgb, var(--c-line) 60%, transparent);
+  --c-line-2:       #91949a;
   --c-blue:         #1d4ed8;
   --c-blue-2:       #1e40af;
   --c-ink:          #14161a;
@@ -161,15 +161,15 @@ html {
   --c-glass-soft:        rgb(255 255 255 / 44%);
   --c-glass:             rgb(255 255 255 / 62%);
   --c-glass-edge:        rgb(24 30 60 / 16%);
-  --c-glass-edge-strong: rgb(24 30 60 / 59%);
+  --c-glass-edge-strong: rgb(24 30 60 / 43%);
   --c-glass-hi:          rgb(255 255 255 / 70%);
   --c-glass-hover:       rgb(24 30 60 / 10%);
   --c-ctl-bg:            rgb(255 255 255 / 82%);
   /* 흰색 82% → 100%는 합성하면 253 → 255라 대비가 1.01이다(사실상 변화 없음).
      다크는 흰색 6% → 11%로 1.17쯤 벌어지므로, 라이트도 잉크를 옅게 덮어 같은 폭을 만든다. */
   --c-ctl-bg-hover:      color-mix(in srgb, var(--c-ink) 8%, #ffffff);
-  --c-ctl-border:        rgb(24 30 60 / 59%);
-  --c-ctl-border-low:    rgb(24 30 60 / 64%);
+  --c-ctl-border:        rgb(24 30 60 / 48%);
+  --c-ctl-border-low:    rgb(24 30 60 / 52%);
   --c-ctl-mark:          #707887;
   --c-ctl-shadow:        0 1px 2px rgb(24 30 60 / 8%);
 }
@@ -554,12 +554,14 @@ input[type="password"]::-ms-clear {
 /* 좁은 폭: 1열, 목차 없음, 표 하나. sticky 머리가 없으니 모서리는 잘라도 된다. */
 .roster-body.is-narrow { grid-template-columns: minmax(0, 1fr); }
 .roster-body.is-narrow .roster-card { @apply overflow-hidden; }
-/* 고정된 동안 카드 위 테두리·모서리가 가려지므로 머리가 자기 것을 가진다. */
+/* 머리는 카드 테두리 안쪽에 놓고 아래 변만 긋는다. 예전엔 margin -1px로 카드 테두리 위에 겹쳤는데,
+ * 배율 125% 등에서 테두리는 0.8px로 그려지고 margin은 1px 그대로라 머리가 좌우로 삐져나왔다.
+ * 고정된 동안 카드 위 테두리가 올라가 사라지므로 위 변은 그림자 한 줄로 대신한다. */
 .roster-card-head {
-  @apply sticky top-0 z-[1] border border-line text-base font-semibold text-ink-2 px-4 py-2.5;
+  @apply sticky top-0 z-[1] border-b border-line text-base font-semibold text-ink-2 px-4 py-2.5;
   background-color: var(--c-base);
-  margin: -1px -1px 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  box-shadow: 0 -1px 0 var(--c-line);
+  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
 }
 
 /* 카드. 글자가 놓이는 면이라 불투명하다. */
