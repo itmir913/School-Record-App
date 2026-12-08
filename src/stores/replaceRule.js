@@ -58,6 +58,18 @@ export const useReplaceRuleStore = defineStore('replaceRule', () => {
     await fetchRules()
   }
 
+  // 일괄 추가(#76). 행 판정(추가/갱신/변경 없음/오류)은 Rust가 한다. 미리보기는 저장하지 않고,
+  // 가져오기는 같은 판정으로 한 트랜잭션에 저장한다.
+  async function previewImport(rows) {
+    return await invoke('preview_replace_rule_import', { rows })
+  }
+
+  async function importRules(rows) {
+    const result = await invoke('import_replace_rules', { rows })
+    await fetchRules()
+    return result
+  }
+
   async function previewReplace(scopeType, areaIds = []) {
     return await invoke('preview_replace', { scopeType, areaIds })
   }
@@ -76,6 +88,8 @@ export const useReplaceRuleStore = defineStore('replaceRule', () => {
     createRule,
     updateRule,
     deleteRule,
+    previewImport,
+    importRules,
     previewReplace,
     applyReplace,
   }

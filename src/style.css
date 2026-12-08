@@ -625,6 +625,8 @@ input[type="password"]::-ms-clear {
 .badge--red   { color: var(--c-red);    background-color: color-mix(in srgb, var(--c-red) 12%, transparent); }
 .badge--green { color: var(--c-green);  background-color: color-mix(in srgb, var(--c-green) 12%, transparent); }
 .badge--amber { color: var(--c-amber);  background-color: color-mix(in srgb, var(--c-amber) 14%, transparent); }
+/* 상태가 "변경 없음"처럼 눈길을 끌 필요가 없는 배지 */
+.badge--muted { color: var(--c-ink-4); background-color: color-mix(in srgb, var(--c-line-2) 45%, transparent); }
 
 /* ── Messages ─────────────────────────────────────── */
 /* 알림 띠. 바깥 여백은 띠가 갖지 않는다 — 부모가 gap을 가진 곳(대부분의 목록·단계)에서
@@ -639,6 +641,11 @@ input[type="password"]::-ms-clear {
   @apply px-4 py-3 rounded-btn text-green text-base;
   background-color: color-mix(in srgb, var(--c-green)  7%, transparent);
   border: 1px solid var(--c-green-edge);
+}
+.msg-warning {
+  @apply px-4 py-3 rounded-btn text-amber text-base;
+  background-color: color-mix(in srgb, var(--c-amber)  8%, transparent);
+  border: 1px solid var(--c-amber-edge);
 }
 
 /* ── Input ────────────────────────────────────────── */

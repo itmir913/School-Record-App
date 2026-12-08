@@ -6,11 +6,13 @@ import DiffView from '../components/DiffView.vue'
 import {
   Check,
   Eye,
+  FileDown,
   Pencil,
   Play,
   Plus,
   RefreshCw,
   SearchX,
+  TableProperties,
   Trash2,
   TriangleAlert,
   X,
@@ -20,12 +22,32 @@ import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
+import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
+import {REPLACE_IMPORT_SPEC} from '../data/ruleImport'
+import {exportReplaceRules} from '../services/ruleExport'
+import {useFileStore} from '../stores/file'
 
 const ruleStore = useReplaceRuleStore()
 const areaStore = useAreaStore()
 
 // ── 단계 ──────────────────────────────────────────────────────
 const step = ref(1)
+
+// ── 일괄 추가·내보내기(#76) ─────────────────────────────
+// Step 1에서만 쓴다. Step 2·3은 이미 고른 규칙으로 미리보기를 만든 뒤라, 그때 규칙이 바뀌면
+// 미리보기와 적용 결과가 어긋난다.
+const fileStore = useFileStore()
+const bulkVisible = ref(false)
+const exportMsg = ref(null) // {ok, text}
+async function exportRules() {
+  exportMsg.value = null
+  try {
+    const path = await exportReplaceRules(ruleStore.rules, fileStore.writeBytesFile)
+    if (path) exportMsg.value = {ok: true, text: `치환 규칙 ${ruleStore.rules.length}개를 내보냈습니다 — ${path.split(/[\\/]/).pop()}`}
+  } catch (e) {
+    exportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
+  }
+}
 
 // ── 규칙 인라인 편집 ───────────────────────────────────────
 const editingId = ref(null)
@@ -290,7 +312,30 @@ onMounted(async () => {
         <h2 class="page-title">텍스트 치환(Replace)</h2>
         <p class="page-desc">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
       </div>
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <button type="button" class="btn-secondary" :disabled="step !== 1"
+            :title="step !== 1 ? '규칙은 Step 1에서 관리합니다' : undefined"
+            @click="bulkVisible = true">
+          <TableProperties :size="16"/>
+          일괄 추가
+        </button>
+        <button type="button" class="btn-secondary" :disabled="step !== 1 || !ruleStore.rules.length"
+            :title="step !== 1 ? '규칙은 Step 1에서 관리합니다' : undefined"
+            @click="exportRules">
+          <FileDown :size="16"/>
+          내보내기
+        </button>
+      </div>
     </div>
+
+    <RuleBulkImportModal
+        v-if="bulkVisible"
+        kind="replace"
+        :spec="REPLACE_IMPORT_SPEC"
+        :preview="ruleStore.previewImport"
+        :commit="ruleStore.importRules"
+        @close="bulkVisible = false"
+    />
 
     <WizardLayout
         :stepCount="3"
@@ -306,6 +351,7 @@ onMounted(async () => {
       <div v-if="step === 1">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
         <p class="text-base text-ink-4 m-0 mb-6">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
+        <div v-if="exportMsg" :role="exportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="exportMsg.ok ? 'msg-success' : 'msg-error'">{{ exportMsg.text }}</div>
 
         <div class="card">
           <div class="flex items-center justify-between mb-3">

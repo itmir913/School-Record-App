@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   ScanSearch,
+  TableProperties,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -21,6 +22,9 @@ import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
+import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
+import {SYNONYM_IMPORT_SPEC} from '../data/ruleImport'
+import {exportSynonyms} from '../services/ruleExport'
 
 const store = useSynonymStore()
 const areaStore = useAreaStore()
@@ -29,6 +33,20 @@ const fileStore = useFileStore()
 // ── 단계 ─────────────────────────────────────────────────────
 
 const step = ref(1)
+
+// ── 일괄 추가·내보내기(#76) ─────────────────────────────
+// Step 1에서만 쓴다. 뒤 단계는 이미 고른 그룹으로 점검을 진행 중이다.
+const bulkVisible = ref(false)
+const groupExportMsg = ref(null) // {ok, text}
+async function exportGroups() {
+  groupExportMsg.value = null
+  try {
+    const path = await exportSynonyms(store.groups, fileStore.writeBytesFile)
+    if (path) groupExportMsg.value = {ok: true, text: `유의어 그룹 ${store.groups.length}개를 내보냈습니다 — ${path.split(/[\\/]/).pop()}`}
+  } catch (e) {
+    groupExportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
+  }
+}
 
 function buildBeforeText(content, detectedWords) {
   let result = content
@@ -400,7 +418,30 @@ onMounted(() => {
         <h2 class="page-title">유의어 점검(Inspect)</h2>
         <p class="page-desc">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <button type="button" class="btn-secondary" :disabled="step !== 1"
+            :title="step !== 1 ? '유의어는 Step 1에서 관리합니다' : undefined"
+            @click="bulkVisible = true">
+          <TableProperties :size="16"/>
+          일괄 추가
+        </button>
+        <button type="button" class="btn-secondary" :disabled="step !== 1 || !store.groups.length"
+            :title="step !== 1 ? '유의어는 Step 1에서 관리합니다' : undefined"
+            @click="exportGroups">
+          <FileDown :size="16"/>
+          내보내기
+        </button>
+      </div>
     </div>
+
+    <RuleBulkImportModal
+        v-if="bulkVisible"
+        kind="synonym"
+        :spec="SYNONYM_IMPORT_SPEC"
+        :preview="store.previewImport"
+        :commit="store.importSynonyms"
+        @close="bulkVisible = false"
+    />
 
     <WizardLayout
         :stepCount="3"
@@ -416,6 +457,7 @@ onMounted(() => {
       <div v-if="step === 1">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
         <p class="text-base text-ink-4 m-0 mb-6">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+        <div v-if="groupExportMsg" :role="groupExportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="groupExportMsg.ok ? 'msg-success' : 'msg-error'">{{ groupExportMsg.text }}</div>
 
         <!-- 로딩 -->
         <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">

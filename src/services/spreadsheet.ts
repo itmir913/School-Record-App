@@ -165,3 +165,17 @@ export async function loadXlsxRows(buffer: ArrayBuffer): Promise<string[][]> {
     return padToHeader(raw.map(row => row.map(v => (v === null || v === undefined) ? '' : String(v))))
   }
 }
+
+/**
+ * exceljs가 만든 버퍼를 base64로 바꾼다. 파일 쓰기(write_bytes_file)는 base64를 받는다.
+ * 큰 파일에서 String.fromCharCode(...전체)는 인자 수 한도를 넘으므로 나눠서 붙인다.
+ */
+export function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  const chunk = 8192
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
