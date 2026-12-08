@@ -1,6 +1,6 @@
 ﻿<script setup>
-import {computed, ref, watch} from 'vue'
-import {ChevronDown, ChevronRight, Download, FileSpreadsheet, Users} from '@lucide/vue'
+import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {Download, FileSpreadsheet, GraduationCap, Users} from '@lucide/vue'
 import {Workbook} from 'exceljs'
 import {save} from '@tauri-apps/plugin-dialog'
 import BaseModal from './BaseModal.vue'
@@ -29,7 +29,6 @@ const currentView = ref('list') // 'list' | 'excel'
 
 // ── 학생 선택 상태 ────────────────────────────────────────
 const selectedIds = ref(new Set())
-const expandedGroups = ref(new Set())
 
 watch(
     () => props.initialStudentIds,
@@ -49,16 +48,31 @@ const groups = computed(() => {
   return [...map.values()]
 })
 
-function isGroupExpanded(key) { return expandedGroups.value.has(key) }
-
-function toggleGroup(key) {
-  const next = new Set(expandedGroups.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  expandedGroups.value = next
-}
-
 function groupKey(g) { return `${g.grade}-${g.classNum}` }
+function selectedInGroup(g) { return g.students.filter(s => selectedIds.value.has(s.id)).length }
+
+// ── 학생 관리와 같은 꼴: 넓으면 왼쪽 목차 + 반별 카드, 좁으면 목차 없이 카드만 ──
+// 기준 폭은 StudentSection의 NARROW_PX와 같다(목차 11rem + 카드 최소폭).
+const NARROW_PX = 720
+const bodyRef = ref(null)
+const listRef = ref(null)
+const narrow = ref(false)
+let resizeObserver = null
+watch(bodyRef, (el) => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  if (!el) return
+  resizeObserver = new ResizeObserver(([entry]) => {
+    narrow.value = entry.target.getBoundingClientRect().width < NARROW_PX
+  })
+  resizeObserver.observe(el)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
+
+function scrollToGroup(key) {
+  const card = listRef.value?.querySelector(`[data-group-key="${key}"]`)
+  if (card) listRef.value.scrollTo({top: card.offsetTop - listRef.value.offsetTop, behavior: 'smooth'})
+}
 function isGroupAllSelected(g) { return g.students.every(s => selectedIds.value.has(s.id)) }
 function isGroupPartialSelected(g) {
   const count = g.students.filter(s => selectedIds.value.has(s.id)).length
@@ -257,70 +271,74 @@ async function processFile(file) {
   <BaseModal
       title="학생 배정"
       :label="area.name"
-      max-width="640px"
+      width="95vw"
+      max-width="95vw"
+      height="95vh"
       @close="emit('close')"
   >
     <!-- ── 리스트 뷰 바디 ─────────────────────────────────── -->
-    <div v-if="currentView === 'list'" class="flex-1 overflow-y-auto py-3 [scrollbar-gutter:stable]">
-      <div v-if="excelStatus"
-           class="flex flex-wrap items-center gap-1.5 mx-6 mb-1 px-3 py-2 bg-green/[0.08] rounded-btn text-base">
-        <span class="text-green font-semibold">{{ excelStatus.selected }}명 선택됨</span>
-        <span v-if="excelStatus.summary" class="text-blue-2">· {{ excelStatus.summary }}</span>
-      </div>
-      <div v-if="excelStatus && excelStatus.skipped > 0"
-           class="mx-6 mb-1 px-3 py-2 bg-amber/[0.08] rounded-btn text-base text-amber">
-        학년·반·번호·이름을 읽을 수 없어 {{ excelStatus.skipped }}행을 제외했습니다. 파일을 확인해 주세요.
+    <div v-if="currentView === 'list'" class="flex-1 min-h-0 flex flex-col">
+      <div v-if="excelStatus || allStudents.length === 0" class="px-6 pt-4 flex flex-col gap-1">
+        <div v-if="excelStatus"
+             class="flex flex-wrap items-center gap-1.5 px-3 py-2 bg-green/[0.08] rounded-btn text-base">
+          <span class="text-green font-semibold">{{ excelStatus.selected }}명 선택됨</span>
+          <span v-if="excelStatus.summary" class="text-blue-2">· {{ excelStatus.summary }}</span>
+        </div>
+        <div v-if="excelStatus && excelStatus.skipped > 0"
+             class="px-3 py-2 bg-amber/[0.08] rounded-btn text-base text-amber">
+          학년·반·번호·이름을 읽을 수 없어 {{ excelStatus.skipped }}행을 제외했습니다. 파일을 확인해 주세요.
+        </div>
+        <p v-if="allStudents.length === 0" class="text-base text-ink-5 leading-relaxed py-2 m-0">
+          등록된 학생이 없습니다.<br>학생 관리에서 먼저 추가하세요.
+        </p>
       </div>
 
-      <p v-if="allStudents.length === 0" class="text-base text-ink-5 leading-relaxed px-6 py-6 m-0">
-        등록된 학생이 없습니다.<br>학생 관리에서 먼저 추가하세요.
-      </p>
-
-      <div v-else class="flex flex-col">
-        <div v-for="g in groups" :key="groupKey(g)" class="border-b border-line last:border-b-0">
-          <!-- 그룹 행: 체크(전체 선택)와 펼치기 단추를 나란히 둔다 — 단추 안에 체크를 넣지 않는다 -->
-          <div class="flex items-center gap-2.5 pl-6 transition-colors hover:bg-glass-hover">
-            <UiCheck
-                :model-value="isGroupAllSelected(g)"
-                :indeterminate="isGroupPartialSelected(g)"
-                :label="`${g.grade}학년 ${g.classNum}반 전체 선택`"
-                @update:model-value="toggleGroupAll(g)"
-            />
-            <button
-                type="button"
-                class="flex flex-1 items-center justify-between gap-2.5 py-3 pr-6 bg-transparent border-none text-left cursor-pointer select-none"
-                :aria-expanded="isGroupExpanded(groupKey(g))"
-                @click="toggleGroup(groupKey(g))"
-            >
-              <span class="flex items-center gap-2.5">
-                <span class="text-base font-semibold text-ink-2">{{ g.grade }}학년 {{ g.classNum }}반</span>
-                <span class="text-base text-ink-4">{{ g.students.length }}명</span>
-                <span v-if="isGroupPartialSelected(g) || isGroupAllSelected(g)"
-                      class="badge badge--blue">
-                  {{ g.students.filter(s => selectedIds.has(s.id)).length }}명 선택
-                </span>
-              </span>
-              <ChevronDown v-if="isGroupExpanded(groupKey(g))" :size="16" class="text-ink-4 shrink-0"/>
-              <ChevronRight v-else :size="16" class="text-ink-4 shrink-0"/>
+      <!-- 학생 관리 명단과 같은 꼴(roster-*): 넓으면 왼쪽 목차 + 반별 카드, 좁으면 카드만.
+           목차의 반 항목은 이동만 하고, 선택은 카드 머리의 체크가 맡는다. -->
+      <div v-if="allStudents.length" ref="bodyRef" class="roster-body px-6 py-5" :class="{'is-narrow': narrow}">
+        <nav v-if="!narrow" class="roster-toc" aria-label="학급 바로가기">
+          <template v-for="(g, i) in groups" :key="`toc-${groupKey(g)}`">
+            <div v-if="i === 0 || groups[i - 1].grade !== g.grade" class="roster-toc-grade">
+              <GraduationCap :size="16" class="roster-toc-grade-icon" aria-hidden="true"/>
+              <span class="flex-1">{{ g.grade }}학년</span>
+            </div>
+            <button type="button" class="roster-toc-link" @click="scrollToGroup(groupKey(g))">
+              <span>{{ g.classNum }}반</span>
+              <span :class="selectedInGroup(g) ? 'text-blue-2' : ''">{{ selectedInGroup(g) }}/{{ g.students.length }}</span>
             </button>
-          </div>
+          </template>
+        </nav>
 
-          <div v-if="isGroupExpanded(groupKey(g))" class="flex flex-col py-1 pb-2 ml-5 pl-4 border-l border-line-2 bg-[color-mix(in_oklab,var(--c-base)_40%,transparent)]">
-            <div v-for="s in g.students" :key="s.id" class="py-2 pr-6 transition-colors hover:bg-glass-hover">
+        <div ref="listRef" class="roster-list">
+          <section v-for="g in groups" :key="groupKey(g)" class="roster-card" :data-group-key="groupKey(g)">
+            <div class="roster-card-head flex items-center justify-between gap-3">
               <UiCheck
+                  :model-value="isGroupAllSelected(g)"
+                  :indeterminate="isGroupPartialSelected(g)"
+                  @update:model-value="toggleGroupAll(g)"
+              >
+                <span class="font-semibold">{{ g.grade }}학년 {{ g.classNum }}반</span>
+                <span class="font-normal text-ink-5 ml-2 tabular-nums">{{ g.students.length }}명</span>
+              </UiCheck>
+              <span v-if="selectedInGroup(g)" class="badge badge--blue">{{ selectedInGroup(g) }}명 선택</span>
+            </div>
+            <!-- 학생은 두 열로 흘린다(위→아래 먼저). 줄 전체가 체크의 라벨이라 어디를 눌러도 바뀐다. -->
+            <div class="columns-1 sm:columns-2 gap-0 py-1">
+              <UiCheck
+                  v-for="s in g.students"
+                  :key="s.id"
+                  class="asm-row"
                   :model-value="selectedIds.has(s.id)"
                   @update:model-value="toggleStudent(s.id)"
               >
-                <!-- 번호 칸은 세 자리(100번)까지 들어가는 고정 폭에 오른쪽 맞춤이다. w-9(36px)
-                     였을 때는 두 자리에서 이름과 2px까지 붙었고 세 자리는 칸을 넘쳤다.
-                     오른쪽 맞춤이라 '번'의 위치가 줄마다 같고, 간격은 gap-2가 보장한다. -->
+                <!-- 번호 칸은 세 자리(100번)까지 들어가는 고정 폭에 오른쪽 맞춤이다. -->
                 <span class="flex min-w-0 items-baseline gap-2">
                   <span class="text-base text-ink-4 w-12 shrink-0 tabular-nums text-right">{{ s.number }}번</span>
                   <span class="text-base text-ink-2 truncate">{{ s.name }}</span>
                 </span>
               </UiCheck>
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </div>
@@ -407,3 +425,15 @@ async function processFile(file) {
     </template>
   </BaseModal>
 </template>
+
+<style scoped>
+/* 학생 한 줄. 두 열로 흐를 때 줄이 열 경계에서 쪼개지지 않게 한다. 높이는 학생 관리 행(py-2)과 같다. */
+.asm-row {
+  display: flex;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  break-inside: avoid;
+  transition: background-color 150ms;
+}
+.asm-row:hover { background-color: var(--c-glass-hover); }
+</style>
