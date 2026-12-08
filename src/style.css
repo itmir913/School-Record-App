@@ -630,6 +630,12 @@ input[type="password"]::-ms-clear {
 [data-theme="light"] .badge--new { color: #5c3d00; background-color: #fbbf24; }
 .dot-new { background-color: var(--c-amber); }
 [data-theme="light"] .dot-new { background-color: #f5b800; }
+/* 실시간 유의어 표시. 다크는 badge--amber 그대로(노랑이 잘 산다).
+   라이트의 --c-amber는 글자 대비용 갈색이라 칙칙해서, 맑은 노랑 면 + 어두운 글자로 바꾼다.
+   --c-syn은 강조 면(문장 하이라이트)의 바탕 노랑, --c-syn-ink는 +N 같은 글자 노랑. */
+:root { --c-syn: var(--c-amber); --c-syn-ink: var(--c-amber); }
+[data-theme="light"] { --c-syn: #facc15; --c-syn-ink: #713f12; }
+[data-theme="light"] .badge--syn { color: #5c3d00; background-color: color-mix(in srgb, #facc15 30%, transparent); }
 /* 상태가 "변경 없음"처럼 눈길을 끌 필요가 없는 배지 */
 .badge--muted { color: var(--c-ink-4); background-color: color-mix(in srgb, var(--c-line-2) 45%, transparent); }
 

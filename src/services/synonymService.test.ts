@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { performInspection } from './synonymService'
+import { performInspection, buildSynonymMatcher, detectInText, matchRanges } from './synonymService'
 
 const group = (id: number, name: string, words: string[]) => ({
   id, name, created_at: '', items: words.map((word, i) => ({id: i + 1, group_id: id, word})),
@@ -72,5 +72,91 @@ describe('performInspection', () => {
     const groups = [group(1, 'a', ['노력']), group(2, 'b', ['노력'])]
     const result = performInspection([1, 2], groups, [record(1, '노력함')])
     expect(result[0].detectedWords).toEqual(['노력'])
+  })
+
+  it('겹치는 단어가 든 고정 입력의 결과가 리팩터링 전과 같다', () => {
+    // 교대 정규식은 단어 삽입 순서대로 시도한다. 구글이 먼저면 구글문서 안에서 구글이 잡힌다.
+    const groups = [group(1, 'g', ['구글', '구글문서', '문서'])]
+    const result = performInspection([1], groups, [record(1, '구글문서와 문서와 구글')])
+    expect(result[0].detectedWords).toEqual(['구글', '문서'])
+  })
+})
+
+describe('buildSynonymMatcher', () => {
+  it('그룹이 없거나 단어가 공백뿐이면 null', () => {
+    expect(buildSynonymMatcher([], [1])).toBeNull()
+    expect(buildSynonymMatcher([group(1, 'g', ['  ', ''])], [1])).toBeNull()
+  })
+
+  it('꺼진(선택하지 않은) 그룹은 제외한다', () => {
+    const m = buildSynonymMatcher([group(1, 'a', ['노력']), group(2, 'b', ['협동'])], [2])
+    expect([...m!.groupOf.keys()]).toEqual(['협동'])
+    expect(buildSynonymMatcher([group(1, 'a', ['노력'])], [])).toBeNull()
+  })
+
+  it('정규식 특수문자를 이스케이프한다', () => {
+    const m = buildSynonymMatcher([group(1, 'g', ['a.b', 'C++'])], [1])!
+    expect(detectInText('axb', m)).toEqual([])
+    expect(detectInText('C++ a.b', m).map(h => h.word)).toEqual(['C++', 'a.b'])
+  })
+
+  it('단어를 trim하고 단어에서 그룹 이름을 찾을 수 있다', () => {
+    const m = buildSynonymMatcher([group(1, '노력군', [' 노력 '])], [1])!
+    expect(m.groupOf.get('노력')).toBe('노력군')
+  })
+})
+
+describe('detectInText', () => {
+  const groups = [group(1, '노력군', ['노력', '열심']), group(2, '문서군', ['구글', '구글문서'])]
+
+  it('matcher가 null이면 빈 배열', () => {
+    expect(detectInText('노력함', null)).toEqual([])
+  })
+
+  it('빈 글이면 빈 배열', () => {
+    expect(detectInText('', buildSynonymMatcher(groups, [1, 2]))).toEqual([])
+  })
+
+  it('글에 처음 나온 순서로, 같은 단어는 한 번만, 그룹 이름과 위치를 담는다', () => {
+    const m = buildSynonymMatcher(groups, [1, 2])
+    expect(detectInText('열심히 노력, 노력, 열심', m)).toEqual([
+      { word: '열심', group: '노력군', at: 0 },
+      { word: '노력', group: '노력군', at: 4 },
+    ])
+  })
+
+  it('점검과 같은 겹침 처리: 구글이 먼저면 구글문서 안에서 구글이 잡힌다', () => {
+    const m = buildSynonymMatcher(groups, [2])
+    expect(detectInText('구글문서', m).map(h => h.word)).toEqual(['구글'])
+  })
+
+  it('호출을 거듭해도 결과가 같다(lastIndex 공유 없음)', () => {
+    const m = buildSynonymMatcher(groups, [1])
+    expect(detectInText('노력', m)).toEqual(detectInText('노력', m))
+  })
+})
+
+describe('matchRanges', () => {
+  const groups = [group(1, 'g', ['노력', '열심'])]
+
+  it('matcher가 null이면 빈 배열', () => {
+    expect(matchRanges('노력', null)).toEqual([])
+  })
+
+  it('여러 번 나온 단어를 모두 돌려준다', () => {
+    const m = buildSynonymMatcher(groups, [1])
+    expect(matchRanges('노력, 열심, 노력', m)).toEqual([
+      { start: 0, end: 2, word: '노력' },
+      { start: 4, end: 6, word: '열심' },
+      { start: 8, end: 10, word: '노력' },
+    ])
+  })
+
+  it('첫 위치가 detectInText의 at과 일치한다', () => {
+    const m = buildSynonymMatcher(groups, [1])
+    const text = '가 열심 나 노력 열심'
+    const firsts = new Map<string, number>()
+    for (const r of matchRanges(text, m)) if (!firsts.has(r.word)) firsts.set(r.word, r.start)
+    for (const h of detectInText(text, m)) expect(firsts.get(h.word)).toBe(h.at)
   })
 })

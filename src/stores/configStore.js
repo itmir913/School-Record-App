@@ -42,7 +42,11 @@ const RECORD_TOOLBAR_CONFIG_KEYS = {
     highlightEmpty: 'record_highlight_empty',
     showPreview: 'record_show_preview',
     collapsePersonalInfo: 'record_collapse_personal_info',
+    synonymLive: 'record_synonym_live',
 }
+
+// 실시간 유의어 검사에서 끈 그룹의 id. 값은 정수 id의 JSON 배열.
+const SYNONYM_LIVE_DISABLED_KEY = 'record_synonym_live_disabled_groups'
 
 const RECORD_TOOLBAR_DEFAULTS = {
     freezeColumns: true,
@@ -51,12 +55,14 @@ const RECORD_TOOLBAR_DEFAULTS = {
     highlightEmpty: false,
     showPreview: false,
     collapsePersonalInfo: false,
+    synonymLive: true,
 }
 
 const PREFERENCE_KEYS = [
     RECORD_CELL_SIZE_KEY,
     THEME_MODE_KEY,
     EXPORT_C_SEPARATOR_KEY,
+    SYNONYM_LIVE_DISABLED_KEY,
     ...Object.values(RECORD_TOOLBAR_CONFIG_KEYS),
 ]
 
@@ -72,6 +78,8 @@ export const useConfigStore = defineStore('config', () => {
     const exportCSeparatorKey = ref(DEFAULT_SEPARATOR_KEY)
     const recordToolbar = reactive({ ...RECORD_TOOLBAR_DEFAULTS })
     const preferencesError = ref('')
+    // 실시간 유의어 검사에서 끈 그룹 id. 교체로만 바꾼다(제자리 변경은 반응하지 않는다).
+    const synonymLiveDisabledGroups = ref(new Set())
 
     async function loadAll() {
         // 환경설정 로드 실패가 암호화 상태 조회를 막지 않도록 분리한다.
@@ -86,6 +94,9 @@ export const useConfigStore = defineStore('config', () => {
 
     async function loadPreferences() {
         preferencesError.value = ''
+        // 파일을 바꿔 열 때 읽기가 실패해도 이전 파일의 값이 남지 않게, 읽기 전에 기본값으로 되돌린다.
+        synonymLiveDisabledGroups.value = new Set()
+        recordToolbar.synonymLive = RECORD_TOOLBAR_DEFAULTS.synonymLive
         const stored = await invoke('get_configs', { keys: PREFERENCE_KEYS })
 
         const val = stored[RECORD_CELL_SIZE_KEY]
@@ -115,6 +126,49 @@ export const useConfigStore = defineStore('config', () => {
             else if (raw === '0') recordToolbar[name] = false
             else recordToolbar[name] = RECORD_TOOLBAR_DEFAULTS[name]
         }
+
+        const disabledRaw = stored[SYNONYM_LIVE_DISABLED_KEY]
+        if (disabledRaw != null) {
+            const parsed = parseDisabledGroups(disabledRaw)
+            if (parsed) {
+                synonymLiveDisabledGroups.value = parsed
+            } else {
+                preferencesError.value =
+                    '실시간 유의어 검사의 꺼 둔 그룹 설정을 읽지 못해 모든 그룹을 켠 상태로 시작합니다.'
+            }
+        }
+    }
+
+    function sameSet(a, b) {
+        return a.size === b.size && [...a].every(x => b.has(x))
+    }
+
+    // 정수 id의 JSON 배열만 받는다. 깨졌거나 모양이 다르면 null(호출부가 안내한다).
+    function parseDisabledGroups(raw) {
+        try {
+            const arr = JSON.parse(raw)
+            if (!Array.isArray(arr) || !arr.every(Number.isInteger)) return null
+            return new Set(arr)
+        } catch {
+            return null
+        }
+    }
+
+    // 끈 그룹 저장. 낙관적으로 반영하고, 실패하면 되돌린 뒤 다시 던진다.
+    async function setSynonymLiveDisabledGroups(ids) {
+        const next = new Set(ids)
+        const prev = synonymLiveDisabledGroups.value
+        synonymLiveDisabledGroups.value = next
+        try {
+            await invoke('set_config', {
+                key: SYNONYM_LIVE_DISABLED_KEY,
+                value: JSON.stringify([...next]),
+            })
+        } catch (e) {
+            // 그 사이 더 나중 호출이 값을 바꿨다면 그 값을 지우지 않는다.
+            if (sameSet(synonymLiveDisabledGroups.value, next)) synonymLiveDisabledGroups.value = prev
+            throw e
+        }
     }
 
     // 툴바 토글 저장. 실패 시 이전 값으로 되돌리고 예외를 다시 던진다(무음 실패 금지).
@@ -129,7 +183,8 @@ export const useConfigStore = defineStore('config', () => {
         try {
             await invoke('set_config', { key: configKey, value: next ? '1' : '0' })
         } catch (e) {
-            recordToolbar[name] = prev
+            // 그 사이 더 나중 호출이 값을 바꿨다면 그 값을 지우지 않는다.
+            if (recordToolbar[name] === next) recordToolbar[name] = prev
             throw e
         }
     }
@@ -255,6 +310,8 @@ export const useConfigStore = defineStore('config', () => {
         exportCSeparator,
         recordToolbar,
         preferencesError,
+        synonymLiveDisabledGroups,
+        setSynonymLiveDisabledGroups,
         loadAll,
         loadPreferences,
         refreshEncryptionStatus,

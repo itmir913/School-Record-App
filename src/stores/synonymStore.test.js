@@ -66,3 +66,41 @@ describe('fetchGroups — 기본 유의어 시드 조건', () => {
     expect(store.needsSynonymUpdate).toBe(true)
   })
 })
+
+describe('fetchError — 불러오기 실패만 담는다', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+  })
+
+  it('fetchGroups가 실패하면 fetchError가 서고, 성공하면 지워진다', async () => {
+    invokeMock.mockRejectedValue('읽기 실패')
+    const store = useSynonymStore()
+    await store.fetchGroups()
+    expect(store.fetchError).toBe('읽기 실패')
+
+    fakeBackend({ version: String(DEFAULT_SYNONYMS_VERSION) })
+    await store.fetchGroups()
+    expect(store.fetchError).toBe('')
+  })
+
+  it('불러오기가 실패하면 이전 그룹을 비운다', async () => {
+    fakeBackend({ groups: [{ id: 1, name: 'g', items: [] }], version: String(DEFAULT_SYNONYMS_VERSION) })
+    const store = useSynonymStore()
+    await store.fetchGroups()
+    expect(store.groups).toHaveLength(1)
+
+    invokeMock.mockReset()
+    invokeMock.mockRejectedValue('읽기 실패')
+    await store.fetchGroups()
+    expect(store.groups).toEqual([])
+  })
+
+  it('다른 작업의 실패(error)는 fetchError에 들어가지 않는다', async () => {
+    const store = useSynonymStore()
+    invokeMock.mockRejectedValue('점검 읽기 실패')
+    await expect(store.fetchRecords()).rejects.toBe('점검 읽기 실패')
+    expect(store.error).toBe('점검 읽기 실패')
+    expect(store.fetchError).toBe('')
+  })
+})

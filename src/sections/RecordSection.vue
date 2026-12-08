@@ -11,6 +11,10 @@ import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
 import UiToggleButton from '../components/ui/UiToggleButton.vue'
 import UiBytePie from '../components/ui/UiBytePie.vue'
+import SynonymLiveToggle from '../components/SynonymLiveToggle.vue'
+import SynonymCellBadges from '../components/SynonymCellBadges.vue'
+import {buildSynonymMatcher, detectInText} from '../services/synonymService'
+import {useSynonymStore} from '../stores/synonymStore'
 import {useGridReflow} from '../composables/useGridReflow'
 
 const areaStore = useAreaStore()
@@ -103,6 +107,61 @@ const failedSaves = new Map()
 // failedSaves에도 없다. 이 공백을 가드와 flush 양쪽에서 함께 봐야 한다 — 한쪽만
 // 보면 저장 중인 셀을 두고 창이 닫히거나 전환이 진행된다.
 const inFlightSaves = new Map()
+
+// ── 실시간 유의어 검사 ──
+// 배지는 셀의 "지금 글"이 아니라 마지막으로 검사한 글에서 나온다. 검사 시점은 자동 저장과 같다:
+// 그리드를 채울 때(reloadGrid), 저장할 때(saveCell·flushPendingDebounces).
+const synonymStore = useSynonymStore()
+const checkedText = reactive(new Map())
+
+// 그룹·꺼진 그룹·토글이 바뀔 때만 다시 만든다. 만들기가 던지면 원인을 matcherError에 든다.
+const matcherState = computed(() => {
+  if (!configStore.recordToolbar.synonymLive) return {matcher: null, error: ''}
+  try {
+    return {
+      matcher: buildSynonymMatcher(
+          synonymStore.groups ?? [],
+          (synonymStore.groups ?? []).map(g => g.id).filter(id => !configStore.synonymLiveDisabledGroups.has(id)),
+      ),
+      error: '',
+    }
+  } catch (e) {
+    return {matcher: null, error: `유의어 정규식을 만들지 못했습니다: ${e}`}
+  }
+})
+const synonymMatcher = computed(() => matcherState.value.matcher)
+// 실패는 그룹 불러오기 실패와 정규식 생성 실패 둘뿐이다. 단어가 없는 것은 실패가 아니다.
+const synonymFailure = computed(() => {
+  if (!configStore.recordToolbar.synonymLive) return ''
+  return synonymStore.fetchError || matcherState.value.error
+})
+
+// 템플릿에서 셀마다 정규식을 돌리지 않는다(입력할 때마다 다시 그려진다).
+// 셀별로 (matcher, 검사한 글)이 같으면 이전 hits 배열을 그대로 돌려줘, 다른 셀의 배지가 다시 그려지지 않게 한다.
+// matcher는 그룹·꺼진 그룹·토글이 바뀔 때만 새 객체가 되므로 객체 동일성으로 같은 기준인지 알 수 있다.
+const hitsCache = new Map()
+const hitsByCell = computed(() => {
+  const map = new Map()
+  const matcher = synonymMatcher.value
+  if (!matcher) { hitsCache.clear(); return map }
+  for (const key of hitsCache.keys()) if (!checkedText.has(key)) hitsCache.delete(key)
+  for (const [key, text] of checkedText) {
+    let entry = hitsCache.get(key)
+    if (!entry || entry.matcher !== matcher || entry.text !== text) {
+      entry = {matcher, text, hits: detectInText(text, matcher)}
+      hitsCache.set(key, entry)
+    }
+    if (entry.hits.length) map.set(key, entry.hits)
+  }
+  return map
+})
+const NO_HITS = []
+function getCellHits(activityId, studentId) {
+  return hitsByCell.value.get(cellKey(activityId, studentId)) ?? NO_HITS
+}
+function getCheckedText(activityId, studentId) {
+  return checkedText.get(cellKey(activityId, studentId)) ?? ''
+}
 const showQuickReplace = ref(false)
 
 // **창을 닫는 경로**에는 onBeforeUnmount가 걸리지 않는다. 섹션 전환은
@@ -126,6 +185,10 @@ function clearCloseWarning() {
 
 onMounted(async () => {
   // 폭 관찰은 useGridReflow가 이 훅보다 먼저 등록한 onMounted에서 붙인다(첫 렌더 이후의 폭 변화를 놓치지 않게).
+
+  // 유의어 그룹은 파일마다 다르고 스토어는 파일을 바꿔도 비워지지 않는다. 마운트마다 비어 있든 말든 다시 읽는다.
+  // fetchGroups는 던지지 않고 synonymStore.fetchError에 남긴다 — 셀 도구줄에 "유의어 검사 실패"로 보인다.
+  synonymStore.fetchGroups()
 
   const unlisten = await getCurrentWindow().onCloseRequested(async (event) => {
     // 진행 중인 저장을 빼먹으면, 그 셀은 어느 집합에도 없어 가드가 그냥 통과하고
@@ -209,11 +272,13 @@ async function reloadGrid(id) {
   // gridData가 null이므로, 최신 응답이 도착할 때까지 재구성을 미룬다.
   if (!recordStore.gridData) return
   cellContent.clear()
+  checkedText.clear()
   // failedSaves는 비우지 않는다. 저장하려던 내용을 자체적으로 들고 있고,
   // 기록은 (활동, 학생)으로 식별되어 어느 영역을 보고 있든 같은 행이므로
   // 그리드가 바뀌어도 그대로 재시도하는 것이 맞다.
   for (const r of recordStore.gridData.records) {
     cellContent.set(cellKey(r.activity_id, r.student_id), r.content)
+    checkedText.set(cellKey(r.activity_id, r.student_id), r.content)
   }
   savingState.value = new Map()
   gridFilledTick.value++
@@ -238,6 +303,7 @@ async function switchArea(id, prevId) {
   loadError.value = ''
   if (!id) {
     recordStore.gridData = null
+    checkedText.clear()
     return true
   }
   try {
@@ -279,6 +345,7 @@ async function flushPendingDebounces() {
   const saves = []
   for (const [key, content] of targets) {
     const [actId, stuId] = key.split('-').map(Number)
+    checkedText.set(key, content)
     saves.push(recordStore.upsertRecord(actId, stuId, content))
   }
   // clear는 await 성공 후에 실행 — 실패 시 재시도에서 다시 flush 가능하도록
@@ -375,6 +442,8 @@ async function saveCell(activityId, studentId, content) {
   const stateMap = new Map(savingState.value)
   stateMap.set(key, 'saving')
   savingState.value = stateMap
+  // 저장 성공 여부와 무관하게, 저장하려는 글로 유의어를 다시 검사한다.
+  checkedText.set(key, content)
   const pending = recordStore.upsertRecord(activityId, studentId, content)
   inFlightSaves.set(key, pending)
   try {
@@ -849,6 +918,9 @@ function isNewGroup(students, index) {
               @update:model-value="(v) => setToolbarOption('highlightEmpty', v)"
           />
 
+          <!-- 실시간 유의어 검사 토글 + 그룹 선택. 저장 실패는 아래 설정 오류 줄에 띄운다. -->
+          <SynonymLiveToggle @error="settingError = $event"/>
+
           <UiToggleButton
               :model-value="showPreview"
               label="미리보기"
@@ -1124,6 +1196,16 @@ function isNewGroup(students, index) {
                     class="text-caption tabular-nums text-right pt-1 flex items-center justify-end gap-1"
                     :class="isOverLimit(act.id, student.id) ? 'text-red' : 'text-ink-5'"
                 >
+                  <!-- 탐지된 유의어 배지(마지막으로 검사한 글 기준) -->
+                  <SynonymCellBadges
+                      :hits="getCellHits(act.id, student.id)"
+                      :matcher="synonymMatcher"
+                      :failure="synonymFailure"
+                      :text="getCheckedText(act.id, student.id)"
+                      :student-name="student.name"
+                      :font-size="(configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px'"
+                      :activity-name="act.name"
+                  />
                   <span class="mr-1">{{ byteLength(getCellContent(act.id, student.id) || '') }} Bytes</span>
                   <button type="button"
                       class="btn-ghost-sm"
@@ -1181,6 +1263,7 @@ function isNewGroup(students, index) {
         :grid-data="recordStore.gridData"
         :cell-content="cellContent"
         :flush-pending="flushPendingDebounces"
+        :font-size="(configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px'"
         @close="showQuickReplace = false"
         @done="handleQuickReplaceDone"
     />

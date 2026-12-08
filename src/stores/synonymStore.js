@@ -14,11 +14,14 @@ export const useSynonymStore = defineStore('synonym', () => {
   const records = ref([])
   const loading = ref(false)
   const error = ref('')
+  // 그룹 불러오기 실패만 담는다. error는 점검 화면의 추가·삭제 실패에도 쓰여서 따로 둔다.
+  const fetchError = ref('')
   const needsSynonymUpdate = ref(false)
 
   async function fetchGroups() {
     loading.value = true
     error.value = ''
+    fetchError.value = ''
     try {
       const fetched = await invoke('get_synonym_groups')
       const stored = await invoke('get_config', { key: SYNONYM_VERSION_KEY })
@@ -36,6 +39,9 @@ export const useSynonymStore = defineStore('synonym', () => {
       }
     } catch (e) {
       error.value = String(e)
+      fetchError.value = String(e)
+      // 이전 파일의 그룹이 남으면 그 id가 이 파일의 설정에 쓰일 수 있다.
+      groups.value = []
     } finally {
       loading.value = false
     }
@@ -105,6 +111,7 @@ export const useSynonymStore = defineStore('synonym', () => {
     records,
     loading,
     error,
+    fetchError,
     needsSynonymUpdate,
     fetchGroups,
     applySynonymUpdate,

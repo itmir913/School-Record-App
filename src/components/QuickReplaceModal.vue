@@ -10,6 +10,8 @@ const props = defineProps({
   gridData:      { type: Object,   required: true },
   cellContent:   { type: Object,   required: true },
   flushPending:  { type: Function, required: true },
+  /** 기록 셀과 같은 글자 크기(도구줄 스테퍼 값). 모달은 body로 텔레포트돼 --cell-fs를 물려받지 못해 직접 받는다. */
+  fontSize:      { type: String,   default: '' },
 })
 
 const emit = defineEmits(['close', 'done'])
@@ -178,7 +180,10 @@ async function applyReplace() {
                 <span class="quick-replace-item-sep">·</span>
                 <span class="quick-replace-item-activity">{{ item.activityName }}</span>
               </div>
-              <DiffView :before="item.before" :after="item.after" />
+              <!-- 미리보기 문장은 셀과 같은 크기로. DiffView의 text-base보다 구체적인 선택자로 덮는다. -->
+              <div class="[&>span]:text-[length:var(--cell-fs,1rem)]" :style="fontSize ? {'--cell-fs': fontSize} : undefined">
+                <DiffView :before="item.before" :after="item.after" />
+              </div>
             </div>
           </div>
         </template>
