@@ -16,6 +16,7 @@ import ExportSection from '../sections/ExportSection.vue'
 import ChecklistSection from '../sections/ChecklistSection.vue'
 import ReplaceSection from '../sections/ReplaceSection.vue'
 import InspectSection from '../sections/InspectSection.vue'
+import SimilaritySection from '../sections/SimilaritySection.vue'
 import SnapshotSection from '../sections/SnapshotSection.vue'
 import SettingsSection from '../sections/SettingsSection.vue'
 import UpdateSection from '../sections/UpdateSection.vue'
@@ -38,6 +39,7 @@ const sectionMap = {
   checklist: ChecklistSection,
   replace: ReplaceSection,
   inspect: InspectSection,
+  similarity: SimilaritySection,
   snapshot: SnapshotSection,
   settings: SettingsSection,
   update: UpdateSection,

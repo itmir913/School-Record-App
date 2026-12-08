@@ -184,6 +184,8 @@ function clearCloseWarning() {
 }
 
 onMounted(async () => {
+  // 다른 화면(유사도 검증의 '기록에서 열기')가 맡긴 셀은 무슨 일이 생기든 이 마운트에서 비운다 — 실패해도 다음 진입에 남아 엉뚱하게 열리지 않게.
+  const cell = areaStore.takePendingCell()
   // 폭 관찰은 useGridReflow가 이 훅보다 먼저 등록한 onMounted에서 붙인다(첫 렌더 이후의 폭 변화를 놓치지 않게).
 
   // 유의어 그룹은 파일마다 다르고 스토어는 파일을 바꿔도 비워지지 않는다. 마운트마다 비어 있든 말든 다시 읽는다.
@@ -241,6 +243,28 @@ onMounted(async () => {
   } catch (e) {
     // 영역을 못 불러오면 드롭다운이 비어 "영역이 없음"과 구분되지 않는다.
     loadError.value = `영역 목록을 불러오지 못했습니다: ${String(e)}`
+    return
+  }
+
+  // (맡긴 셀은 마운트 맨 처음에 꺼내 두었다.) 영역을 고르고 셀로 이동한다.
+  if (!cell || unmounted) return
+  try {
+    await areaStore.selectArea(cell.areaId)
+    await nextTick()
+    if (unmounted) return
+    // 전환이 거절되면(미저장 내용을 저장하지 못한 경우 등) 선택이 되돌려진다. 그 이유는 위 배너(saveError)가 이미 알린다.
+    if (areaStore.selectedAreaId !== cell.areaId) {
+      saveError.value = (saveError.value ? saveError.value + '\n' : '') +
+          '영역을 전환하지 못해 요청한 셀을 열지 못했습니다.'
+      return
+    }
+    if (!document.querySelector(`[data-cell-key="${cellKey(cell.activityId, cell.studentId)}"]`)) {
+      saveError.value = '기록 셀을 찾지 못했습니다. 영역의 활동·학생 배정이 바뀌었는지 확인해 주세요.'
+      return
+    }
+    await focusActivityCell(cell.activityId, cell.studentId)
+  } catch (e) {
+    saveError.value = `기록 셀을 열지 못했습니다: ${String(e)}`
   }
 })
 

@@ -1,0 +1,708 @@
+<script setup>
+/**
+ * 유사도 검증(Similarity) — #59. 단위·범위를 고르면 Rust(check_similarity)가 비슷한 기록의 그룹과 반복 표현을
+ * 계산해 돌려주고, 이 화면은 두 슬라이더 기준으로 거르고 보여 준다. 계산·diff는 스토어를 거쳐 Rust가 한다.
+ */
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
+import WizardLayout from '../components/WizardLayout.vue'
+import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
+import {useAreaStore} from '../stores/area.js'
+import {useActivityStore} from '../stores/activity.js'
+import {useSimilarityStore} from '../stores/similarity.js'
+import {useFileStore} from '../stores/file.js'
+import {exportSimilarity} from '../services/similarityExport'
+import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
+
+const areaStore = useAreaStore()
+const activityStore = useActivityStore()
+const sim = useSimilarityStore()
+const fileStore = useFileStore()
+// 영역 목록은 처음부터 모두 불러와 보여 준다. '특정 영역'을 고르면 비활성화가 풀린다.
+const loadError = ref('')
+onMounted(() => {
+  areaStore.fetchAreas().catch(e => { loadError.value = '영역 목록을 불러오지 못했습니다: ' + String(e) })
+  activityStore.fetchActivities().catch(e => { loadError.value = '활동 목록을 불러오지 못했습니다: ' + String(e) })
+})
+
+// ── Step 1: 검증 단위 ─────────────────────────────────
+const step = ref(1)
+// 라디오는 처음부터 늘 하나가 골라져 있다(빈 상태 없음). 기본값은 SIMILARITY_DEFAULTS 한 곳에 있다.
+const unit = ref(SIMILARITY_DEFAULTS.unit) // 'area' | 'activity'
+// 단위를 바꾸면 고르는 대상(영역/활동)이 달라지므로 Step 2의 모든 선택을 기본값으로 되돌린다.
+watch(unit, () => {
+  scopeMode.value = SIMILARITY_DEFAULTS.scopeMode
+  pool.value = SIMILARITY_DEFAULTS.pool
+  selectedAreaIds.value = []
+  selectedActivityIds.value = []
+  query.value = ''
+})
+
+// ── Step 2: 검증 범위 ─────────────────────────────────
+const scopeMode = ref(SIMILARITY_DEFAULTS.scopeMode)
+// 활동 단위의 비교 방식: 'separate' 활동마다 따로 | 'pooled' 고른 활동 전체를 모아 함께
+const pool = ref(SIMILARITY_DEFAULTS.pool)
+const selectedAreaIds = ref([])
+const selectedActivityIds = ref([])
+const query = ref('')
+
+// 학생 문장은 (활동, 학생)마다 하나라(ActivityRecord), 활동 하나는 한 번만 검증한다.
+// 어느 영역에도 속하지 않은 활동도 기록이 있을 수 있으므로 모든 활동을 보인다. 소속 영역은 설명 줄에 적는다.
+// 기록이 없는 활동은 비교할 글이 없다. 고를 수 없게 하고(전체 활동에서도 건너뛴다) 이유를 설명 줄에 적는다.
+// 기록이 하나뿐인 활동은 고를 수 있다 — 상대가 없어 그룹은 비지만, 모아 비교할 때는 다른 활동의 기록과 비교된다.
+const hasRecords = act => act.record_count >= 1
+function activityDesc(act) {
+  const where = act.areas.length ? act.areas.map(a => a.name).join(', ') : '영역 없음'
+  return where + (hasRecords(act) ? ' · 기록 ' + act.record_count + '명' : ' · 기록 없음')
+}
+
+// 영역 단위와 활동 단위는 같은 목록·같은 도구줄(이름 검색, 모두 선택/해제)을 쓴다. 고르는 대상만 다르다.
+const items = computed(() => unit.value === 'area'
+    ? areaStore.areas.map(a => ({id: a.id, name: a.name, desc: '활동 ' + a.activities.length + '개', selectable: true}))
+    : [...activityStore.activities].sort((x, y) => x.name.localeCompare(y.name, 'ko'))
+        .map(a => ({id: a.id, name: a.name, desc: activityDesc(a), selectable: hasRecords(a)})))
+const selectedIds = computed({
+  get: () => unit.value === 'area' ? selectedAreaIds.value : selectedActivityIds.value,
+  set: v => { if (unit.value === 'area') selectedAreaIds.value = v; else selectedActivityIds.value = v },
+})
+const visibleItems = computed(() => {
+  const q = query.value.trim()
+  return q ? items.value.filter(it => it.name.includes(q)) : items.value
+})
+// 단추 하나로 모두 선택/모두 해제를 오간다. 대상은 지금 보이는(검색으로 거른) 고를 수 있는 항목이다.
+const selectableVisible = computed(() => visibleItems.value.filter(it => it.selectable).map(it => it.id))
+const allVisibleSelected = computed(() =>
+    selectableVisible.value.length > 0 && selectableVisible.value.every(id => selectedIds.value.includes(id)))
+function toggleAllVisible() {
+  const vis = new Set(selectableVisible.value)
+  selectedIds.value = allVisibleSelected.value
+      ? selectedIds.value.filter(id => !vis.has(id))
+      : [...new Set([...selectedIds.value, ...vis])]
+}
+const unitWord = computed(() => unit.value === 'area' ? '영역' : '활동')
+const selectedCount = computed(() => unit.value === 'area' ? selectedAreaIds.value.length : selectedActivityIds.value.length)
+const canStart = computed(() => scopeMode.value === 'all' || selectedCount.value > 0)
+
+const searching = computed(() => sim.loading)
+async function startSearch() {
+  const ids = scopeMode.value === 'all' ? null : [...selectedIds.value]
+  const pooled = unit.value === 'activity' && pool.value === 'pooled'
+  let result
+  try {
+    result = await sim.check(unit.value, ids, pooled)
+  } catch {
+    return // 오류는 스토어(sim.error)에 담겨 Step 2에 표시된다. 결과 화면으로 넘어가지 않는다.
+  }
+  if (result === null) return // 더 새 검증에 밀린 호출 — 새 호출이 화면을 다룬다.
+  selectedGroup.value = 0
+  selectedPhrase.value = 0
+  compare.value = []
+  step.value = 3
+}
+
+// ── Step 3: 기준 ─────────────────────────────────────
+// 기준은 눈금 슬라이더 두 개(프리셋 없음). 둘 중 하나라도 넘으면 보인다.
+//   유사도: 40~90%, 10% 단위, 기본 60% — 짧은 기록끼리 많이 겹치는 경우
+//   연속 일치: 4~10어절, 기본 5어절 — 긴 기록 속에 한 문장을 통째로 가져온 경우(%로는 낮게 나온다).
+//   3어절은 상투 표현만 겹쳐도 걸려 뺐고(그건 반복 표현 탭 몫), 10어절을 넘으면 문장 하나를 통째로 요구하게 된다.
+const THRESHOLD_STEPS = [40, 50, 60, 70, 80, 90]
+const RUN_STEPS = [4, 5, 6, 7, 8, 9, 10]
+const threshold = ref(60)
+const runMin = ref(5)
+// 끄는 동안의 손잡이 위치. 결과는 놓는 순간(change)에만 바꾼다 — 그룹이 크고 기록이 장문이면
+// 끄는 동안 칸마다 목록을 다시 그리는 비용을 감당할 수 없다고 보고 최악에 맞춘다. 눈금 글자는 손잡이를 따라간다.
+const sliderPos = ref(threshold.value)
+const runPos = ref(runMin.value)
+watch(threshold, v => { sliderPos.value = v })
+watch(runMin, v => { runPos.value = v })
+function commitThreshold(v) { sliderPos.value = v; threshold.value = v }
+function commitRun(v) { runPos.value = v; runMin.value = v }
+// 두 슬라이더를 같은 꼴로 그리기 위한 표. 순서가 곧 화면 순서다.
+// ⓘ 설명: 늘 보이는 문장 대신 물어볼 때만(마우스를 올리거나 키보드로 초점을 줄 때) 한 줄씩 보인다.
+const HELP = {
+  pct: '두 기록에 같은 표현이 얼마나 많은지입니다. 포함도와 코사인 중 하나라도 기준을 넘으면 보입니다.',
+  run: '똑같은 글이 몇 어절 이어지는지입니다. 긴 기록 속에 한 문장을 그대로 가져온 경우를 잡습니다.',
+  score: '포함도: 짧은 기록이 긴 기록에 얼마나 들어 있는지',
+  cos: '코사인: 두 기록에 쓰인 표현이 전체적으로 얼마나 유사한지',
+  runCol: '연속: 두 기록에서 똑같이 이어지는 가장 긴 구간의 어절 수',
+}
+const SLIDERS = computed(() => [
+  {key: 'pct', label: '유사도 기준', help: HELP.pct, steps: THRESHOLD_STEPS, step: 10, pos: sliderPos.value, suffix: '%',
+    input: v => { sliderPos.value = v }, commit: commitThreshold},
+  {key: 'run', label: '연속 일치 기준', help: HELP.run, steps: RUN_STEPS, step: 1, pos: runPos.value, suffix: '어절',
+    input: v => { runPos.value = v }, commit: commitRun},
+])
+const tab = ref('groups')
+
+// ── 결과 ─────────────────────────────────────────────
+// 결과를 만든 요청의 단위·모아 비교 여부는 결과와 함께 스토어가 들고 있다 — 결과를 본 채 Step 1·2로 돌아가 선택을 바꿔도 이 화면은 그대로여야 한다.
+const resultUnit = computed(() => sim.reportUnit ?? SIMILARITY_DEFAULTS.unit)
+const resultPooled = computed(() => sim.reportPooled)
+const report = computed(() => sim.report)
+
+// 학생이 활동마다 한 기록씩이라, 모아 비교하면 같은 학생이 한 그룹에 둘 이상 나온다. 기록 하나의 열쇠는 (학생, 활동)이다.
+const entryKey = e => `${e.student.id}|${e.parts[0]?.activity_id ?? 0}`
+const whoNo = s => `${s.grade}학년 ${s.class_num}반 ${s.number}번`
+// 왼쪽 목록은 폭이 고정이라 학번 줄과 이름 줄로 늘 나눈다. 모아 비교하면 이름 줄에 활동 이름을 덧붙여 같은 학생의 두 기록을 구분한다.
+const whoName = e => resultPooled.value && e.parts[0] ? `${e.student.name} · ${e.parts[0].activity_name}` : e.student.name
+const fullLabel = e => `${whoNo(e.student)} ${whoName(e)}`
+
+// 범위 제목(어디끼리 비교했나): 영역 단위는 영역 이름, 활동 단위는 "영역, 영역 · 활동"(영역이 없으면 활동 이름만),
+// 모아 비교하면 범위 이름("고른 활동 전체") 그대로.
+function placeOf(scope) {
+  if (resultUnit.value === 'area' || resultPooled.value) return scope.name
+  return scope.areas.length ? `${scope.areas.join(', ')} · ${scope.name}` : scope.name
+}
+// 기록 하나가 어느 활동의 것인가. 모아 비교에서만 쓴다(한 범위에 여러 활동이 섞인다).
+function activityPlace(part) {
+  const areas = report.value?.activity_areas?.[part.activity_id] ?? []
+  return areas.length ? `${areas.join(', ')} · ${part.activity_name}` : part.activity_name
+}
+// 기록 옆에 적을 위치: 모아 비교면 활동 위치, 아니면 범위 제목.
+const recordPlace = (scope, e) => resultPooled.value && e.parts[0] ? activityPlace(e.parts[0]) : placeOf(scope)
+
+// 기준을 바꾸면 계산 없이 즉시 거른다. 포함도·코사인 중 하나가 유사도 기준 이상이거나,
+// 연속 일치가 연속 일치 기준 이상이면 남긴다. 남은 학생이 없는 그룹은 사라진다.
+const passes = m => Math.max(m.overlap, m.cosine) >= threshold.value || m.run >= runMin.value
+const groups = computed(() => (report.value?.scopes ?? [])
+    .flatMap(sc => sc.groups.map(g => ({...g, scope: sc, members: g.members.filter(passes)})))
+    .filter(g => g.members.length > 0))
+
+// 왼쪽 목록은 검증 범위마다 제목을 달고 그 아래에 그룹을 놓는다.
+// 그룹은 그 범위 안에서만 만들어지므로 제목이 곧 "무엇끼리 비교했나"다.
+const scopes = computed(() => {
+  const out = []
+  groups.value.forEach((g, gi) => {
+    let s = out.find(x => x.scope.id === g.scope.id)
+    if (!s) out.push(s = {scope: g.scope, items: []})
+    s.items.push({g, gi, n: s.items.length + 1})
+  })
+  return out
+})
+const groupNo = computed(() => scopes.value.flatMap(s => s.items).find(it => it.gi === selectedGroup.value)?.n ?? 1)
+const selectedGroup = ref(0)
+const current = computed(() => groups.value[Math.min(selectedGroup.value, groups.value.length - 1)] ?? null)
+// 오른쪽에 펼칠 기록: 대표 + 기준 이상인 학생 전부(유사도 높은 순)
+const currentEntries = computed(() => {
+  const g = current.value
+  if (!g) return []
+  return [{...g.rep, isRep: true}, ...g.members]
+})
+
+// ── 반복 표현 ───────────────────────────────────
+// 표현 하나를 고르면 그 표현이 든 기록을 전부 나열하고, 기록 안에서 그 표현만 노랑으로 칠한다.
+// 같은 표현이 여러 범위에서 나오면 한 줄로 합친다(기록마다 어느 범위인지 적는다). 인원은 서로 다른 학생 수다.
+const phrases = computed(() => {
+  const byText = new Map()
+  for (const sc of report.value?.scopes ?? []) for (const p of sc.phrases) {
+    let row = byText.get(p.text)
+    if (!row) byText.set(p.text, row = {text: p.text, recs: []})
+    for (const r of p.records) row.recs.push({...r, scope: sc})
+  }
+  return [...byText.values()]
+      .map(p => ({...p, people: new Set(p.recs.map(r => r.student.id)).size}))
+      .sort((a, b) => b.people - a.people || b.recs.length - a.recs.length)
+})
+const selectedPhrase = ref(0)
+const currentPhrase = computed(() => phrases.value[Math.min(selectedPhrase.value, phrases.value.length - 1)] ?? null)
+
+// 목록에서 고르면 오른쪽 카드의 맨 위로 스크롤한다. 여백은 .sim-panel의 scroll-margin-top이 맡는다.
+const groupPanel = ref(null)
+const phrasePanel = ref(null)
+async function revealPanel() {
+  await nextTick()
+  const el = tab.value === 'groups' ? groupPanel.value : phrasePanel.value
+  el?.scrollIntoView({block: 'start', behavior: 'smooth'})
+}
+
+// ── 비슷한 구간끼리 같은 색 ──────────────────────────
+// 같은 구간은 Rust가 같은 묶음 번호(cluster)를 준다. 색은 기록 화면 미리보기 열의 활동 색(act-hl-0~11)을 빌려 쓴다.
+// 고른 그룹 안에서 번호를 나타난 순서대로 0부터 다시 매기고, 묶음이 색 수보다 많으면 색이 겹쳐 오히려 헷갈리므로 전부 노랑으로 돌아간다.
+const HL_COLORS = 12
+const markIndex = computed(() => {
+  const map = new Map()
+  for (const e of currentEntries.value) for (const p of e.parts) for (const s of p.segs)
+    if (s.cluster != null && !map.has(s.cluster)) map.set(s.cluster, map.size)
+  return map
+})
+function markClass(s) {
+  const map = markIndex.value
+  return map.size > HL_COLORS ? 'sim-mark' : `sim-mark-c act-hl-${map.get(s.cluster) ?? 0}`
+}
+
+// ── 기록에서 열기 ───────────────────────────────────
+// 영역 선택·셀 이동은 기록 화면이 한다. 여기서는 열 셀을 스토어에 맡기고 화면만 옮긴다.
+const emit = defineEmits(['navigate'])
+const NO_AREA_REASON = '이 학생이 배정된 영역에 이 활동이 없어 기록 화면에 칸이 없습니다.'
+const openTitle = (student, activityName) => student.open_area_id == null ? NO_AREA_REASON : `${activityName} 셀을 기록 화면에서 엽니다`
+function openCell(student, activityId) {
+  if (student.open_area_id == null) return
+  areaStore.requestOpenCell({areaId: student.open_area_id, activityId, studentId: student.id})
+  emit('navigate', 'record')
+}
+
+// ── 두 학생 비교(diff) ──────────────────────────────
+// 그룹 안에서 아무 두 기록을 체크하면, 둘 중 뒤에 있는 기록 바로 아래에 차이를 펼친다.
+// 셋째를 체크하면 가장 먼저 체크한 기록이 빠진다(항상 최대 둘). 차이는 Rust(diff_records)가 계산한다.
+const compare = ref([])
+watch([current, resultUnit], () => { compare.value = [] })
+function toggleCompare(key) {
+  const c = compare.value
+  compare.value = c.includes(key) ? c.filter(k => k !== key) : [...c, key].slice(-2)
+}
+const comparePair = computed(() => {
+  if (compare.value.length !== 2) return null
+  // 화면 순서대로 A(위)·B(아래)
+  const [a, b] = currentEntries.value.filter(e => compare.value.includes(entryKey(e)))
+  return a && b ? {a, b} : null
+})
+const diffAfter = computed(() => comparePair.value ? entryKey(comparePair.value.b) : null)
+const plain = p => p.segs.map(s => s.text).join('')
+// 비교한 글 그대로(영역 단위면 활동 문장을 합친 글) 한 번에 차이를 낸다.
+const joined = e => e.parts.map(plain).join(' ')
+const diffOps = ref([])
+const diffLoading = ref(false)
+const diffError = ref('')
+let diffSeq = 0
+watch(() => comparePair.value ? `${entryKey(comparePair.value.a)}#${entryKey(comparePair.value.b)}` : '', async () => {
+  const seq = ++diffSeq
+  const pr = comparePair.value
+  diffOps.value = []
+  diffError.value = ''
+  diffLoading.value = !!pr
+  if (!pr) return
+  try {
+    const ops = await sim.diff(joined(pr.a), joined(pr.b))
+    if (seq === diffSeq) diffOps.value = ops
+  } catch (e) {
+    if (seq === diffSeq) diffError.value = '두 기록을 대조하지 못했습니다: ' + String(e)
+  } finally {
+    if (seq === diffSeq) diffLoading.value = false
+  }
+})
+
+// ── Excel 내보내기 ─────────────────────────────────
+// 화면에 보이는(기준을 넘은) 그룹만 내보낸다.
+const exporting = ref(false)
+const exportError = ref('')
+const exportNotice = ref('')
+async function exportExcel() {
+  exportError.value = ''
+  exportNotice.value = ''
+  exporting.value = true
+  try {
+    const withPlace = (scope, e) => ({...e, place: recordPlace(scope, e)})
+    const list = scopes.value.flatMap(s => s.items.map(({g, n}) => ({
+      place: placeOf(s.scope), n,
+      rep: withPlace(s.scope, g.rep),
+      members: g.members.map(m => withPlace(s.scope, m)),
+    })))
+    const path = await exportSimilarity(list, '유사도 검증.xlsx', fileStore.writeBytesFile)
+    if (path) exportNotice.value = `저장했습니다: ${path.split(/[\\/]/).pop()}`
+  } catch (e) {
+    exportError.value = '엑셀로 내보내지 못했습니다: ' + String(e)
+  } finally {
+    exporting.value = false
+  }
+}
+
+onBeforeUnmount(() => sim.reset())
+</script>
+
+<template>
+  <div class="flex flex-col h-full overflow-hidden box-border">
+    <div class="page-hdr">
+      <div class="flex flex-col min-w-0">
+        <h2 class="page-title">유사도 검증(Similarity)</h2>
+        <p class="page-desc">같은 영역·활동 안에서 학생 간에 비슷한 문장과 반복되는 표현을 찾습니다.</p>
+      </div>
+      <!-- 내보낼 결과는 마지막 단계에만 있다. 그 전에는 단추 자체를 두지 않는다. -->
+      <div v-if="step === 3" class="flex items-center gap-2 flex-shrink-0">
+        <button type="button" class="btn-secondary" :disabled="exporting || !groups.length" @click="exportExcel">
+          <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
+          <FileDown v-else :size="16"/>
+          {{ exporting ? '내보내는 중...' : 'Excel 내보내기' }}
+        </button>
+      </div>
+    </div>
+
+    <WizardLayout
+        :stepCount="3"
+        :currentStep="step"
+        :canGoNext="step === 1"
+        :isNavigating="false"
+        :showFooter="true"
+        @prev="step = Math.max(1, step - 1)"
+        @next="step = 2"
+    >
+      <!-- ─── Step 1: 검증 단위 ─────────────────────── -->
+      <div v-if="step === 1" class="flex flex-col gap-8">
+        <div class="-mb-2">
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 검증 단위 선택</h3>
+          <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 고르세요.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="sim-unit-card"
+                        title="영역 단위" desc="학생마다 영역의 모든 활동 문장을 한 문장으로 합쳐 비교합니다"/>
+          <UiChoiceCard v-model="unit" value="activity" name="sim-unit" class="sim-unit-card"
+                        title="활동 단위" desc="같은 활동의 문장끼리 비교합니다. 내 과목·수행평가만 검증할 때 씁니다"/>
+        </div>
+      </div>
+
+      <!-- ─── Step 2: 검증 범위 ─────────────────────── -->
+      <div v-if="step === 2" class="flex flex-col gap-8">
+        <div class="-mb-2">
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 검증 범위 선택</h3>
+          <p class="text-base text-ink-4 m-0">
+            {{ unit === 'area' ? '검증할 영역을 고르세요. 같은 영역에 배정된 학생끼리 비교합니다.' : '검증할 활동을 고르세요. 그 활동에 문장이 적힌 모든 학생끼리 비교합니다.' }}
+          </p>
+        </div>
+
+        <section class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-3">
+            <UiChoiceCard v-model="scopeMode" value="all" name="sim-scope"
+                          :title="unit === 'area' ? '전체 영역' : '전체 활동'"
+                          :desc="unit === 'area' ? '모든 영역을 영역마다 따로 검증합니다' : '모든 활동을 활동마다 따로 검증합니다'"/>
+            <UiChoiceCard v-model="scopeMode" value="specific" name="sim-scope"
+                          :title="unit === 'area' ? '특정 영역' : '특정 활동'"
+                          :desc="unit === 'area' ? '검증할 영역을 아래에서 하나 이상 고릅니다' : '검증할 활동을 아래에서 하나 이상 고릅니다'"/>
+          </div>
+          <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
+
+          <!-- 영역·활동 모두 같은 꼴: 이름 검색 + 모두 선택/해제, 그 아래 체크 카드 -->
+          <template v-else>
+            <div class="flex flex-wrap items-center gap-3">
+              <input v-model="query" type="search" class="ui-input w-64" :placeholder="unitWord + ' 이름 검색'"
+                     :disabled="scopeMode !== 'specific'" :aria-label="unitWord + ' 이름 검색'">
+              <button type="button" class="btn-secondary" :disabled="scopeMode !== 'specific' || !selectableVisible.length" @click="toggleAllVisible">
+                {{ allVisibleSelected ? '모두 해제' : '모두 선택' }}
+              </button>
+            </div>
+            <p v-if="items.length === 0" class="text-base text-ink-5 m-0">등록된 {{ unitWord }}이 없습니다.</p>
+            <p v-else-if="visibleItems.length === 0" class="text-base text-ink-5 m-0">조건에 맞는 {{ unitWord }}이 없습니다.</p>
+            <div v-else class="grid grid-cards-220 gap-3">
+              <UiChoiceCard
+                  v-for="it in visibleItems"
+                  :key="it.id"
+                  v-model="selectedIds"
+                  multiple
+                  :value="it.id"
+                  :disabled="scopeMode !== 'specific' || !it.selectable"
+                  :title="it.name"
+                  :desc="it.desc"
+              />
+            </div>
+          </template>
+
+          <p v-if="scopeMode === 'specific'" class="text-base m-0" :class="selectedCount ? 'text-ink-5' : 'text-amber'">
+            {{ selectedCount ? `${selectedCount}개 ${unit === 'area' ? '영역' : '활동'} 선택됨` : `검증할 ${unit === 'area' ? '영역' : '활동'}을 하나 이상 고르세요.` }}
+          </p>
+        </section>
+
+        <!-- 비교 방식: 활동 단위에만 있다. 영역 단위는 영역마다 따로 비교하는 것뿐이다. -->
+        <section v-if="unit === 'activity'" class="flex flex-col gap-3">
+          <h4 class="text-base font-semibold text-ink m-0">비교 방식</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <UiChoiceCard v-model="pool" value="separate" name="sim-pool"
+                          title="활동마다 따로" desc="같은 활동의 기록끼리만 비교합니다"/>
+            <UiChoiceCard v-model="pool" value="pooled" name="sim-pool"
+                          title="고른 활동 전체 함께" desc="고른 활동의 기록을 모두 모아 서로 비교합니다. 다른 활동에 옮겨 쓴 문장도 찾습니다"/>
+          </div>
+        </section>
+
+        <div v-if="sim.error" role="alert" class="msg-error">{{ sim.error }}</div>
+
+      </div>
+
+      <!-- ─── Step 3: 결과 ───────────────────────────── -->
+      <div v-if="step === 3" class="flex flex-col gap-5">
+        <div class="-mb-1">
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검증 결과</h3>
+          <p class="text-base text-ink-4 m-0">
+            {{ resultUnit === 'area' ? '영역 단위' : (resultPooled ? '활동 단위(함께 비교)' : '활동 단위') }}
+            · 학생 {{ report?.student_count ?? 0 }}명 · 기록 {{ report?.record_count ?? 0 }}개 비교
+          </p>
+        </div>
+        <p v-if="report?.truncated" role="alert" class="msg-warning m-0">결과가 너무 많아 일부 그룹만 보여 줍니다(범위마다 비슷한 정도가 높은 그룹부터). 범위를 좁혀 다시 검증해 보세요.</p>
+        <p v-if="exportError" role="alert" class="msg-error m-0">{{ exportError }}</p>
+        <p v-if="exportNotice" role="status" class="msg-success m-0">{{ exportNotice }}</p>
+
+        <!-- 기준: 10% 단위 눈금 슬라이더. 바꾸면 즉시 거른다(다시 계산하지 않는다). -->
+        <!-- 두 기준을 같은 꼴로: 이름 칸 폭을 고정해 두 슬라이더의 시작·끝이 세로로 맞는다 -->
+        <section class="card px-5 py-4 flex flex-col gap-4">
+          <div v-for="s in SLIDERS" :key="s.key" class="flex flex-wrap items-center gap-4">
+            <span class="sim-crit-label text-base font-semibold text-ink-2">{{ s.label }}<span class="sim-info" tabindex="0" role="img" :title="s.help" :aria-label="s.help"><Info :size="16" aria-hidden="true"/></span></span>
+            <div class="flex-1 min-w-[240px] flex flex-col gap-1">
+              <input :value="s.pos" @input="s.input(+$event.target.value)" @change="s.commit(+$event.target.value)" type="range"
+                     :min="s.steps[0]" :max="s.steps.at(-1)" :step="s.step"
+                     :list="`sim-ticks-${s.key}`" class="sim-range w-full" :aria-label="s.label">
+              <datalist :id="`sim-ticks-${s.key}`"><option v-for="t in s.steps" :key="t" :value="t"/></datalist>
+              <!-- 눈금 글자: 슬라이더 양 끝(손잡이 중심)에 맞춰 고르게 놓는다 -->
+              <div class="sim-ticks">
+                <button v-for="t in s.steps" :key="t" type="button" class="sim-tick" :class="{'is-on': t === s.pos}" @click="s.commit(t)">{{ t }}{{ s.suffix }}</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flex gap-2" role="tablist">
+          <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
+            비슷한 문장 <span class="tabular-nums">{{ groups.length }}그룹</span>
+          </button>
+          <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
+            반복 표현 <span class="tabular-nums">{{ phrases.length }}개</span>
+          </button>
+        </div>
+
+        <!-- 비슷한 문장: 왼쪽 그룹 목록(이름·점수만이라 폭 고정), 오른쪽 고른 그룹의 기록 전부(남은 폭 전부).
+             기록은 장문이라 넓은 화면에서는 두 열로 놓아 대표와 나란히 읽게 한다. -->
+        <div v-if="tab === 'groups'" class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
+          <p v-if="!groups.length" class="text-base text-ink-5 m-0">기준 이상인 비슷한 문장이 없습니다.</p>
+          <div v-else class="flex flex-col gap-5">
+           <div v-for="s in scopes" :key="s.scope.id" class="flex flex-col gap-2">
+            <!-- 범위 제목: 이 아래 그룹은 모두 이 활동(영역) 안에서만 비교한 결과다 -->
+            <h4 class="text-base font-semibold text-ink m-0 flex items-baseline gap-2">
+              {{ placeOf(s.scope) }}
+              <span class="font-normal text-ink-5 tabular-nums">{{ s.items.length }}그룹</span>
+            </h4>
+            <section v-for="{g, gi, n} in s.items" :key="gi" class="card overflow-hidden"
+                     :class="{'sim-group-on': gi === selectedGroup}">
+              <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-3 bg-base">
+                <span class="text-base font-semibold text-ink-2 truncate flex-1 min-w-0">그룹 {{ n }} <span class="font-normal text-ink-5 tabular-nums">· {{ g.members.length + 1 }}명</span></span>
+                <!-- 아래 학생 줄의 세 점수 열 머리 -->
+                <span class="sim-pair text-base text-ink-5">
+                  <span class="sim-col" :title="HELP.score">포함도</span><span class="sim-col" :title="HELP.cos">코사인</span><span class="sim-col sim-col--run" :title="HELP.runCol">연속</span>
+                </span>
+              </div>
+              <!-- 묶음 전체가 한 단추: 누르면 오른쪽에 묶음의 문장을 전부 펼친다 -->
+              <button type="button" class="sim-group-btn" :aria-pressed="gi === selectedGroup" @click="selectedGroup = gi; revealPanel()">
+                <span class="sim-row">
+                  <!-- 이름은 모든 줄에서 같은 왼쪽 선에서 시작하고, 대표 배지는 점수 자리(오른쪽)에 둔다 -->
+                  <span class="sim-who"><span class="text-ink-4">{{ whoNo(g.rep.student) }}</span><span>{{ whoName(g.rep) }}</span></span>
+                  <!-- 대표 배지는 점수 세 열 자리를 차지하고 첫 열(포함도)의 왼쪽 선에서 시작한다 -->
+                  <span class="sim-pair"><span class="sim-rep-slot"><span class="badge badge--blue">대표</span></span></span>
+                </span>
+                <span v-for="m in g.members" :key="entryKey(m)" class="sim-row">
+                  <span class="sim-who"><span class="text-ink-4">{{ whoNo(m.student) }}</span><span>{{ whoName(m) }}</span></span>
+                  <span class="sim-pair tabular-nums" :title="`포함도 ${m.overlap}% · 코사인 ${m.cosine}% · 연속 일치 ${m.run}어절`">
+                    <span class="sim-score">{{ m.overlap }}%</span>
+                    <span class="sim-score sim-score--2">{{ m.cosine }}%</span>
+                    <span class="sim-score sim-score--2 sim-col--run">{{ m.run }}어절</span>
+                  </span>
+                </span>
+              </button>
+            </section>
+           </div>
+          </div>
+
+          <!-- 고른 묶음의 문장 전부: 대표 먼저, 그다음 유사도 높은 순. 겹친 구간 강조, 셀로 이동 -->
+          <section v-if="current" ref="groupPanel" class="card sim-panel flex flex-col">
+            <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
+              <span class="text-base font-semibold text-ink-2 truncate">{{ placeOf(current.scope) }} · 그룹 {{ groupNo }}</span>
+              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">비슷한 문장 {{ currentEntries.length }}개</span>
+            </div>
+            <div class="sim-entries">
+            <template v-for="e in currentEntries" :key="entryKey(e)">
+            <article class="sim-entry px-5 py-4 flex flex-col gap-2" :class="{'sim-entry-picked': compare.includes(entryKey(e))}">
+              <div class="flex items-center gap-3">
+                <!-- 체크박스·배지·이름 전체가 한 label: 이름을 눌러도 체크된다 -->
+                <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer" title="두 기록을 체크하면 차이를 보여 줍니다">
+                  <input type="checkbox" class="shrink-0 size-4 accent-blue cursor-pointer" :checked="compare.includes(entryKey(e))"
+                         @change="toggleCompare(entryKey(e))">
+                  <span v-if="e.isRep" class="badge badge--blue shrink-0">대표</span>
+                  <span class="text-base font-semibold text-ink-2 min-w-0">{{ whoNo(e.student) }} {{ e.student.name }}</span>
+                  <!-- 모아 비교하면 한 그룹에 여러 활동의 기록이 섞이므로 기록마다 어느 활동의 것인지 적는다 -->
+                  <span v-if="resultPooled" class="text-base text-ink-4 min-w-0">{{ activityPlace(e.parts[0]) }}</span>
+                </label>
+                <span v-if="!e.isRep" class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">
+                  포함도 <b class="sim-num">{{ e.overlap }}%</b> · 코사인 <b class="sim-num">{{ e.cosine }}%</b> · 연속 일치 <b class="sim-num">{{ e.run }}어절</b> · 중복 {{ e.overlap_chars }}자
+                </span>
+                <button v-if="e.parts.length === 1" type="button" class="btn-secondary"
+                        :disabled="e.student.open_area_id == null"
+                        :title="openTitle(e.student, e.parts[0].activity_name)"
+                        @click="openCell(e.student, e.parts[0].activity_id)">
+                  <ExternalLink :size="16"/>
+                  기록에서 열기
+                </button>
+              </div>
+              <!-- 한 덩어리 글: 영역 단위는 활동 문장을 합친 글로 비교하므로 화면도 합친 그대로 잇는다.
+                   활동이 바뀌는 자리에만 활동 이름 표시를 두고, 그 표시를 누르면 그 활동 셀을 기록 화면에서 연다. -->
+              <p class="text-base text-ink-2 leading-relaxed m-0">
+                <template v-for="(p, pi) in e.parts" :key="p.activity_id">
+                  <template v-if="pi > 0">{{ ' ' }}</template>
+                  <button v-if="e.parts.length > 1" type="button" class="sim-act-tag"
+                          :disabled="e.student.open_area_id == null"
+                          :title="openTitle(e.student, p.activity_name)"
+                          @click="openCell(e.student, p.activity_id)">{{ p.activity_name }}<ExternalLink :size="14" aria-hidden="true"/></button>
+                  <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" :class="markClass(s)">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
+                </template>
+              </p>
+            </article>
+            <!-- 두 기록을 체크하면 뒤쪽 기록 바로 아래, 한 줄 전체 폭으로 차이를 펼친다 -->
+            <section v-if="diffAfter === entryKey(e)" class="sim-diff px-5 py-4 flex flex-col gap-3" aria-live="polite">
+              <div class="flex items-center gap-3">
+                <span class="text-base font-semibold text-ink-2 flex-1">두 기록 대조</span>
+                <button type="button" class="btn-secondary" @click="compare = []">닫기</button>
+              </div>
+              <!-- 2열 대조: 왼쪽은 A의 원문, 오른쪽은 B의 원문. 각자 상대에게 없는 부분만 칠한다(A=빨강, B=초록).
+                   한 줄에 섞어 쓰지 않으므로 두 학생이 실제로 쓴 글이 그대로 남는다. -->
+              <div class="sim-diff-cols">
+                <div v-for="side in [{who: fullLabel(comparePair.a), k: 'a', cls: 'sim-del'}, {who: fullLabel(comparePair.b), k: 'b', cls: 'sim-ins'}]"
+                     :key="side.k" class="flex flex-col gap-2 min-w-0">
+                  <span class="text-base font-semibold text-ink-3"><span :class="`sim-swatch sim-swatch--${side.k}`" aria-hidden="true"></span>{{ side.who }}에만 있는 부분</span>
+                  <p class="text-base text-ink-2 leading-relaxed m-0">
+                    <template v-for="(o, k) in diffOps" :key="k"><span v-if="o.kind === side.k" :class="side.cls">{{ o.text }}</span><template v-else-if="o.kind === 'same'">{{ o.text }}</template></template>
+                  </p>
+                </div>
+              </div>
+              <p v-if="diffLoading" class="text-base text-ink-4 m-0 flex items-center gap-2"><Loader2 :size="16" class="animate-spin"/>대조하는 중...</p>
+              <p v-if="diffError" role="alert" class="msg-error m-0">{{ diffError }}</p>
+            </section>
+            </template>
+            </div>
+          </section>
+        </div>
+
+        <!-- 반복 표현 -->
+        <!-- 왼쪽 표현 목록(누르면 고름), 오른쪽 그 표현이 든 기록 전부(그 표현만 노랑) — 비슷한 문장 탭과 같은 짜임 -->
+        <div v-else class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
+          <p v-if="!phrases.length" class="text-base text-ink-5 m-0">여러 학생에게 반복된 표현이 없습니다.</p>
+          <div v-else class="card overflow-hidden">
+            <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
+                    :aria-pressed="pi === selectedPhrase" @click="selectedPhrase = pi; revealPanel()">
+              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}</span>
+              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
+            </button>
+          </div>
+          <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col">
+            <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
+              <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="sim-mark">{{ currentPhrase.text }}</mark></span>
+              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ currentPhrase.people }}명</span>
+            </div>
+            <div class="sim-entries">
+              <article v-for="r in currentPhrase.recs" :key="r.scope.id + '|' + entryKey(r)" class="sim-entry px-5 py-4 flex flex-col gap-2">
+                <div class="flex items-center gap-3">
+                  <!-- 한 표현이 여러 활동(영역)에 걸쳐 나오므로 기록마다 어디의 기록인지 적는다 -->
+                  <span class="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2">
+                    <span class="text-base font-semibold text-ink-2">{{ whoNo(r.student) }} {{ r.student.name }}</span>
+                    <span class="text-base text-ink-4">{{ recordPlace(r.scope, r) }}</span>
+                  </span>
+                  <button v-if="r.parts.length === 1" type="button" class="btn-secondary"
+                          :disabled="r.student.open_area_id == null"
+                          :title="openTitle(r.student, r.parts[0].activity_name)"
+                          @click="openCell(r.student, r.parts[0].activity_id)">
+                    <ExternalLink :size="16"/>
+                    기록에서 열기
+                  </button>
+                </div>
+                <p class="text-base text-ink-2 leading-relaxed m-0">
+                  <template v-for="(p, pi) in r.parts" :key="p.activity_id">
+                    <template v-if="pi > 0">{{ ' ' }}</template>
+                    <button v-if="r.parts.length > 1" type="button" class="sim-act-tag"
+                            :disabled="r.student.open_area_id == null"
+                            :title="openTitle(r.student, p.activity_name)"
+                            @click="openCell(r.student, p.activity_id)">{{ p.activity_name }}<ExternalLink :size="14" aria-hidden="true"/></button>
+                    <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
+                  </template>
+                </p>
+              </article>
+            </div>
+          </section>
+        </div>
+      </div>
+      <!-- 범위 단계: 하단 오른쪽 자리에 검증 시작 -->
+      <template v-if="step === 2" #action>
+        <button type="button" class="btn-primary" :disabled="searching || !canStart" @click="startSearch">
+          <Loader2 v-if="searching" :size="16" class="animate-spin"/>
+          <Blend v-else :size="16"/>
+          {{ searching ? '검증 중...' : '검증 시작' }}
+        </button>
+      </template>
+    </WizardLayout>
+  </div>
+</template>
+
+<style scoped>
+/* 범위 지정 스타일에서는 @apply가 Tailwind 유틸을 모른다(@reference 없음). 평범한 CSS로 쓴다. */
+.sim-tab {
+  font-size: 1rem; font-weight: 600; padding: 0.5rem 1rem;
+  border-radius: var(--radius-btn); border: 1px solid var(--c-line);
+  background: transparent; color: var(--c-ink-4); cursor: pointer; transition: background-color 150ms;
+}
+.sim-tab:hover { background-color: var(--c-glass-hover); }
+.sim-tab.is-on { color: var(--c-blue-2); border-color: var(--c-blue-edge); background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); }
+.sim-group-btn {
+  width: 100%; display: flex; flex-direction: column; padding: 0; background: transparent; border: none;
+  text-align: left; cursor: pointer; transition: background-color 150ms;
+}
+.sim-group-btn:hover { background-color: var(--c-glass-hover); }
+.sim-group-btn[aria-pressed="true"] { background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); box-shadow: inset 3px 0 0 var(--c-blue); }
+.sim-row {
+  width: 100%; display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--c-line-soft);
+}
+.sim-row:last-child { border-bottom: none; }
+.sim-score { font-size: 1rem; font-weight: 600; width: 3rem; flex-shrink: 0; text-align: left; color: var(--c-syn-ink); }
+/* 왼쪽 목록의 두 점수: 포함도(진하게) · 코사인(옅게). 열 머리는 묶음 머리줄의 .sim-col이 맡는다. */
+.sim-pair { display: flex; gap: 0.5rem; flex-shrink: 0; }
+/* 오른쪽 기록 목록: 좁으면 한 열, 넓으면 두 열. 칸마다 윗선(첫 줄의 윗선이 머리줄 구분선을 겸한다),
+ * 두 열일 때는 오른쪽 칸에 왼선. 홀수 개면 마지막 칸 옆은 빈 채로 둔다. */
+.sim-entries { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sim-panel { container-type: inline-size; scroll-margin-top: 1.5rem; }
+.sim-entry { border-top: 1px solid var(--c-line); }
+/* 한 칸이 500px 이상 나올 때만 두 열 — 그보다 좁으면 장문이 세로로 길어져 오히려 읽기 어렵다 */
+@container (min-width: 1000px) {
+  .sim-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sim-entry:nth-child(even) { border-left: 1px solid var(--c-line); }
+}
+.sim-entry-picked { background-color: color-mix(in srgb, var(--c-blue) 8%, transparent); }
+/* 차이 칸은 두 열이어도 한 줄 전체를 쓴다 */
+.sim-diff { grid-column: 1 / -1; border-top: 1px solid var(--c-line); background-color: var(--c-base); }
+.sim-diff-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; }
+.sim-diff-cols > div + div { border-left: 1px solid var(--c-line); padding-left: 1.5rem; }
+.sim-del { color: var(--c-red); background-color: color-mix(in srgb, var(--c-red) 14%, transparent); border-radius: 3px; }
+.sim-ins { color: var(--c-green); background-color: color-mix(in srgb, var(--c-green) 14%, transparent); border-radius: 3px; }
+/* 열 머리 견본은 본문 칠(14% 옅은 배경)이 아니라 글자색 원색으로 채운다 — 옅은 배경은 작은 상자에서 보이지 않는다 */
+.sim-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.5rem; vertical-align: -1px; border-radius: 3px; }
+.sim-swatch--a { background-color: var(--c-red); }
+.sim-swatch--b { background-color: var(--c-green); }
+/* 합친 글 안의 활동 경계 표시. 글 흐름을 끊지 않게 인라인, 누르면 그 활동 셀로 이동. */
+.sim-act-tag {
+  display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.375rem; padding: 0 0.5rem;
+  border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-base);
+  font-size: 1rem; line-height: 1.5; color: var(--c-ink-4); cursor: pointer; vertical-align: baseline;
+  transition: color 150ms, border-color 150ms;
+}
+.sim-act-tag:hover { color: var(--c-blue-2, var(--c-blue)); border-color: var(--c-blue-edge); }
+.sim-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 1rem; line-height: 1.4; color: var(--c-ink-2); }
+.sim-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-phrase-row { flex-direction: row; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--c-line-soft); }
+.sim-phrase-row:last-child { border-bottom: none; }
+.sim-col { width: 3rem; text-align: left; white-space: nowrap; }
+.sim-col--run { width: 3.75rem; }
+/* 세 점수 열 폭의 합(3 + 3 + 3.75rem + 틈 2 × 0.5rem) */
+.sim-rep-slot { width: 10.75rem; display: flex; }
+/* 두 기준 슬라이더의 이름 칸: 긴 쪽("연속 일치 기준")에 맞춰 고정해 슬라이더 시작선을 맞춘다 */
+.sim-info { display: inline-flex; vertical-align: -2px; margin-left: 0.375rem; color: var(--c-ink-5); cursor: help; border-radius: 999px; }
+.sim-info:hover, .sim-info:focus-visible { color: var(--c-ink-2); outline: none; }
+.sim-crit-label { width: 9rem; flex-shrink: 0; white-space: nowrap; }
+.sim-score--2 { color: var(--c-ink-4); font-weight: 500; }
+.sim-num { font-weight: 600; color: var(--c-syn-ink); }
+.sim-group-on { border-color: var(--c-blue-edge); }
+/* 겹친 구간: 기본은 노랑(.sim-mark), 묶음별 색은 .sim-mark-c + act-hl-N(배경만 준다) */
+.sim-mark, .sim-mark-c { color: inherit; border-radius: 3px; padding: 0 1px; }
+.sim-mark { background-color: color-mix(in srgb, var(--c-syn) 30%, transparent); }
+.sim-range { accent-color: var(--c-blue); }
+/* 손잡이 중심은 양 끝에서 손잡이 반폭(약 8px)만큼 안쪽이다. 눈금 글자도 그 폭 안에서 고르게 둔다. */
+.sim-ticks { display: flex; justify-content: space-between; padding: 0 0.5rem; }
+.sim-tick {
+  width: 0; display: flex; justify-content: center; white-space: nowrap;
+  font-size: 1rem; color: var(--c-ink-5); background: none; border: none; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.sim-tick.is-on { color: var(--c-blue-2); font-weight: 600; }
+/* Step 1의 단위 카드는 이 단계의 유일한 결정이라 넉넉하게 둔다. */
+/* 높이는 여백으로만 준다(min-height를 두면 남는 높이가 전부 아래로 몰린다). 위는 제목 줄의 행간만큼 덜어 잉크 기준 위아래를 맞춘다(실측). */
+.sim-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
+.sim-unit-card :deep(.ui-choice-body) { gap: 0.625rem; }
+.sim-unit-card :deep(.ui-choice-title) { font-size: 1.25rem; }
+</style>

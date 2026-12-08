@@ -67,3 +67,15 @@ describe('addDefaultAreas', () => {
     expect(invokeMock).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('기록 화면에서 열 셀 맡기기', () => {
+  beforeEach(() => { setActivePinia(createPinia()) })
+
+  it('맡긴 셀은 한 번만 꺼낼 수 있다', () => {
+    const store = useAreaStore()
+    store.requestOpenCell({ areaId: 1, activityId: 2, studentId: 3 })
+
+    expect(store.takePendingCell()).toEqual({ areaId: 1, activityId: 2, studentId: 3 })
+    expect(store.takePendingCell()).toBeNull()
+  })
+})
