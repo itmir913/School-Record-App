@@ -102,11 +102,11 @@ async function startSearch() {
 
 // ── Step 3: 기준 ─────────────────────────────────────
 // 기준은 눈금 슬라이더 두 개(프리셋 없음). 둘 중 하나라도 넘으면 보인다.
-//   유사도: 40~90%, 10% 단위, 기본 60% — 짧은 기록끼리 많이 겹치는 경우
-//   연속 일치: 4~10어절, 기본 5어절 — 긴 기록 속에 한 문장을 통째로 가져온 경우(%로는 낮게 나온다).
-//   3어절은 상투 표현만 겹쳐도 걸려 뺐고(그건 반복 표현 탭 몫), 10어절을 넘으면 문장 하나를 통째로 요구하게 된다.
-const THRESHOLD_STEPS = [40, 50, 60, 70, 80, 90]
-const RUN_STEPS = [4, 5, 6, 7, 8, 9, 10]
+//   유사도: 40~100%, 5% 단위, 기본 60% — 짧은 기록끼리 많이 겹치는 경우
+//   연속 일치: 4~12어절, 기본 5어절 — 긴 기록 속에 한 문장을 통째로 가져온 경우(%로는 낮게 나온다).
+//   3어절은 상투 표현만 겹쳐도 걸려 뺐고(그건 반복 표현 탭 몫).
+const THRESHOLD_STEPS = [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+const RUN_STEPS = [4, 5, 6, 7, 8, 9, 10, 11, 12]
 const threshold = ref(60)
 const runMin = ref(5)
 // 끄는 동안의 손잡이 위치. 결과는 놓는 순간(change)에만 바꾼다 — 그룹이 크고 기록이 장문이면
@@ -127,7 +127,7 @@ const HELP = {
   runCol: '연속: 두 기록에서 똑같이 이어지는 가장 긴 구간의 어절 수',
 }
 const SLIDERS = computed(() => [
-  {key: 'pct', label: '유사도 기준', help: HELP.pct, steps: THRESHOLD_STEPS, step: 10, pos: sliderPos.value, suffix: '%',
+  {key: 'pct', label: '유사도 기준', help: HELP.pct, steps: THRESHOLD_STEPS, step: 5, pos: sliderPos.value, suffix: '%',
     input: v => { sliderPos.value = v }, commit: commitThreshold},
   {key: 'run', label: '연속 일치 기준', help: HELP.run, steps: RUN_STEPS, step: 1, pos: runPos.value, suffix: '어절',
     input: v => { runPos.value = v }, commit: commitRun},
