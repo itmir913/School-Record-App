@@ -353,7 +353,7 @@ onMounted(async () => {
         <!-- 유의어 점검 Step 1과 같은 배치. 좁은 화면에서는 제목 아래로 단추가 쌓인다 -->
         <div class="flex flex-col gap-3 mb-6 md:flex-row md:items-start md:justify-between md:gap-4">
           <div>
-            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙 관리</h3>
             <p class="text-base text-ink-4 m-0">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
