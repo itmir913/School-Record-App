@@ -350,33 +350,38 @@ onMounted(async () => {
 
       <!-- ─── Step 1: 규칙 관리 ─────────────────────────────── -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
+        <!-- 유의어 점검 Step 1과 같은 배치. 좁은 화면에서는 제목 아래로 단추가 쌓인다 -->
+        <div class="flex flex-col gap-3 mb-6 md:flex-row md:items-start md:justify-between md:gap-4">
+          <div>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 텍스트 치환 규칙</h3>
+            <p class="text-base text-ink-4 m-0">찾아 바꿀 텍스트 규칙을 관리합니다. <u>우선순위 숫자가 작은 규칙부터 먼저 실행</u>됩니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button"
+                class="btn-secondary"
+                @click="showAddForm = !showAddForm"
+            >
+              <Plus :size="15"/>
+              규칙 추가
+            </button>
+            <button type="button"
+                class="btn-secondary relative"
+                :disabled="isUpdatingRules"
+                title="새로 추가된 기본 규칙을 반영합니다"
+                @click="onApplyRuleUpdate"
+            >
+              <span v-if="ruleStore.needsRuleUpdate"
+                    class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
+              <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingRules }"/>
+              기본 규칙 갱신
+            </button>
+          </div>
+        </div>
         <div v-if="exportMsg" :role="exportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="exportMsg.ok ? 'msg-success' : 'msg-error'">{{ exportMsg.text }}</div>
 
         <div class="card">
-          <div class="flex items-center justify-between mb-3">
+          <div class="mb-3">
             <span class="text-lg font-semibold text-ink-4">치환 규칙 목록</span>
-            <div class="flex items-center gap-2">
-              <button type="button"
-                  class="btn-secondary relative"
-                  :disabled="isUpdatingRules"
-                  title="새로 추가된 기본 규칙을 반영합니다"
-                  @click="onApplyRuleUpdate"
-              >
-                <span v-if="ruleStore.needsRuleUpdate"
-                      class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
-                <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingRules }"/>
-                기본 규칙 갱신
-              </button>
-              <button type="button"
-                  class="btn-secondary"
-                  @click="showAddForm = !showAddForm"
-              >
-                <Plus :size="14"/>
-                규칙 추가
-              </button>
-            </div>
           </div>
 
           <!-- 추가 폼 -->

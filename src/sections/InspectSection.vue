@@ -456,8 +456,54 @@ onMounted(() => {
 
       <!-- ─── Step 1: 유의어 그룹 관리 ─────────────────────── -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+        <!-- 좁은 화면에서는 제목 아래로 단추가 쌓인다 -->
+        <div class="flex flex-col gap-3 mb-6 md:flex-row md:items-start md:justify-between md:gap-4">
+          <div>
+            <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 유의어 관리</h3>
+            <p class="text-base text-ink-4 m-0">학교생활기록부 점검에 사용할 유의어 그룹과 검색 대상 단어를 관리합니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button"
+                class="btn-secondary"
+                :disabled="store.loading || !!store.error"
+                @click="showAddGroup = true"
+            >
+              <Plus :size="15"/>
+              그룹 추가
+            </button>
+            <button type="button"
+                class="btn-secondary relative"
+                :disabled="isUpdatingSynonyms || store.loading"
+                title="새로 추가된 기본 유의어 그룹을 반영합니다"
+                @click="onApplySynonymUpdate"
+            >
+              <span v-if="store.needsSynonymUpdate"
+                    class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
+              <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingSynonyms }"/>
+              기본 유의어 갱신
+            </button>
+          </div>
+        </div>
+        <!-- 새 그룹 입력(단추는 제목 오른쪽). 목록이 길어도 눈에 띄게 목록 위에 연다 -->
+        <div v-if="showAddGroup" class="mb-4">
+          <div class="flex gap-2 items-center">
+            <input
+                v-model="newGroupName"
+                class="ui-input flex-1 w-auto"
+                aria-label="새 그룹 이름"
+                placeholder="새 그룹 이름"
+                @keydown.enter="submitNewGroup"
+                @keydown.esc="showAddGroup = false; addGroupError = ''"
+                autofocus
+            />
+            <button type="button" class="btn-primary" @click="submitNewGroup">
+              <Plus :size="13"/>
+              생성
+            </button>
+            <button type="button" class="btn-secondary" @click="showAddGroup = false; addGroupError = ''">취소</button>
+          </div>
+          <p v-if="addGroupError" role="alert" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
+        </div>
         <div v-if="groupExportMsg" :role="groupExportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="groupExportMsg.ok ? 'msg-success' : 'msg-error'">{{ groupExportMsg.text }}</div>
 
         <!-- 로딩 -->
@@ -566,55 +612,6 @@ onMounted(() => {
                 </div>
               </details>
 
-            </div>
-          </div>
-
-          <!-- 그룹 추가 -->
-          <div class="mt-1">
-            <template v-if="showAddGroup">
-              <div class="flex gap-2 items-center">
-                <input
-                    v-model="newGroupName"
-                    class="ui-input flex-1 w-auto"
-                    aria-label="새 그룹 이름"
-                    placeholder="새 그룹 이름"
-                    @keydown.enter="submitNewGroup"
-                    @keydown.esc="showAddGroup = false; addGroupError = ''"
-                    autofocus
-                />
-                <button type="button"
-                    class="btn-primary"
-                    @click="submitNewGroup"
-                >
-                  <Plus :size="13"/>
-                  생성
-                </button>
-                <button type="button"
-                    class="btn-secondary"
-                    @click="showAddGroup = false; addGroupError = ''"
-                >취소</button>
-              </div>
-              <p v-if="addGroupError" role="alert" class="text-base text-red m-0 mt-1.5">{{ addGroupError }}</p>
-            </template>
-            <div v-else class="flex items-center gap-2">
-              <button type="button"
-                  class="btn-secondary"
-                  @click="showAddGroup = true"
-              >
-                <Plus :size="15"/>
-                그룹 추가
-              </button>
-              <button type="button"
-                  class="btn-secondary relative"
-                  :disabled="isUpdatingSynonyms"
-                  title="새로 추가된 기본 유의어 그룹을 반영합니다"
-                  @click="onApplySynonymUpdate"
-              >
-                <span v-if="store.needsSynonymUpdate"
-                      class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue ring-2 ring-surface"/>
-                <RefreshCw :size="14" :class="{ 'animate-spin': isUpdatingSynonyms }"/>
-                기본 유의어 갱신
-              </button>
             </div>
           </div>
 
