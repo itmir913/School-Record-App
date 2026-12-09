@@ -207,7 +207,7 @@ const subjectExamples = [
             <span class="text-base text-ink-5 shrink-0">→</span>
             <span class="text-base text-ink-3">자율활동 · 동아리활동 · 진로활동</span>
           </div>
-          <div class="w-px h-8 bg-line-2 shrink-0"/>
+          <div class="h-8 border-l border-line-2 shrink-0"/>
           <div class="flex items-center gap-2 flex-1 min-w-50">
             <!-- badge: 활동 정의 라벨 뱃지 --><span class="badge hue-activity hue-chip">활동 (Activity)</span>
             <span class="text-base text-ink-5 shrink-0">→</span>
@@ -260,7 +260,7 @@ const subjectExamples = [
             <span class="text-base text-ink-5 shrink-0">→</span>
             <span class="text-base text-ink-3">세부능력 및 특기사항 (과목명)</span>
           </div>
-          <div class="w-px h-8 bg-line-2 shrink-0"/>
+          <div class="h-8 border-l border-line-2 shrink-0"/>
           <div class="flex items-center gap-2 flex-1 min-w-50">
             <!-- badge: 활동 정의 라벨 뱃지 --><span class="badge hue-activity hue-chip">활동 (Activity)</span>
             <span class="text-base text-ink-5 shrink-0">→</span>

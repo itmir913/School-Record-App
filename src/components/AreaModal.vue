@@ -146,7 +146,7 @@ function handleDelete() {
       </div>
 
       <!-- 구분선 -->
-      <div class="w-px bg-line shrink-0 mt-5 mb-6"/>
+      <div class="border-l border-line shrink-0 mt-5 mb-6"/>
 
       <!-- 우측: 활동 선택 -->
       <div class="flex flex-col flex-1 px-6 pt-5 pb-6 gap-4">

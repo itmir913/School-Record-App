@@ -124,6 +124,10 @@ pub fn save_area_impl(
 ///
 /// 같은 이름(`Area.name` UNIQUE)이 이미 있으면 건너뛴다. 사용자가 바꾼 바이트 수를
 /// 덮어쓰지 않기 위해서다. 목록 내용은 프론트엔드 상수(`src/data/defaultAreas.ts`)가 정한다.
+///
+/// 영역을 새로 만들었고 `activity`가 있으면 그 이름의 활동을 만들어 연결한다. 같은 이름의
+/// 활동이 이미 있으면 **만들지도 연결하지도 않는다** — 사용자가 쓰고 있는 활동을 기본 영역에
+/// 몰래 끌어오지 않기 위해서다(소유자 결정). 영역·활동·연결은 모두 한 트랜잭션이다.
 pub fn apply_default_areas_impl(
     conn: &Connection,
     areas: &[DefaultAreaInput],
@@ -134,12 +138,35 @@ pub fn apply_default_areas_impl(
     with_transaction(conn, || {
         let mut added = 0;
         for area in areas {
-            added += conn
+            let inserted = conn
                 .execute(
                     "INSERT OR IGNORE INTO Area (name, byte_limit) VALUES (?1, ?2)",
                     rusqlite::params![area.name, area.byte_limit],
                 )
                 .map_err(|e| e.to_string())?;
+            if inserted == 0 {
+                continue;
+            }
+            added += 1;
+            let area_id = conn.last_insert_rowid();
+            let Some(activity) = area.activity.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let created = conn
+                .execute(
+                    "INSERT OR IGNORE INTO Activity (name) VALUES (?1)",
+                    rusqlite::params![activity],
+                )
+                .map_err(|e| e.to_string())?;
+            if created == 0 {
+                continue;
+            }
+            let activity_id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)",
+                rusqlite::params![area_id, activity_id],
+            )
+            .map_err(|e| e.to_string())?;
         }
         Ok(added)
     })

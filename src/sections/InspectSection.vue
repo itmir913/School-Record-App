@@ -727,15 +727,6 @@ onActivated(() => {
               선택한 유의어 그룹에 해당하는 기록이 없습니다.
             </p>
           </div>
-          <button type="button" v-if="inspectResults.length > 0"
-                  class="btn-primary shrink-0"
-                  :disabled="exporting || inspectResults.length === 0"
-                  @click="exportToExcel"
-          >
-            <Loader2 v-if="exporting" :size="15" class="animate-spin"/>
-            <FileDown v-else :size="15"/>
-            {{ exporting ? '저장 중...' : 'Excel 내보내기' }}
-          </button>
         </div>
 
         <div v-if="exportError" role="alert" class="msg-error mb-3">{{ exportError }}</div>
@@ -790,7 +781,7 @@ onActivated(() => {
               <!-- relative가 필요하다. 안에 둔 sr-only가 position:absolute라, 담는 블록이
                    될 조상이 없으면 html을 기준으로 떠서 page-body의 overflow 클립을 벗어난다.
                    그러면 표 아래쪽 라벨들이 문서를 늘려 창 전체에 세로 스크롤이 생긴다. -->
-              <td colspan="6" class="relative pb-3 pt-1.5 px-3 align-top border-b border-raised">
+              <td colspan="6" class="relative pb-3 pt-1.5 px-3 align-top border-b border-line">
                 <!-- 내용이 먼저, 유의어 배지는 그 아래 줄이다. 좌우로 나누면 긴 문장이 폭을
                      빼앗겨 줄 수가 늘고, 배지가 한두 개뿐인 행에서는 오른쪽이 빈 여백이 된다.
                      눈에 보이는 라벨은 두지 않는다 — 왼쪽은 문장, 아래는 배지라 형태로 구별되고
@@ -857,6 +848,14 @@ onActivated(() => {
           <Loader2 v-if="searching" :size="16" class="animate-spin"/>
           <ScanSearch v-else :size="16"/>
           {{ searching ? '검색 중...' : '검색 시작' }}
+        </button>
+      </template>
+      <!-- 결과 단계: 같은 자리에 내보내기(체크리스트 내보내기와 같은 자리) -->
+      <template v-else-if="step === 4 && inspectResults.length > 0 && !exportResult" #action>
+        <button type="button" class="btn-primary" :disabled="exporting" @click="exportToExcel">
+          <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
+          <FileDown v-else :size="16"/>
+          {{ exporting ? '저장 중...' : 'Excel 내보내기' }}
         </button>
       </template>
     </WizardLayout>

@@ -242,10 +242,11 @@ html {
 .bg-base    { background-color: var(--c-base); }
 
 
+/* 배경 1px 블록이 아니라 테두리로 긋는다. 125% 같은 소수 배율에서 장치 픽셀 사이에 걸치면
+   배경은 두 픽셀로 번지지만(두 배 굵게 보임), 테두리는 장치 픽셀에 맞춰 그려진다. */
 .sidebar-divider {
-  height: 1px;
-  min-height: 1px;
-  background-color: var(--c-glass-edge);
+  height: 0;
+  border-top: 1px solid var(--c-glass-edge);
 }
 
 /* ── 창틀(TitleBar) ──────────────────────────────── */
@@ -764,6 +765,8 @@ input[type="password"]::-ms-clear {
   border-bottom-color: var(--c-focus);
   background-color: color-mix(in srgb, var(--c-blue) 8%, transparent);
 }
+/* 켜진 단추도 호버가 보여야 한다(위 :hover는 .is-on을 빼므로 따로). 파랑을 한 단계 진하게. */
+.toolbar-btn.is-on:hover:not(:disabled) { background-color: color-mix(in srgb, var(--c-blue) 14%, transparent); }
 .toolbar-btn:disabled { @apply opacity-50 cursor-not-allowed; }
 
 /* ── 공용 컨트롤 (src/components/ui) ──────────────────
@@ -792,6 +795,8 @@ input[type="password"]::-ms-clear {
   background-color: var(--c-ink-4); transition: transform 150ms ease, background-color 150ms ease;
 }
 .ui-switch[aria-checked="true"] { background-color: var(--c-blue); border-color: var(--c-blue); }
+/* 스위치에는 호버 규칙이 없었다. 켜짐·꺼짐 모두 한 단계 진하게. */
+.ui-switch:hover:not(:disabled) { filter: brightness(0.92); }
 .ui-switch[aria-checked="true"] .ui-switch-thumb { transform: translateX(16px); background-color: #fff; }
 .ui-switch--sm { width: 32px; height: 20px; }
 .ui-switch--sm .ui-switch-thumb { width: 14px; height: 14px; }

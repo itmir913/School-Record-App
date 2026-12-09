@@ -227,6 +227,9 @@ pub struct SynonymGroupFull {
 pub struct DefaultAreaInput {
     pub name: String,
     pub byte_limit: i64,
+    /// 영역과 함께 만들어 연결할 샘플 활동 이름. 없으면 영역만 만든다.
+    #[serde(default)]
+    pub activity: Option<String>,
 }
 
 #[derive(Deserialize)]

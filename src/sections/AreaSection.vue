@@ -35,12 +35,14 @@ const saving = ref(false)
 const defaultModalVisible = ref(false)
 const defaultAreaModalRef = ref(null)
 const existingAreaNames = computed(() => areaStore.areas.map((a) => a.name))
+const existingActivityNames = computed(() => activityStore.activities.map((a) => a.name))
 
 async function handleDefaultSaved(areas) {
   if (saving.value) return
   saving.value = true
   try {
     await areaStore.addDefaultAreas(areas)
+    await activityStore.fetchActivities()  // 함께 만든 샘플 활동을 활동 목록에 반영
     defaultModalVisible.value = false
   } catch (e) {
     defaultAreaModalRef.value?.setServerError(String(e))
@@ -212,6 +214,7 @@ async function handleStudentSaved(studentIds) {
           ref="defaultAreaModalRef"
           v-if="defaultModalVisible"
           :existing-names="existingAreaNames"
+          :existing-activity-names="existingActivityNames"
           :submitting="saving"
           @close="defaultModalVisible = false"
           @saved="handleDefaultSaved"
