@@ -60,15 +60,21 @@ body {
 
 /* ── 본문: 한 장 = 한 페이지 ── */
 .mm-page-wrap { overflow-y: auto; }
-.mm-page { max-width: 860px; margin: 0 auto; padding: 36px 48px 64px; }
+.mm-page { max-width: 1000px; margin: 0 auto; padding: 36px 48px 64px; }
 .mm-crumb { font-size: 1rem; color: var(--c-ink-5); margin-bottom: 8px; }
 .mm-page h1 { font-size: 2rem; line-height: 1.3; color: var(--c-ink); margin: 0 0 12px; letter-spacing: -.01em; }
 .mm-lead { font-size: 1.125rem; line-height: 1.8; color: var(--c-ink-3); margin: 0 0 28px; word-break: keep-all; }
 .mm-page h2 { font-size: 1.375rem; color: var(--c-ink); margin: 40px 0 12px; padding-top: 24px; border-top: 1px solid var(--c-line-soft); scroll-margin-top: 16px; }
 .mm-page h2 .n { color: var(--c-ink-5); margin-right: 8px; font-variant-numeric: tabular-nums; }
-.mm-page h3 { font-size: 1.125rem; color: var(--c-ink); margin: 24px 0 8px; }
+.mm-page h3 { font-size: 1.125rem; color: var(--c-ink); margin: 24px 0 8px; display: flex; align-items: center; gap: 10px; }
+/* 소제목(예: Windows 설치형) 앞의 불릿 */
+.mm-page h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c-ink); flex: none; }
 .mm-page p, .mm-page li { font-size: 1.0625rem; line-height: 1.85; word-break: keep-all; }
-.mm-page ol, .mm-page ul { padding-left: 1.4em; }
+.mm-page ol, .mm-page ul { padding-left: 1.4em; margin: 10px 0; }
+/* Tailwind 기본 스타일(preflight)이 목록 기호를 없앤다 — 본문 목록은 기호·번호를 되살린다. */
+.mm-page ul { list-style: disc; }
+.mm-page ol { list-style: decimal; }
+.mm-page li::marker { color: var(--c-ink-5); }
 .mm-page li + li { margin-top: 4px; }
 .mm-page b, .mm-page strong { color: var(--c-ink); }
 .mm-page a { color: var(--c-blue-2); }
@@ -91,8 +97,9 @@ kbd, .mm-ui { font-family: inherit; font-size: .95em; padding: 1px 8px; border-r
 .mm-card span { color: var(--c-ink-4); font-size: 1rem; line-height: 1.6; }
 
 /* 안내 상자: 팁 · 주의 */
-.mm-note { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; margin: 16px 0; border: 1px solid; }
-.mm-note > b { white-space: nowrap; }
+/* 라벨(팁·주의)은 본문 첫 줄의 기준선에 맞춘다 — 여러 줄이어도 첫 줄 옆에 선다. */
+.mm-note { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; border-radius: 12px; margin: 16px 0; border: 1px solid; }
+.mm-note > b { white-space: nowrap; font-size: 1.0625rem; line-height: 1.85; }
 .mm-note p { margin: 0; }
 .mm-tip  { background: color-mix(in srgb, var(--c-blue) 7%, transparent); border-color: color-mix(in srgb, var(--c-blue) 30%, transparent); }
 .mm-tip > b { color: var(--c-blue-2); }
@@ -134,3 +141,5 @@ kbd, .mm-ui { font-family: inherit; font-size: .95em; padding: 1px 8px; border-r
 .mm-ptoc h1 { font-size: 1.75rem; color: var(--c-ink); }
 .mm-ptoc .p { font-weight: 700; margin: 18px 0 6px; font-size: 1.125rem; }
 .mm-ptoc .c { display: flex; gap: 10px; padding: 4px 0; font-size: 1.0625rem; border-bottom: 1px dotted #bbb; }
+/* 본문 속 앱 아이콘 단추(예: 전체 기록 보기의 눈 아이콘). 글자 높이에 맞춰 가운데 정렬한다. */
+.mm-ic { display: inline-flex; align-items: center; justify-content: center; padding: 3px 6px; vertical-align: -3px; }

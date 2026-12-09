@@ -99,8 +99,11 @@ async function openManual() {
   new WebviewWindow('manual', {
     url: '/manual.html',
     title: '사용 매뉴얼 — All-in-One 학교생활기록부 에디터',
-    width: 1200,
-    height: 800,
+    // 앱 창(tauri.conf.json의 windows[0])과 같은 크기. 설정 파일에 두면 앱 시작 때 같이 열려 여기서 만든다.
+    width: 1360,
+    height: 720,
+    minWidth: 900,
+    minHeight: 600,
     resizable: true,
     center: true,
   })
