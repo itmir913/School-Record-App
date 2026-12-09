@@ -17,6 +17,9 @@
 import {spawnSync} from 'node:child_process'
 import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {writeFileSync} from 'node:fs'
+import {releaseNotesMarkdown} from './release-notes.mjs'
 import {installerName, writeLatestJson} from './latest-json.mjs'
 
 const REPO = 'itmir913/School-Record-App'
@@ -51,6 +54,13 @@ const version = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).ve
 if (!capture('gh', ['--version']).ok) fail('gh(GitHub CLI)가 없습니다.')
 if (capture('git', ['status', '--porcelain', '--untracked-files=no']).out) {
   fail('커밋하지 않은 변경이 있습니다. 올린 파일과 태그의 커밋이 어긋나지 않게 먼저 커밋해 주세요.')
+}
+// 릴리스 본문은 앱의 릴리즈 노트에서 만든다(워크플로와 같다). 노트가 없으면 굽기 전에 멈춘다.
+const notesFile = join(tmpdir(), 'school-record-app-release-notes-' + version + '.md')
+try {
+  writeFileSync(notesFile, await releaseNotesMarkdown(version))
+} catch (e) {
+  fail(e.message)
 }
 const sha = capture('git', ['rev-parse', 'HEAD']).out
 // gh는 태그를 원격 저장소의 커밋에 만든다. 지금 커밋이 원격에 없으면 태그를 못 만든다.
@@ -97,7 +107,7 @@ try {
 // ── 올리기 ─────────────────────────────────────────────
 const files = readdirSync(out).map(f => `"${join(out, f)}"`)
 run('gh', ['release', 'create', version, '--repo', REPO, '--target', sha, '--title', version,
-  '--notes', '"See the assets to download this version and install."',
+  '--notes-file', '"' + notesFile + '"',
   prerelease ? '--prerelease' : '--draft', ...files])
 
 console.log(`\n릴리스 ${version}을 ${prerelease ? '공개 프리릴리스' : '초안'}로 올렸습니다.`)

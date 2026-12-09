@@ -76,3 +76,12 @@ describe('RELEASE_NOTES 구조 무결성', () => {
     expect(new Set(versions).size).toBe(versions.length)
   })
 })
+
+// 릴리스 본문(scripts/release-notes.mjs)과 새 소식 창이 이 노트를 쓴다. 버전만 올리고 노트를
+// 빠뜨리면 배포 워크플로가 실패하므로, 태그를 달기 전에 ci에서 먼저 잡는다.
+describe('현재 앱 버전', () => {
+  it('tauri.conf.json의 버전에 해당하는 노트가 맨 앞에 있다', async () => {
+    const { default: conf } = await import('../../src-tauri/tauri.conf.json')
+    expect(RELEASE_NOTES[0].version).toBe(conf.version)
+  })
+})

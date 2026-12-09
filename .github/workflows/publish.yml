@@ -52,6 +52,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # 릴리스 본문을 src/data/releaseNotes.ts에서 만든다(scripts/release-notes.mjs). .ts를 바로 읽으려면 Node 23.6+.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: get version
         id: version
         run: |
@@ -72,6 +77,11 @@ jobs:
         # 묶여 있지 않으면 여기서 실패해 초안조차 만들지 않는다.
         run: node scripts/latest-json.mjs "${{ steps.version.outputs.VERSION }}" "${{ github.repository }}" artifacts
 
+      # 앱의 새 소식 창과 같은 글이 릴리스 본문이 된다. 그 버전의 노트가 없으면 여기서 멈춘다 —
+      # 본문 없는 릴리스는 만들지 않는다.
+      - name: write release notes
+        run: node scripts/release-notes.mjs "${{ steps.version.outputs.VERSION }}" release-notes.md
+
       - name: create draft release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,6 +89,6 @@ jobs:
           VERSION="${{ steps.version.outputs.VERSION }}"
           gh release create "$VERSION" \
             --title "$VERSION" \
-            --notes "See the assets to download this version and install." \
+            --notes-file release-notes.md \
             --draft \
             artifacts/*
