@@ -1,0 +1,145 @@
+/* 사용 설명서 창(#57). 색은 앱의 토큰(style.css의 --c-*)만 쓴다 — 테마가 앱과 같이 바뀐다. */
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Pretendard Variable", Pretendard, sans-serif; color: var(--c-ink-2);
+  background:
+    radial-gradient(1200px 600px at 0% 0%, color-mix(in srgb, var(--c-blue) 9%, transparent), transparent 60%),
+    radial-gradient(900px 500px at 100% 100%, color-mix(in srgb, #8b5cf6 7%, transparent), transparent 60%),
+    var(--c-base);
+}
+.mm { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+
+/* ── 상단 막대: 목차 토글 · 제목 · 찾기 · 이전/다음 · 테마 · 인쇄 ── */
+.mm-top {
+  display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  background: var(--c-glass-soft); backdrop-filter: var(--c-glass-blur);
+  border-bottom: 1px solid var(--c-glass-edge);
+}
+.mm-title { font-size: 1.125rem; font-weight: 700; color: var(--c-ink); white-space: nowrap; flex-shrink: 0; }
+.mm-sub { font-size: 1rem; color: var(--c-ink-4); white-space: nowrap; }
+.mm-search {
+  margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 360px;
+  height: 38px; padding: 0 12px; border-radius: var(--radius-btn, 10px);
+  background: var(--c-ctl-bg); border: 1px solid var(--c-ctl-border); color: var(--c-ink-4); font-size: 1rem;
+}
+.mm-search input { all: unset; flex: 1; min-width: 0; color: var(--c-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-search input::placeholder { color: var(--c-ink-5); }
+.mm-search-ic { flex: none; }
+.mm-top .titlebar-ic { flex-shrink: 0; }
+.mm-top .titlebar-ic:disabled { opacity: .45; cursor: default; }
+.mm-top .titlebar-ic:disabled:hover { background: none; color: var(--c-ink-4); }
+/* 좁아지면 부제부터 숨기고, 찾기 칸은 줄어들되 남는다. */
+@media (max-width: 1180px) { .mm-sub { display: none; } }
+
+.mm-main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+.mm-main.toc-hidden { grid-template-columns: 0 1fr; }
+.mm-main.toc-hidden .mm-toc { visibility: hidden; }
+@media (max-width: 900px) { .mm-main { grid-template-columns: 240px 1fr; } }
+
+/* ── 왼쪽 목차(위키형): 부 → 장, 펼친 장 아래 절 ── */
+.mm-toc {
+  overflow-y: auto; padding: 14px 10px 24px; border-right: 1px solid var(--c-glass-edge);
+  background: var(--c-glass-soft); backdrop-filter: var(--c-glass-blur);
+}
+.mm-empty { color: var(--c-ink-4); padding: 10px; font-size: 1rem; }
+.mm-part { font-size: 1rem; font-weight: 700; color: var(--c-ink-4); padding: 14px 10px 6px; letter-spacing: .02em; }
+.mm-ch {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; font-family: inherit;
+  padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--c-ink-3);
+  font-size: 1rem; cursor: pointer;
+}
+.mm-ch:hover { background: var(--c-glass-hover); color: var(--c-ink); }
+.mm-ch.is-on { background: color-mix(in srgb, var(--c-blue) 12%, transparent); color: var(--c-blue-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--c-blue); }
+.mm-ch.is-on:hover { background: color-mix(in srgb, var(--c-blue) 18%, transparent); }
+.mm-ch .n { min-width: 1.6em; color: var(--c-ink-5); font-variant-numeric: tabular-nums; }
+.mm-ch.is-on .n { color: inherit; }
+.mm-secs { margin: 2px 0 6px 28px; border-left: 1px solid var(--c-line-soft); }
+.mm-sec { display: block; padding: 5px 12px; font-size: 1rem; color: var(--c-ink-4); text-decoration: none; border-radius: 0 6px 6px 0; }
+.mm-sec:hover { color: var(--c-ink); background: var(--c-glass-hover); }
+.mm-sec.is-on { color: var(--c-blue-2); box-shadow: inset 2px 0 0 var(--c-blue); }
+
+/* ── 본문: 한 장 = 한 페이지 ── */
+.mm-page-wrap { overflow-y: auto; }
+.mm-page { max-width: 1000px; margin: 0 auto; padding: 36px 48px 64px; }
+.mm-crumb { font-size: 1rem; color: var(--c-ink-5); margin-bottom: 8px; }
+.mm-page h1 { font-size: 2rem; line-height: 1.3; color: var(--c-ink); margin: 0 0 12px; letter-spacing: -.01em; }
+.mm-lead { font-size: 1.125rem; line-height: 1.8; color: var(--c-ink-3); margin: 0 0 28px; word-break: keep-all; }
+.mm-page h2 { font-size: 1.375rem; color: var(--c-ink); margin: 40px 0 12px; padding-top: 24px; border-top: 1px solid var(--c-line-soft); scroll-margin-top: 16px; }
+.mm-page h2 .n { color: var(--c-ink-5); margin-right: 8px; font-variant-numeric: tabular-nums; }
+.mm-page h3 { font-size: 1.125rem; color: var(--c-ink); margin: 24px 0 8px; display: flex; align-items: center; gap: 10px; }
+/* 소제목(예: Windows 설치형) 앞의 불릿 */
+.mm-page h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c-ink); flex: none; }
+.mm-page p, .mm-page li { font-size: 1.0625rem; line-height: 1.85; word-break: keep-all; }
+.mm-page ol, .mm-page ul { padding-left: 1.4em; margin: 10px 0; }
+/* Tailwind 기본 스타일(preflight)이 목록 기호를 없앤다 — 본문 목록은 기호·번호를 되살린다. */
+.mm-page ul { list-style: disc; }
+.mm-page ol { list-style: decimal; }
+.mm-page li::marker { color: var(--c-ink-5); }
+.mm-page li + li { margin-top: 4px; }
+.mm-page b, .mm-page strong { color: var(--c-ink); }
+.mm-page a { color: var(--c-blue-2); }
+.mm-page code { font-size: .95em; padding: 1px 6px; border-radius: 6px; background: var(--c-glass-hover); color: var(--c-ink); word-break: break-all; }
+kbd, .mm-ui { font-family: inherit; font-size: .95em; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--c-ctl-border); background: var(--c-ctl-bg); color: var(--c-ink); white-space: nowrap; }
+
+/* 표 */
+.mm-page table { width: 100%; border-collapse: collapse; margin: 14px 0 18px; font-size: 1rem; }
+.mm-page th, .mm-page td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--c-line-soft); line-height: 1.7; word-break: keep-all; }
+.mm-page th { color: var(--c-ink-4); font-weight: 600; border-bottom-color: var(--c-line); white-space: nowrap; }
+.mm-page td:first-child { color: var(--c-ink); font-weight: 600; white-space: nowrap; }
+
+/* 요약 카드(이 장에서 할 일) */
+.mm-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0 0 8px; }
+.mm-card {
+  padding: 16px 18px; border-radius: 14px; background: var(--c-glass-soft); backdrop-filter: var(--c-glass-blur);
+  border: 1px solid var(--c-glass-edge); box-shadow: 0 1px 0 var(--c-glass-hi) inset;
+}
+.mm-card b { display: block; color: var(--c-ink); font-size: 1.0625rem; margin-bottom: 4px; }
+.mm-card span { color: var(--c-ink-4); font-size: 1rem; line-height: 1.6; }
+
+/* 안내 상자: 팁 · 주의 */
+/* 라벨(팁·주의)은 본문 첫 줄의 기준선에 맞춘다 — 여러 줄이어도 첫 줄 옆에 선다. */
+.mm-note { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; border-radius: 12px; margin: 16px 0; border: 1px solid; }
+.mm-note > b { white-space: nowrap; font-size: 1.0625rem; line-height: 1.85; }
+.mm-note p { margin: 0; }
+.mm-tip  { background: color-mix(in srgb, var(--c-blue) 7%, transparent); border-color: color-mix(in srgb, var(--c-blue) 30%, transparent); }
+.mm-tip > b { color: var(--c-blue-2); }
+.mm-warn { background: color-mix(in srgb, #d97706 8%, transparent); border-color: color-mix(in srgb, #d97706 35%, transparent); }
+.mm-warn > b { color: var(--c-amber, #b45309); }
+
+/* 페이지 끝: 이전/다음 장 */
+.mm-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+.mm-pager a {
+  display: block; padding: 14px 18px; border-radius: 12px; text-decoration: none; border: 1px solid var(--c-glass-edge);
+  background: var(--c-glass-soft); color: var(--c-ink);
+}
+.mm-pager a:hover { background: var(--c-glass-hover); }
+.mm-pager small { display: block; color: var(--c-ink-5); font-size: 1rem; margin-bottom: 2px; }
+.mm-pager .next { text-align: right; }
+
+/* ── 인쇄: 화면 UI는 숨기고 전체 장을 A4로 이어 찍는다. 테마와 무관하게 흰 종이·검은 글자 ── */
+.mm-print { display: none; }
+@page { size: A4; margin: 18mm 16mm 20mm; }
+@media print {
+  html, html[data-theme] {
+    --c-ink: #111; --c-ink-2: #222; --c-ink-3: #333; --c-ink-4: #555; --c-ink-5: #666;
+    --c-blue: #1d4ed8; --c-blue-2: #1e40af; --c-line: #bbb; --c-line-soft: #ddd;
+    --c-glass-soft: #fff; --c-glass-edge: #ccc; --c-glass-hover: #f1f5f9; --c-ctl-bg: #fff; --c-ctl-border: #bbb;
+  }
+  html, body { height: auto; background: #fff !important; }
+  .mm { display: none !important; }
+  .mm-print { display: block; }
+  .mm-print .mm-page { max-width: none; padding: 0; }
+  .mm-print > section + section { break-before: page; }
+  .mm-print h2, .mm-print h3 { break-after: avoid; }
+  .mm-print .mm-note, .mm-print .mm-card, .mm-print tr { break-inside: avoid; }
+  .mm-print .mm-card { backdrop-filter: none; }
+  .mm-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.mm-cover { height: 240mm; display: flex; flex-direction: column; justify-content: center; }
+.mm-cover h1 { font-size: 2.5rem; margin: 0 0 12px; color: var(--c-ink); }
+.mm-cover p { font-size: 1.25rem; color: var(--c-ink-4); margin: 0; }
+.mm-ptoc h1 { font-size: 1.75rem; color: var(--c-ink); }
+.mm-ptoc .p { font-weight: 700; margin: 18px 0 6px; font-size: 1.125rem; }
+.mm-ptoc .c { display: flex; gap: 10px; padding: 4px 0; font-size: 1.0625rem; border-bottom: 1px dotted #bbb; }
+/* 본문 속 앱 아이콘 단추(예: 전체 기록 보기의 눈 아이콘). 글자 높이에 맞춰 가운데 정렬한다. */
+.mm-ic { display: inline-flex; align-items: center; justify-content: center; padding: 3px 6px; vertical-align: -3px; }
