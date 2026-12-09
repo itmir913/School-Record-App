@@ -99,8 +99,8 @@ async function openManual() {
   new WebviewWindow('manual', {
     url: '/manual.html',
     title: '사용 매뉴얼 — All-in-One 학교생활기록부 에디터',
-    width: 960,
-    height: 720,
+    width: 1200,
+    height: 800,
     resizable: true,
     center: true,
   })

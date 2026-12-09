@@ -5,8 +5,7 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {matches, RETIRED_WORDS, retiredIn} from './retired-words'
 
-// 새 장 파일(src/manual/chapters)이 생기기 전까지는 지금 매뉴얼을 본다.
-const CHAPTER_DIR = join(__dirname, '../../public/manual/sections')
+const CHAPTER_DIR = join(__dirname, 'chapters')
 
 /**
  * 장 파일에서 사람이 읽는 본문만 남긴다. 빼는 것: HTML 주석, 태그, 그리고 **앱 화면의 이름표를
@@ -39,6 +38,7 @@ describe('인용 제거', () => {
 
 describe('매뉴얼 본문', () => {
   const files = existsSync(CHAPTER_DIR) ? readdirSync(CHAPTER_DIR).filter((f) => f.endsWith('.html')) : []
+  it('장 파일이 있다(경로가 바뀌면 검사가 조용히 비지 않게)', () => expect(files).not.toEqual([]))
   for (const file of files) {
     it(file, () => {
       const found = proseOf(readFileSync(join(CHAPTER_DIR, file), 'utf8'))
