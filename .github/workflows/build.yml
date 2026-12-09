@@ -77,7 +77,13 @@ jobs:
         # audit은 Dependabot이 맡으므로 릴리스 결과와 묶지 않는다.
         run: npm ci --no-audit
 
+      # **업데이터 서명(#80).** Windows는 `tauri.windows.conf.json`의 createUpdaterArtifacts 때문에
+      # 설치 파일 옆에 `.sig`를 만들고, 키가 없으면 빌드가 실패한다. 키를 잃으면 이미 설치된
+      # 앱에 업데이트를 보낼 수 없다 — 시크릿과 별도로 소유자가 보관한다.
+      # 키는 비밀번호 없이 만들었다(소유자 결정). 비밀번호를 걸면 TAURI_SIGNING_PRIVATE_KEY_PASSWORD도 넘길 것.
       - name: build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npm run build -- ${{ matrix.build_args }}
 
       # **`--no-bundle` 포터블은 `bundle/` 밑에 없다.** 번들 과정을 건너뛰므로
@@ -105,6 +111,18 @@ jobs:
           VERSION=${{ steps.version.outputs.VERSION }}
           SRC=$(ls "${{ matrix.bundle_path }}"/*.${{ matrix.artifact_ext }} | head -1)
           cp "$SRC" "school-record-app-${VERSION}-${{ matrix.artifact_name }}-setup.${{ matrix.artifact_ext }}"
+
+      # 업데이터는 압축하지 않은 설치 파일과 그 서명을 받는다. 서명은 바이트에 대한 것이라
+      # 이름만 바꾼 사본에도 그대로 맞는다. `latest.json`은 publish가 이 둘로 만든다.
+      - name: stage updater files (Windows only)
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          SRC=$(ls "${{ matrix.bundle_path }}"/*.exe | head -1)
+          mkdir updater
+          cp "$SRC" "updater/school-record-app-${VERSION}-windows-x64-setup.exe"
+          cp "$SRC.sig" "updater/school-record-app-${VERSION}-windows-x64-setup.exe.sig"
 
       - name: rename portable artifact (Windows only)
         if: matrix.platform == 'windows-latest'
@@ -155,3 +173,11 @@ jobs:
           retention-days: 7
           name: windows-x64-portable
           path: school-record-app-${{ steps.version.outputs.VERSION }}-windows-x64-portable.zip
+
+      - name: upload updater artifact (Windows only)
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: windows-x64-updater
+          path: updater/

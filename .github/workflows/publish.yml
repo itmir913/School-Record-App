@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
+    # 업데이터 서명 키(TAURI_SIGNING_PRIVATE_KEY)를 넘긴다. 재사용 워크플로는 명시하지 않으면 시크릿을 받지 못한다.
+    secrets: inherit
 
   # 태그 확인과 `build.yml`(관문 포함)을 기다린다. 재사용 워크플로는 안의 잡이 모두
   # 성공해야 성공이므로, 관문이 빨가면 릴리스는 나가지 않는다.
@@ -61,6 +63,14 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      # **자동 업데이트 메타데이터(#80).** 설치된 앱은 `releases/latest/download/latest.json`을 본다.
+      # 초안은 "latest"가 아니므로, 소유자가 초안을 공개하기 전에는 아무 설치본도 업데이트를 받지 않는다.
+      # url은 이 릴리즈에 함께 올라가는 압축하지 않은 설치 파일을 가리킨다.
+      - name: write latest.json
+        # 정의는 scripts/latest-json.mjs 하나다(로컬 npm run release와 공용). 서명에 버전이
+        # 묶여 있지 않으면 여기서 실패해 초안조차 만들지 않는다.
+        run: node scripts/latest-json.mjs "${{ steps.version.outputs.VERSION }}" "${{ github.repository }}" artifacts
 
       - name: create draft release
         env:

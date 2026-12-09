@@ -13,7 +13,8 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "node scripts/build.mjs",
+    "release": "node scripts/release.mjs",
     "ci": "npm run test:rust && npm run test:ts",
     "vite:dev": "vite",
     "vite:build": "vite build",

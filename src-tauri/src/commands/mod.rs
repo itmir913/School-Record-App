@@ -12,6 +12,7 @@ pub mod snapshot;
 pub mod student;
 pub mod similarity;
 pub mod synonym;
+pub mod update;
 
 pub use activity::*;
 pub use area::*;
@@ -27,3 +28,4 @@ pub use snapshot::*;
 pub use student::*;
 pub use similarity::*;
 pub use synonym::*;
+pub use update::*;

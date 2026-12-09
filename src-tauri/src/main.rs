@@ -20,6 +20,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(DbState(Mutex::new(None)))
         .manage(DbPathState(Mutex::new(None)))
         .manage(Mutex::new(ReplaceCache {
@@ -27,6 +28,7 @@ fn main() {
             entries: HashMap::new(),
         }))
         .manage(CryptoStateHandle::new(CryptoState { key: None }))
+        .manage(commands::update::PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             new_project,
             open_project,
@@ -96,6 +98,9 @@ fn main() {
             disable_encryption,
             change_encryption_password,
             retry_encryption_purge,
+            can_auto_update,
+            fetch_app_update,
+            install_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
