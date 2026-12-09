@@ -2,6 +2,7 @@
 import {ref, watch} from 'vue'
 import {AlertTriangle, Trash2} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
+import {isValidIdentityPart} from '../services/studentId'
 
 const props = defineProps({
   mode: {type: String, default: 'add'}, // 'add' | 'edit'
@@ -32,15 +33,15 @@ watch(
 )
 
 function validate() {
-  if (!grade.value || isNaN(Number(grade.value)) || Number(grade.value) < 1) {
+  if (!isValidIdentityPart(Number(grade.value))) {
     error.value = '올바른 학년을 입력해주세요.'
     return false
   }
-  if (!classNum.value || isNaN(Number(classNum.value)) || Number(classNum.value) < 1) {
+  if (!isValidIdentityPart(Number(classNum.value))) {
     error.value = '올바른 반을 입력해주세요.'
     return false
   }
-  if (!number.value || isNaN(Number(number.value)) || Number(number.value) < 1) {
+  if (!isValidIdentityPart(Number(number.value))) {
     error.value = '올바른 번호를 입력해주세요.'
     return false
   }

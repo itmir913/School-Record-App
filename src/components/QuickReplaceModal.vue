@@ -37,7 +37,8 @@ const activityMap = computed(() => {
   return m
 })
 
-const canSearch  = computed(() => searchText.value.length > 0)
+// 공백만으로는 찾지 않는다 — 백엔드(bulk_quick_replace)가 거절하므로, 미리보기를 보여 준 뒤 바꾸기에서 실패하지 않게 여기서 막는다.
+const canSearch  = computed(() => searchText.value.trim().length > 0)
 const hasPreview = computed(() => committedSearch.value.length > 0)
 
 // 매칭 여부만 판단 — committedSearch가 바뀔 때만 재계산

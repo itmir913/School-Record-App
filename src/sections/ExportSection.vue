@@ -136,44 +136,26 @@ async function doExport() {
 
   try {
     const {activities, students, records} = gridData.value
+    // 머리글과 행을 배열로 만든다. 활동 이름을 객체 키로 쓰면 숫자뿐인 이름('2025')이 맨 앞으로
+    // 가고, '학년'·'이름' 같은 이름은 고정 열을 덮어쓴다.
+    const content = (s, a) => normalizeContent(records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? '')
+    const ident = s => [s.grade, s.class_num, s.number, s.name]
+    const IDENT_HEADERS = ['학년', '반', '번호', '이름']
+    let headers
     let rows
 
     if (exportType.value === 'A') {
-      rows = students.flatMap(s =>
-          activities.map(a => ({
-            학년: s.grade,
-            반: s.class_num,
-            번호: s.number,
-            이름: s.name,
-            활동명: a.name,
-            활동내용: normalizeContent(records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? ''),
-          }))
-      )
+      headers = [...IDENT_HEADERS, '활동명', '활동내용']
+      rows = students.flatMap(s => activities.map(a => [...ident(s), a.name, content(s, a)]))
     } else if (exportType.value === 'B') {
-      rows = students.map(s => ({
-        학년: s.grade,
-        반: s.class_num,
-        번호: s.number,
-        이름: s.name,
-        ...Object.fromEntries(
-            activities.map(a => [
-              a.name,
-              normalizeContent(records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? ''),
-            ])
-        ),
-      }))
+      headers = [...IDENT_HEADERS, ...activities.map(a => a.name)]
+      rows = students.map(s => [...ident(s), ...activities.map(a => content(s, a))])
     } else {
-      const areaCol = selectedArea.value?.name ?? '영역'
-      rows = students.map(s => ({
-        학년: s.grade,
-        반: s.class_num,
-        번호: s.number,
-        이름: s.name,
-        [areaCol]: activities
-            .map(a => normalizeContent(records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? ''))
-            .filter(c => c !== '')
-            .join(configStore.exportCSeparator),
-      }))
+      headers = [...IDENT_HEADERS, selectedArea.value?.name ?? '영역']
+      rows = students.map(s => [
+        ...ident(s),
+        activities.map(a => content(s, a)).filter(c => c !== '').join(configStore.exportCSeparator),
+      ])
     }
 
     const areaName = selectedArea.value?.name ?? '내보내기'
@@ -190,7 +172,7 @@ async function doExport() {
     const workbook = new Workbook()
     const worksheet = workbook.addWorksheet('기록')
     if (rows.length > 0) {
-      const headers = Object.keys(rows[0])
+
 
       // A~D열: 학년/반/번호/이름 (좁게), E열~: 내용 열 (넓게 + wrapText)
       const fixedWidths = [8, 8, 8, 12]
@@ -206,7 +188,7 @@ async function doExport() {
       headerRow.alignment = {vertical: 'middle', horizontal: 'center', wrapText: false}
 
       for (const row of rows) {
-        const excelRow = worksheet.addRow(headers.map(h => row[h]))
+        const excelRow = worksheet.addRow(row)
         excelRow.alignment = {vertical: 'top'}
         for (let col = fixedWidths.length + 1; col <= headers.length; col++) {
           excelRow.getCell(col).alignment = {vertical: 'top', wrapText: true}

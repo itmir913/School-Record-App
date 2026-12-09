@@ -5,7 +5,7 @@ import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Ca
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
-import {byteLength} from '../services/recordText'
+import {byteLength, joinActivityTexts, normalizeForJoin} from '../services/recordText'
 import CellHistoryModal from '../components/CellHistoryModal.vue'
 import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
@@ -403,10 +403,6 @@ function getCellContent(activityId, studentId) {
   return cellContent.get(cellKey(activityId, studentId)) ?? ''
 }
 
-function normalizeForCopy(str) {
-  return str.replace(/[\r\n]+/g, ' ').replace(/ {2,}/g, ' ').trim()
-}
-
 function getCellSavingState(activityId, studentId) {
   return savingState.value.get(cellKey(activityId, studentId))
 }
@@ -511,15 +507,19 @@ function isOverLimit(activityId, studentId) {
   return byteLength(content) > byteLimit.value
 }
 
+// [복사]와 합계 바이트가 같은 글을 쓴다(joinActivityTexts 참고).
+function joinedStudentRecord(studentId) {
+  return joinActivityTexts(
+    recordStore.gridData.activities.map(act => getCellContent(act.id, studentId)),
+    configStore.exportCSeparator ?? ' ',
+  )
+}
+
 const totalBytesCache = computed(() => {
   if (!recordStore.gridData) return new Map()
   const map = new Map()
   for (const student of recordStore.gridData.students) {
-    let total = 0
-    for (const act of recordStore.gridData.activities) {
-      total += byteLength(getCellContent(act.id, student.id))
-    }
-    map.set(student.id, total)
+    map.set(student.id, byteLength(joinedStudentRecord(student.id)))
   }
   return map
 })
@@ -561,7 +561,7 @@ function markCopied(setRef, key) {
 async function copyCell(activityId, studentId) {
   try {
     copyError.value = ''
-    await navigator.clipboard.writeText(normalizeForCopy(getCellContent(activityId, studentId)))
+    await navigator.clipboard.writeText(normalizeForJoin(getCellContent(activityId, studentId)))
     markCopied(copiedCells, cellKey(activityId, studentId))
   } catch (e) {
     // 조용히 넘기면 복사된 줄 알고 붙여넣기 때 빈 내용이 들어간다.
@@ -570,10 +570,7 @@ async function copyCell(activityId, studentId) {
 }
 
 async function copyStudentRecord(studentId) {
-  const joined = recordStore.gridData.activities
-    .map(act => normalizeForCopy(getCellContent(act.id, studentId)))
-    .filter(c => c !== '')
-    .join(configStore.exportCSeparator ?? ' ')
+  const joined = joinedStudentRecord(studentId)
   try {
     copyError.value = ''
     await navigator.clipboard.writeText(joined)

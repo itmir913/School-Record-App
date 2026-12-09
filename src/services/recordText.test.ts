@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { byteLength, extractTopic } from './recordText'
+import { byteLength, extractTopic, joinActivityTexts } from './recordText'
 
 describe('byteLength', () => {
   it('빈 값은 0', () => {
@@ -101,5 +101,17 @@ describe('extractTopic', () => {
 
   it('따옴표가 열리기만 하면 주제로 인정하지 않는다', () => {
     expect(extractTopic('‘닫히지 않은 인용 발표함.')).toBe('‘닫히지 않은 인용 발표함.')
+  })
+})
+
+describe('joinActivityTexts', () => {
+  it('빈 칸은 건너뛰고 구분자로 잇는다 — 합계 바이트에 구분자가 들어간다', () => {
+    const joined = joinActivityTexts(['가'.repeat(250), '', '가'.repeat(250)], ' ')
+    expect(joined).toBe('가'.repeat(250) + ' ' + '가'.repeat(250))
+    expect(byteLength(joined)).toBe(1501)
+  })
+
+  it('칸 안 줄바꿈과 연속 공백은 공백 하나로 정리한다', () => {
+    expect(joinActivityTexts([' 첫 줄\n둘째  줄 ', null, '끝'], '\n')).toBe('첫 줄 둘째 줄\n끝')
   })
 })

@@ -45,8 +45,8 @@ function validate() {
     error.value = '영역 이름을 입력해주세요.'
     return false
   }
-  if (!byteLimit.value || byteLimit.value <= 0) {
-    error.value = '바이트 수 제한은 1 이상이어야 합니다.'
+  if (!Number.isInteger(byteLimit.value) || byteLimit.value <= 0) {
+    error.value = '바이트 수 제한은 1 이상의 정수여야 합니다.'
     return false
   }
   return true

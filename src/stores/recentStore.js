@@ -109,6 +109,23 @@ export const useRecentStore = defineStore('recent', () => {
     persist()
   }
 
+  /**
+   * 목록에 있는 파일의 잠금(암호화) 표시만 바꾼다. 순서와 연 시각은 그대로 둔다.
+   * 설정에서 암호화를 켜거나 끈 직후 부른다 — 다음에 열 때까지 옛 표시가 남지 않게.
+   * 저장 실패는 화면 표시용 오류로만 남긴다(암호화 작업 자체는 이미 끝났다).
+   */
+  function setLocked(path, locked) {
+    const prev = items.value
+    if (!prev.some(it => it.path === path && it.locked !== locked)) return
+    items.value = prev.map(it => (it.path === path ? {...it, locked} : it))
+    try {
+      persist()
+    } catch (e) {
+      items.value = prev
+      error.value = `최근 파일 목록을 갱신하지 못했습니다: ${e}`
+    }
+  }
+
   /** 목록에서만 뺀다. 파일은 건드리지 않는다. */
   function remove(path) {
     const prev = items.value
@@ -147,5 +164,5 @@ export const useRecentStore = defineStore('recent', () => {
     }
   }
 
-  return {enabled, items, missing, error, load, refreshExistence, record, remove, clear, setEnabled}
+  return {enabled, items, missing, error, load, refreshExistence, record, setLocked, remove, clear, setEnabled}
 })

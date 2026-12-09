@@ -11,7 +11,8 @@ import BaseModal from './BaseModal.vue'
 import UiBytePie from './ui/UiBytePie.vue'
 import {useStudentStore} from '../stores/student'
 import {useAreaStore} from '../stores/area'
-import {byteLength} from '../services/recordText'
+import {byteLength, joinActivityTexts} from '../services/recordText'
+import {useConfigStore} from '../stores/configStore'
 
 const props = defineProps({
   /** 넘겨 볼 학생 목록(명단 순서). */
@@ -22,6 +23,7 @@ const emit = defineEmits(['close', 'navigate'])
 
 const studentStore = useStudentStore()
 const areaStore = useAreaStore()
+const configStore = useConfigStore()
 const index = ref(Math.max(0, props.students.findIndex(s => s.id === props.startId)))
 const current = computed(() => props.students[index.value])
 const bodyRef = ref(null)
@@ -57,7 +59,8 @@ onActivated(() => {
 /** 영역별 요약. 표시용 계산(작성 수·바이트)만 한다. */
 const areas = computed(() => (studentStore.overview?.areas ?? []).map(a => {
   const written = a.activities.filter(x => x.content?.trim()).length
-  const bytes = a.activities.reduce((n, x) => n + byteLength(x.content), 0)
+  // 기록 화면의 합계·[복사]와 같은 글로 센다(활동 구분자 포함, joinActivityTexts 참고).
+  const bytes = byteLength(joinActivityTexts(a.activities.map(x => x.content), configStore.exportCSeparator ?? ' '))
   const ratio = a.byte_limit ? bytes / a.byte_limit : null
   return {...a, written, bytes, ratio}
 }))
