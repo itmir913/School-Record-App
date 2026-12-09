@@ -810,3 +810,22 @@ fn test_phrase_variant_attached_to_its_phrase() {
     let marked: String = parts.iter().flat_map(|q| &q.segs).filter(|g| g.cluster == Some(1)).map(|g| g.text.as_str()).collect();
     assert_eq!(marked, v);
 }
+
+#[test]
+fn test_variant_used_by_two_students_is_not_its_own_row() {
+    // 변형을 두 학생이 같이 써도 따로 한 행이 되지 않고, 많이 쓴 원 표현의 변형으로 묶인다.
+    let s = "체육 대회 준비 과정에서 역할을 고르게 분담함";
+    let v = "체육 대회 준비 과정에서도 역할을 고르게 분담함";
+    let docs = vec![
+        doc_of(1, 1, &format!("{} {}", filler("abcdefghij", 6, 601), s)),
+        doc_of(2, 1, &format!("{} {}", s, filler("klmnopqrst", 6, 602))),
+        doc_of(3, 1, &format!("{} {}", s, filler("abcxyz", 6, 605))),
+        doc_of(4, 1, &format!("{} {}", filler("uvwxyz", 6, 603), v)),
+        doc_of(5, 1, &format!("{} {}", v, filler("qrstuv", 6, 604))),
+    ];
+    let r = analyze_scope(&docs);
+    let texts: Vec<&str> = r.phrases.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, vec![s]);
+    assert_eq!(r.phrases[0].records.len(), 3);
+    assert_eq!(r.phrases[0].variants.iter().map(|(d, _, _)| *d).collect::<Vec<_>>(), vec![3, 4]);
+}

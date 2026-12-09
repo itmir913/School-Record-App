@@ -34,7 +34,7 @@ pub const PHRASE_MIN_STUDENTS: usize = 2;
 /// 한 범위에서 돌려줄 반복 표현 수 상한(많이 쓴 순).
 pub const MAX_PHRASES_PER_SCOPE: usize = 50;
 /// 반복 표현의 변형: 글자 2-gram 코사인이 이 % 이상이면 같은 표현의 변형으로 묶는다.
-pub const PHRASE_VARIANT_MIN_PCT: u32 = 90;
+pub const PHRASE_VARIANT_MIN_PCT: u32 = 85;
 /// 한 shingle이 이 수보다 많은 기록에 나오면 연속 일치 후보 쌍을 만들 때 건너뛴다.
 /// 상투 표현 하나가 모든 쌍을 후보로 만들어 계산이 제곱으로 불어나는 것을 막는다. 그런 표현은
 /// 반복 표현 탭이 보여 주고, 진짜 복사라면 그 앞뒤 다른 shingle도 함께 겹치므로 run은 그쪽으로 잡힌다.
@@ -590,20 +590,28 @@ fn find_phrases(docs: &[Doc], prepared: &[Prepared], keys: &[Vec<u64>]) -> Vec<P
         .collect();
     // 많은 학생이 쓴 순, 같으면 긴 순. 이미 고른 표현 안에 들어 있는 후보는 뺀다(긴 쪽이 같은 수 이상이므로).
     scored.sort_by(|a, b| b.2.cmp(&a.2).then(b.0.len().cmp(&a.0.len())).then(a.0.cmp(&b.0)));
-    let mut kept: Vec<(Vec<u64>, Vec<usize>)> = Vec::new();
+    // (표현, 그것이 든 기록들, 원문의 글자 2-gram)
+    let mut kept: Vec<(Vec<u64>, Vec<usize>, Vec<u64>)> = Vec::new();
     for (c, ds, _) in scored {
         // 이미 고른 표현과 4어절 이상 겹치면 같은 문장의 다른 조각이다.
-        if kept.iter().any(|(kc, _)| c.windows(k).any(|w| find_all(kc, w).next().is_some())) {
+        if kept.iter().any(|(kc, _, _)| c.windows(k).any(|w| find_all(kc, w).next().is_some())) {
             continue;
         }
-        kept.push((c, ds));
+        // 이미 고른 표현의 변형이면 따로 세우지 않는다. 그 표현의 변형 찾기(`find_variants`)가
+        // 같은 기준(어절 수 ±1, 글자 2-gram 코사인)으로 이 기록들을 거둔다.
+        let p0 = find_all(&keys[ds[0]], &c).next().expect("센 기록에는 들어 있다");
+        let bg = char_bigrams(&span_text(&docs[ds[0]], &prepared[ds[0]].words, p0, p0 + c.len()));
+        if kept.iter().any(|(kc, _, kb)| kc.len().abs_diff(c.len()) <= 1 && overlap_cosine(&bg, kb).1 >= PHRASE_VARIANT_MIN_PCT) {
+            continue;
+        }
+        kept.push((c, ds, bg));
         if kept.len() >= MAX_PHRASES_PER_SCOPE {
             break;
         }
     }
 
     kept.into_iter()
-        .map(|(c, ds)| {
+        .map(|(c, ds, _)| {
             let d0 = ds[0];
             let p0 = find_all(&keys[d0], &c).next().expect("센 기록에는 들어 있다");
             let text = span_text(&docs[d0], &prepared[d0].words, p0, p0 + c.len());
