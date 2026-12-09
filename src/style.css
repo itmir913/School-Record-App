@@ -680,10 +680,11 @@ input[type="password"]::-ms-clear {
   box-shadow: var(--c-ctl-shadow);
   @apply transition-colors duration-150;
 }
-/* 포커스는 다른 컨트롤과 같은 2px 링. 테두리 색만 바꾸면 유리 위에서 잘 안 보인다. */
+/* 포커스는 다른 컨트롤과 같은 2px 링. 테두리 색만 바꾸면 유리 위에서 잘 안 보인다.
+ * 링을 테두리 위에 겹친다(-1px). 바깥으로 띄우면 테두리와 링이 틈을 두고 두 겹으로 보인다. */
 .ui-input:focus, .ui-input:focus-visible {
   outline: 2px solid var(--c-focus);
-  outline-offset: 1px;
+  outline-offset: -1px;
   border-color: var(--c-focus);
 }
 
