@@ -119,6 +119,7 @@ function commitThreshold(v) { sliderPos.value = v; threshold.value = v }
 function commitRun(v) { runPos.value = v; runMin.value = v }
 // 두 슬라이더를 같은 꼴로 그리기 위한 표. 순서가 곧 화면 순서다.
 // ⓘ 설명: 늘 보이는 문장 대신 물어볼 때만(마우스를 올리거나 키보드로 초점을 줄 때) 한 줄씩 보인다.
+const openHelp = ref(null) // 펼친 도움말의 기준 key(하나만)
 const HELP = {
   pct: '두 기록에 같은 표현이 얼마나 많은지입니다. 포함도와 코사인 중 하나라도 기준을 넘으면 보입니다.',
   run: '똑같은 글이 몇 어절 이어지는지입니다. 긴 기록 속에 한 문장을 그대로 가져온 경우를 잡습니다.',
@@ -201,10 +202,19 @@ const phrases = computed(() => {
   for (const sc of report.value?.scopes ?? []) for (const p of sc.phrases) {
     let row = byText.get(p.text)
     if (!row) byText.set(p.text, row = {text: p.text, recs: []})
-    for (const r of p.records) row.recs.push({...r, scope: sc})
+    for (const r of p.records) row.recs.push({...r, scope: sc, variant: null})
+    for (const r of p.variants ?? []) row.recs.push({...r, scope: sc})
   }
+  // 변형(조금 바꿔 쓴 기록)은 그대로 쓴 기록 뒤에 두고, 변형마다 쓴 학생 수를 센다.
+  const people = recs => new Set(recs.map(r => r.student.id)).size
   return [...byText.values()]
-      .map(p => ({...p, people: new Set(p.recs.map(r => r.student.id)).size}))
+      .map(p => {
+        const recs = [...p.recs.filter(r => r.variant == null), ...p.recs.filter(r => r.variant != null)]
+        const byVar = new Map()
+        for (const r of recs) if (r.variant != null) (byVar.get(r.variant) ?? byVar.set(r.variant, []).get(r.variant)).push(r)
+        const variants = [...byVar].map(([text, rs]) => ({text, people: people(rs)})).sort((a, b) => b.people - a.people)
+        return {...p, recs, variants, exactPeople: people(recs.filter(r => r.variant == null)), people: people(recs)}
+      })
       .sort((a, b) => b.people - a.people || b.recs.length - a.recs.length)
 })
 const selectedPhrase = ref(0)
@@ -437,7 +447,8 @@ onBeforeUnmount(() => sim.reset())
         <!-- 두 기준을 같은 꼴로: 이름 칸 폭을 고정해 두 슬라이더의 시작·끝이 세로로 맞는다 -->
         <section class="card px-5 py-4 flex flex-col gap-4">
           <div v-for="s in SLIDERS" :key="s.key" class="flex flex-wrap items-center gap-4">
-            <span class="sim-crit-label text-base font-semibold text-ink-2">{{ s.label }}<span class="sim-info" tabindex="0" role="img" :title="s.help" :aria-label="s.help"><Info :size="16" aria-hidden="true"/></span></span>
+            <span class="sim-crit-label text-base font-semibold text-ink-2">{{ s.label }}<button type="button" class="sim-info" :aria-expanded="openHelp === s.key" :aria-controls="`sim-help-${s.key}`"
+                    :aria-label="`${s.label} 도움말`" @click="openHelp = openHelp === s.key ? null : s.key"><Info :size="16" aria-hidden="true"/></button></span>
             <div class="flex-1 min-w-[240px] flex flex-col gap-1">
               <input :value="s.pos" @input="s.input(+$event.target.value)" @change="s.commit(+$event.target.value)" type="range"
                      :min="s.steps[0]" :max="s.steps.at(-1)" :step="s.step"
@@ -448,6 +459,8 @@ onBeforeUnmount(() => sim.reset())
                 <button v-for="t in s.steps" :key="t" type="button" class="sim-tick" :class="{'is-on': t === s.pos}" @click="s.commit(t)">{{ t }}{{ s.suffix }}</button>
               </div>
             </div>
+            <!-- (i)를 누르면 그 기준 아래에 한 줄 전체 폭으로 펼친다. 다시 누르면 닫힌다. -->
+            <p v-if="openHelp === s.key" :id="`sim-help-${s.key}`" class="sim-help basis-full m-0 text-base">{{ s.help }}</p>
           </div>
         </section>
 
@@ -569,7 +582,7 @@ onBeforeUnmount(() => sim.reset())
           <div v-else class="card overflow-hidden">
             <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
                     :aria-pressed="pi === selectedPhrase" @click="selectedPhrase = pi; revealPanel()">
-              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}</span>
+              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}<span v-if="p.variants.length" class="badge badge--amber sim-var-badge">변형 {{ p.variants.length }}</span></span>
               <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
             </button>
           </div>
@@ -578,6 +591,11 @@ onBeforeUnmount(() => sim.reset())
               <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="sim-mark">{{ currentPhrase.text }}</mark></span>
               <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ currentPhrase.people }}명</span>
             </div>
+            <!-- 변형이 있으면 그대로 쓴 인원과 변형별 인원을 나눠 적는다. 변형은 점선 밑줄로 기록 속 강조와 짝을 맞춘다. -->
+            <ul v-if="currentPhrase.variants.length" class="list-none m-0 px-5 pb-3 flex flex-col gap-1 bg-base text-base text-ink-4">
+              <li class="tabular-nums">그대로 {{ currentPhrase.exactPeople }}명</li>
+              <li v-for="v in currentPhrase.variants" :key="v.text">변형 · <span class="sim-var-text text-ink-2">{{ v.text }}</span> <span class="tabular-nums">{{ v.people }}명</span></li>
+            </ul>
             <div class="sim-entries">
               <article v-for="r in currentPhrase.recs" :key="r.scope.id + '|' + entryKey(r)" class="sim-entry px-5 py-4 flex flex-col gap-2">
                 <div class="flex items-center gap-3">
@@ -594,7 +612,7 @@ onBeforeUnmount(() => sim.reset())
                             :disabled="r.student.open_area_id == null"
                             :title="openTitle(r.student, p.activity_name)"
                             @click="openCell(r.student, p.activity_id)"><span class="act-jump-name">{{ p.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
-                    <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
+                    <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark" :class="{'sim-mark-var': s.cluster === 1}">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                   </template>
                 </p>
               </article>
@@ -668,7 +686,11 @@ onBeforeUnmount(() => sim.reset())
 /* 세 점수 열 폭의 합(3 + 3 + 3.75rem + 틈 2 × 0.5rem) */
 .sim-rep-slot { width: 10.75rem; display: flex; }
 /* 두 기준 슬라이더의 이름 칸: 긴 쪽("연속 일치 기준")에 맞춰 고정해 슬라이더 시작선을 맞춘다 */
-.sim-info { display: inline-flex; vertical-align: -2px; margin-left: 0.375rem; color: var(--c-ink-5); cursor: help; border-radius: 999px; }
+.sim-info { display: inline-flex; vertical-align: -2px; margin-left: 0.375rem; padding: 0; border: none; background: none; color: var(--c-ink-5); cursor: pointer; border-radius: 999px; }
+.sim-info[aria-expanded="true"] { color: var(--c-blue); }
+.sim-var-badge { margin-left: 0.5rem; vertical-align: 1px; }
+.sim-var-text, .sim-mark-var { text-decoration: underline dashed var(--c-amber, currentColor); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.sim-help { padding: 0.625rem 0.875rem; border-radius: var(--radius-btn); background: var(--c-glass-hover); color: var(--c-ink-3); line-height: 1.6; }
 .sim-info:hover, .sim-info:focus-visible { color: var(--c-ink-2); outline: none; }
 .sim-crit-label { width: 9rem; flex-shrink: 0; white-space: nowrap; }
 .sim-score--2 { color: var(--c-ink-4); font-weight: 500; }

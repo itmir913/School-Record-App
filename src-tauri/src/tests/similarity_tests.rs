@@ -789,3 +789,24 @@ fn test_phrase_is_one_row_not_overlapping_slices() {
     assert_eq!(texts, vec![s]);
     assert_eq!(r.phrases[0].records.len(), 3);
 }
+
+#[test]
+fn test_phrase_variant_attached_to_its_phrase() {
+    // 가운데 한 어절만 바꿔 쓴 기록은 4어절 조각을 하나도 그대로 나누지 않지만, 글자로는 거의 같아 변형으로 묶인다.
+    let s = "체육 대회 준비 과정에서 역할을 고르게 분담함";
+    let v = "체육 대회 준비 과정에서도 역할을 고르게 분담함";
+    let docs = vec![
+        doc_of(1, 1, &format!("{} {}", filler("abcdefghij", 6, 501), s)),
+        doc_of(2, 1, &format!("{} {}", s, filler("klmnopqrst", 6, 502))),
+        doc_of(3, 1, &format!("{} {}", filler("uvwxyz", 6, 503), v)),
+        doc_of(4, 1, &format!("{} 체육 대회 날 반 친구들과 응원가를 만들어 부름", filler("abcxyz", 6, 504))),
+    ];
+    let r = analyze_scope(&docs);
+    let p = r.phrases.iter().find(|p| p.text == s).expect("그대로 쓴 표현");
+    assert_eq!(p.records.len(), 2);
+    assert_eq!(p.variants.len(), 1, "다른 문장은 변형이 아니다");
+    let (d, parts, text) = &p.variants[0];
+    assert_eq!((*d, text.as_str()), (2, v));
+    let marked: String = parts.iter().flat_map(|q| &q.segs).filter(|g| g.cluster == Some(1)).map(|g| g.text.as_str()).collect();
+    assert_eq!(marked, v);
+}

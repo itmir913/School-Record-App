@@ -76,6 +76,15 @@ pub struct SimGroup {
 pub struct SimPhrase {
     pub text: String,
     pub records: Vec<SimEntry>,
+    /// 표현을 조금 바꿔 쓴 기록. `variant`는 그 기록에 쓰인 변형의 원문.
+    pub variants: Vec<SimVariant>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct SimVariant {
+    pub student: SimStudent,
+    pub parts: Vec<SimPart>,
+    pub variant: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -377,6 +386,11 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
             .map(|p| SimPhrase {
                 text: p.text,
                 records: p.records.into_iter().map(|(d, parts)| SimEntry { student: st(d), parts: to_parts(parts) }).collect(),
+                variants: p
+                    .variants
+                    .into_iter()
+                    .map(|(d, parts, variant)| SimVariant { student: st(d), parts: to_parts(parts), variant })
+                    .collect(),
             })
             .collect();
         scopes.push(SimScope {

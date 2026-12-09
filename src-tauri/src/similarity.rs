@@ -33,6 +33,8 @@ pub const PHRASE_MIN_WORDS: usize = 4;
 pub const PHRASE_MIN_STUDENTS: usize = 2;
 /// 한 범위에서 돌려줄 반복 표현 수 상한(많이 쓴 순).
 pub const MAX_PHRASES_PER_SCOPE: usize = 50;
+/// 반복 표현의 변형: 글자 2-gram 코사인이 이 % 이상이면 같은 표현의 변형으로 묶는다.
+pub const PHRASE_VARIANT_MIN_PCT: u32 = 90;
 /// 한 shingle이 이 수보다 많은 기록에 나오면 연속 일치 후보 쌍을 만들 때 건너뛴다.
 /// 상투 표현 하나가 모든 쌍을 후보로 만들어 계산이 제곱으로 불어나는 것을 막는다. 그런 표현은
 /// 반복 표현 탭이 보여 주고, 진짜 복사라면 그 앞뒤 다른 shingle도 함께 겹치므로 run은 그쪽으로 잡힌다.
@@ -92,6 +94,9 @@ pub struct Phrase {
     pub text: String,
     /// (기록 번호, 그 표현을 칠한 조각들). 표현이 든 기록마다 하나.
     pub records: Vec<(usize, Vec<MarkedPart>)>,
+    /// 표현을 그대로 쓰지 않고 조금 바꿔 쓴 기록: (기록 번호, 변형을 칠한 조각들, 첫 변형의 원문).
+    /// `records`에 든 기록은 여기 없다.
+    pub variants: Vec<(usize, Vec<MarkedPart>, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -616,9 +621,76 @@ fn find_phrases(docs: &[Doc], prepared: &[Prepared], keys: &[Vec<u64>]) -> Vec<P
                     (d, render(&docs[d], &prepared[d].words, &marks))
                 })
                 .collect();
-            Phrase { text, records }
+            let variants = find_variants(docs, prepared, keys, &c, &ds, &text);
+            Phrase { text, records, variants }
         })
         .collect()
+}
+
+/// 글자 2-gram(문자·숫자만, 소문자)의 정렬된 해시. 변형 판정용.
+fn char_bigrams(s: &str) -> Vec<u64> {
+    let cs: Vec<char> = s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    let mut v: Vec<u64> = cs.windows(2).map(|w| hash_of(&(w[0], w[1]))).collect();
+    v.sort_unstable();
+    v
+}
+
+/// 표현 `c`(원문 `text`)를 그대로 쓰지 않은 기록에서, 어절 수가 ±1 안이고 글자 2-gram 코사인이
+/// `PHRASE_VARIANT_MIN_PCT` 이상인 구간을 변형으로 찾는다. 한 기록 안에서는 겹치지 않게 앞에서부터 고른다.
+fn find_variants(
+    docs: &[Doc],
+    prepared: &[Prepared],
+    keys: &[Vec<u64>],
+    c: &[u64],
+    exact: &[usize],
+    text: &str,
+) -> Vec<(usize, Vec<MarkedPart>, String)> {
+    let main = char_bigrams(text);
+    let mut c_sorted = c.to_vec();
+    c_sorted.sort_unstable();
+    let l = c.len();
+    let (lo, hi) = (l.saturating_sub(1).max(PHRASE_MIN_WORDS), l + 1);
+    let mut out = Vec::new();
+    for (d, ks) in keys.iter().enumerate() {
+        if exact.contains(&d) {
+            continue;
+        }
+        let words = &prepared[d].words;
+        let mut marks: Vec<(Range, u32)> = Vec::new();
+        let mut first: Option<String> = None;
+        let mut i = 0;
+        while i < ks.len() {
+            let mut best: Option<(u32, usize, String)> = None;
+            for n in lo..=hi {
+                if i + n > ks.len() {
+                    break;
+                }
+                // 어절이 절반도 안 겹치면 글자를 볼 것도 없다(빠른 거름).
+                let mut w = ks[i..i + n].to_vec();
+                w.sort_unstable();
+                if multiset_intersection(&w, &c_sorted) * 2 < l {
+                    continue;
+                }
+                let t = span_text(&docs[d], words, i, i + n);
+                let score = overlap_cosine(&char_bigrams(&t), &main).1;
+                if score >= PHRASE_VARIANT_MIN_PCT && best.as_ref().map_or(true, |b| score > b.0) {
+                    best = Some((score, n, t));
+                }
+            }
+            match best {
+                Some((_, n, t)) => {
+                    first.get_or_insert(t);
+                    marks.push(((i, i + n), 1));
+                    i += n;
+                }
+                None => i += 1,
+            }
+        }
+        if let Some(t) = first {
+            out.push((d, render(&docs[d], words, &marks), t));
+        }
+    }
+    out
 }
 
 /// `hay`에서 `needle`이 시작하는 위치들.
