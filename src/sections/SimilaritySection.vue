@@ -449,7 +449,7 @@ onBeforeUnmount(() => sim.reset())
           <div v-for="s in SLIDERS" :key="s.key" class="flex flex-wrap items-center gap-4">
             <span class="sim-crit-label text-base font-semibold text-ink-2">{{ s.label }}<button type="button" class="sim-info" :aria-expanded="openHelp === s.key" :aria-controls="`sim-help-${s.key}`"
                     :aria-label="`${s.label} 도움말`" @click="openHelp = openHelp === s.key ? null : s.key"><Info :size="16" aria-hidden="true"/></button></span>
-            <div class="flex-1 min-w-[240px] flex flex-col gap-1">
+            <div class="flex-1 min-w-[240px] flex flex-col gap-1 pr-3">
               <input :value="s.pos" @input="s.input(+$event.target.value)" @change="s.commit(+$event.target.value)" type="range"
                      :min="s.steps[0]" :max="s.steps.at(-1)" :step="s.step"
                      :list="`sim-ticks-${s.key}`" class="sim-range w-full" :aria-label="s.label">
@@ -582,7 +582,7 @@ onBeforeUnmount(() => sim.reset())
           <div v-else class="card overflow-hidden">
             <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
                     :aria-pressed="pi === selectedPhrase" @click="selectedPhrase = pi; revealPanel()">
-              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}<span v-if="p.variants.length" class="badge badge--amber sim-var-badge">변형 {{ p.variants.length }}</span></span>
+              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}<span v-if="p.variants.length" class="badge badge--amber sim-var-badge">부분 일치 {{ p.variants.length }}</span></span>
               <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
             </button>
           </div>
@@ -593,8 +593,8 @@ onBeforeUnmount(() => sim.reset())
             </div>
             <!-- 변형이 있으면 그대로 쓴 인원과 변형별 인원을 나눠 적는다. 변형은 점선 밑줄로 기록 속 강조와 짝을 맞춘다. -->
             <ul v-if="currentPhrase.variants.length" class="list-none m-0 px-5 pb-3 flex flex-col gap-1 bg-base text-base text-ink-4">
-              <li class="tabular-nums">그대로 {{ currentPhrase.exactPeople }}명</li>
-              <li v-for="v in currentPhrase.variants" :key="v.text">변형 · <span class="sim-var-text text-ink-2">{{ v.text }}</span> <span class="tabular-nums">{{ v.people }}명</span></li>
+              <li><b class="font-semibold text-ink-2">완전 일치</b> · <span class="tabular-nums">{{ currentPhrase.exactPeople }}명</span></li>
+              <li v-for="v in currentPhrase.variants" :key="v.text"><b class="font-semibold text-ink-2">부분 일치</b> · <span class="tabular-nums">{{ v.people }}명</span>: <span class="sim-var-text text-ink-2">{{ v.text }}</span></li>
             </ul>
             <div class="sim-entries">
               <article v-for="r in currentPhrase.recs" :key="r.scope.id + '|' + entryKey(r)" class="sim-entry px-5 py-4 flex flex-col gap-2">
