@@ -97,7 +97,7 @@ export const useAreaStore = defineStore('area', () => {
     // 있으면 백엔드가 건너뛴다. 추가된 개수를 돌려준다.
     async function addDefaultAreas(areas) {
         const added = await invoke('apply_default_areas', {
-            areas: areas.map(({name, byteLimit}) => ({name, byteLimit})),
+            areas: areas.map(({name, byteLimit, activity}) => ({name, byteLimit, activity})),
         })
         await fetchAreas()
         return added

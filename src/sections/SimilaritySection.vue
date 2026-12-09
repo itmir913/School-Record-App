@@ -332,14 +332,6 @@ onBeforeUnmount(() => sim.reset())
         <h2 class="page-title">유사도 검증(Similarity)</h2>
         <p class="page-desc">같은 영역·활동 안에서 학생 간에 비슷한 문장과 반복되는 표현을 찾습니다.</p>
       </div>
-      <!-- 내보낼 결과는 마지막 단계에만 있다. 그 전에는 단추 자체를 두지 않는다. -->
-      <div v-if="step === 3" class="flex items-center gap-2 flex-shrink-0">
-        <button type="button" class="btn-secondary" :disabled="exporting || !groups.length" @click="exportExcel">
-          <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
-          <FileDown v-else :size="16"/>
-          {{ exporting ? '내보내는 중...' : 'Excel 내보내기' }}
-        </button>
-      </div>
     </div>
 
     <WizardLayout
@@ -628,6 +620,14 @@ onBeforeUnmount(() => sim.reset())
           {{ searching ? '검증 중...' : '검증 시작' }}
         </button>
       </template>
+      <!-- 결과 단계: 같은 자리에 내보내기(체크리스트 내보내기와 같은 자리) -->
+      <template v-else-if="step === 3" #action>
+        <button type="button" class="btn-primary" :disabled="exporting || !groups.length" @click="exportExcel">
+          <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
+          <FileDown v-else :size="16"/>
+          {{ exporting ? '내보내는 중...' : 'Excel 내보내기' }}
+        </button>
+      </template>
     </WizardLayout>
   </div>
 </template>
@@ -641,12 +641,15 @@ onBeforeUnmount(() => sim.reset())
 }
 .sim-tab:hover { background-color: var(--c-glass-hover); }
 .sim-tab.is-on { color: var(--c-blue-2); border-color: var(--c-blue-edge); background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); }
+.sim-tab.is-on:hover { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
 .sim-group-btn {
   width: 100%; display: flex; flex-direction: column; padding: 0; background: transparent; border: none;
   text-align: left; cursor: pointer; transition: background-color 150ms;
 }
 .sim-group-btn:hover { background-color: var(--c-glass-hover); }
 .sim-group-btn[aria-pressed="true"] { background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); box-shadow: inset 3px 0 0 var(--c-blue); }
+/* 선택된 묶음은 위 규칙이 :hover를 덮어 호버가 안 보였다. 선택 상태에서는 파랑을 한 단계 진하게. */
+.sim-group-btn[aria-pressed="true"]:hover { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
 .sim-row {
   width: 100%; display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 1rem;
   border-bottom: 1px solid var(--c-line-soft);

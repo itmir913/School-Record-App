@@ -16,7 +16,7 @@ const update = useUpdateStore()
       <div class="min-w-0">
         <h2 class="page-title">업데이트 및 정보</h2>
         <p class="page-desc">
-          최신 버전을 확인하고, 지금까지 무엇이 바뀌었는지 볼 수 있습니다.
+          최신 버전을 확인하고, 지금까지 무엇이 변경되었는지 볼 수 있습니다.
         </p>
       </div>
     </div>

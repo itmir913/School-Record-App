@@ -30,7 +30,8 @@ const hiddenCount = computed(() =>
       <span class="badge self-start tabular-nums">
         최대 {{ area.byte_limit.toLocaleString() }} Bytes
       </span>
-      <div class="h-px bg-line"></div>
+      <!-- 배경 1px 블록은 소수 배율(125% 등)에서 칸 사이에 걸치면 두 줄로 번진다. 테두리는 장치 픽셀에 맞춰 그려져 아래 구분선과 굵기가 같다. -->
+      <div class="border-t border-line"></div>
       <div v-if="area.activities.length > 0" class="flex flex-wrap gap-1.5">
         <!-- badge: 활동 칩 -->
         <span

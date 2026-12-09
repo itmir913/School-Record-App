@@ -285,6 +285,10 @@ const navGroups = [
   background-color: var(--c-glass-hover);
   color: var(--c-ink);
 }
+/* 선택 면과 호버 면이 같은 색이라 선택된 항목은 호버가 안 보였다. 같은 면을 한 겹 더 얹어 진하게. */
+.sb-item--active:hover {
+  background-image: linear-gradient(var(--c-glass-hover), var(--c-glass-hover));
+}
 .sb-item--active .sb-icon {
   /* 영역 항목은 그 영역의 도메인 색조, 나머지는 강조색 */
   color: var(--hue, var(--c-ink));

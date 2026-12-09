@@ -106,6 +106,16 @@ const STATUS_BADGE = computed(() => ({
   error: {label: '오류', cls: 'badge--red'},
 }))
 
+// 완료 문구: "규칙 추가 완료: 규칙 추가 n개, 규칙 갱신 n개, 변경 없음 n개." (유의어도 같은 틀)
+const doneMessage = computed(() => {
+  const r = importResult.value
+  if (!r) return ''
+  const [title, add, update] = props.kind === 'synonym'
+    ? ['유의어 추가 완료', '새 그룹', '단어 추가']
+    : ['규칙 추가 완료', '규칙 추가', '규칙 갱신']
+  return `${title}: ${add} ${r.added}개, ${update} ${r.updated}개, 변경 없음 ${r.same}개.`
+})
+
 async function downloadSample() {
   try {
     await props.saveSample(fileStore.writeBytesFile)
@@ -267,7 +277,7 @@ defineExpose({processFile})
             <p class="text-base text-ink-4 -mt-1.5 truncate m-0">📄 {{ fileName }}</p>
             <div class="flex flex-col gap-2">
               <div v-for="f in spec.fields" :key="f.key" class="flex items-center gap-2">
-                <label :for="`rule-col-${f.key}`" class="text-base font-semibold text-ink-2 w-[4.5rem] shrink-0">{{ f.header }}</label>
+                <label :for="`rule-col-${f.key}`" class="text-base font-semibold text-ink-2 w-24 shrink-0 whitespace-nowrap">{{ f.header }}</label>
                 <select
                     :id="`rule-col-${f.key}`"
                     class="ui-input flex-1 min-w-0 w-auto cursor-pointer"
@@ -337,7 +347,7 @@ defineExpose({processFile})
                       <span v-if="it.priority != null" class="badge badge--muted">우선 {{ it.priority }}</span>
                     </div>
                     <!-- text-caption: 셀 안 보조 문구(바뀌는 항목·주의·오류). 본문 값보다 작게 둬 값과 구분한다. -->
-                    <p v-if="it.changes?.length" class="text-caption text-ink-3 m-0 mt-0.5">바뀜: {{ it.changes.join(' · ') }}</p>
+                    <p v-if="it.changes?.length" class="text-caption text-ink-3 m-0 mt-0.5">변경: {{ it.changes.join(' · ') }}</p>
                     <p v-for="w in it.warnings ?? []" :key="w" class="text-caption text-amber m-0 mt-0.5">주의: {{ w }}</p>
                     <p v-if="it.message" class="text-caption text-red m-0 mt-0.5">{{ it.message }}</p>
                   </td>
@@ -373,7 +383,7 @@ defineExpose({processFile})
 
       <div v-if="importResult" role="status" class="msg-success flex items-center gap-2 flex-wrap">
         <CheckCircle2 :size="15"/>
-        {{ STATUS_BADGE.add.label }} {{ importResult.added }}{{ spec.unit }} · {{ STATUS_BADGE.update.label }} {{ importResult.updated }}{{ spec.unit }} · 변경 없음 {{ importResult.same }}{{ spec.unit }} 완료.
+        {{ doneMessage }}
         <template v-if="importResult.skipped > 0">오류 {{ importResult.skipped }}행은 건너뛰었습니다.</template>
         <template v-if="importResult.blank > 0">빈 행 {{ importResult.blank }}행은 건너뛰었습니다.</template>
       </div>

@@ -259,7 +259,7 @@ onMounted(async () => {
       return
     }
     if (!document.querySelector(`[data-cell-key="${cellKey(cell.activityId, cell.studentId)}"]`)) {
-      saveError.value = '기록 셀을 찾지 못했습니다. 영역의 활동·학생 배정이 바뀌었는지 확인해 주세요.'
+      saveError.value = '기록 셀을 찾지 못했습니다. 영역의 활동·학생 배정이 변경되었는지 확인해 주세요.'
       return
     }
     await focusActivityCell(cell.activityId, cell.studentId)

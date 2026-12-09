@@ -254,7 +254,77 @@ fn test_save_area_edit_rolls_back_all_when_link_fails() {
 // ── apply_default_areas_impl ─────────────────────────────────────
 
 fn default_input(name: &str, byte_limit: i64) -> crate::types::DefaultAreaInput {
-    crate::types::DefaultAreaInput { name: name.to_string(), byte_limit }
+    crate::types::DefaultAreaInput { name: name.to_string(), byte_limit, activity: None }
+}
+
+fn default_with_activity(name: &str, activity: &str) -> crate::types::DefaultAreaInput {
+    crate::types::DefaultAreaInput {
+        name: name.to_string(),
+        byte_limit: 1500,
+        activity: Some(activity.to_string()),
+    }
+}
+
+fn area_id_by_name(conn: &rusqlite::Connection, name: &str) -> i64 {
+    conn.query_row("SELECT id FROM Area WHERE name = ?1", [name], |r| r.get(0)).unwrap()
+}
+
+fn activity_count(conn: &rusqlite::Connection) -> i64 {
+    conn.query_row("SELECT COUNT(*) FROM Activity", [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn test_apply_default_areas_creates_and_links_sample_activity() {
+    let conn = setup_test_db();
+    crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
+    )
+    .unwrap();
+    let area = area_id_by_name(&conn, "자율활동");
+    let act: i64 = conn
+        .query_row("SELECT id FROM Activity WHERE name = '자율활동 - 학급자치회'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(area_links(&conn, area), vec![act]);
+}
+
+#[test]
+fn test_apply_default_areas_existing_activity_is_neither_created_nor_linked() {
+    let conn = setup_test_db();
+    insert_activity(&conn, "자율활동 - 학급자치회");
+    crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
+    )
+    .unwrap();
+    assert_eq!(activity_count(&conn), 1, "같은 이름의 활동을 새로 만들면 안 된다");
+    let area = area_id_by_name(&conn, "자율활동");
+    assert!(area_links(&conn, area).is_empty(), "있던 활동을 연결하면 안 된다");
+}
+
+#[test]
+fn test_apply_default_areas_skipped_area_creates_no_activity() {
+    let conn = setup_test_db();
+    create_area_impl(&conn, "자율활동", 900).unwrap();
+    let added = crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
+    )
+    .unwrap();
+    assert_eq!(added, 0);
+    assert_eq!(activity_count(&conn), 0, "건너뛴 영역의 활동은 만들지 않는다");
+}
+
+#[test]
+fn test_apply_default_areas_failure_rolls_back_activities_too() {
+    let conn = setup_test_db();
+    let err = crate::commands::area::apply_default_areas_impl(
+        &conn,
+        &[default_with_activity("자율활동", "자율활동 - 학급자치회"), default_input("잘못", 0)],
+    )
+    .unwrap_err();
+    assert!(err.contains("1 이상"), "에러 메시지: {err}");
+    assert_eq!(activity_count(&conn), 0);
 }
 
 #[test]
