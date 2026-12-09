@@ -365,7 +365,7 @@ function handlePasswordCancel() {
           <!-- 최근 파일 기록 켜기/끄기. 목록 열이 숨어도(기록 없음·끔·좁은 창) 다시 켤 수 있게 왼쪽에 둔다.
                이 컴퓨터의 웹뷰 저장소에만 남는 값이다(DB 설정 아님). 끄면 묻지 않고 기존 기록도 지운다. -->
           <div class="flex items-center gap-3 mt-5">
-            <span id="recent-switch-label" class="flex-1 text-base text-ink-3">최근 파일 기억하기</span>
+            <span id="recent-switch-label" class="flex-1 text-base text-ink-3">최근 파일 목록 기억하기</span>
             <button
                 type="button"
                 role="switch"
@@ -380,8 +380,9 @@ function handlePasswordCancel() {
 
           <!-- caption: 버전 표기 -->
           <p class="text-caption text-ink-4 text-center mt-6 mb-0">
-            v{{ update.currentVersion }} |
-            <a class="text-ink-4 underline" href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">Educational Use Only</a>
+            v{{ update.currentVersion }} ·
+            <a class="text-ink-4 no-underline hover:underline" href="https://github.com/itmir913/School-Record-App/#%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4" target="_blank">Educational Use Only</a>
+            · © luminousky
           </p>
         </div>
 
