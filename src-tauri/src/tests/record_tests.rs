@@ -834,6 +834,52 @@ fn test_encrypted_save_snapshot_compares_latest_not_oldest() {
     assert_eq!(entries[1].note.as_deref(), Some("B"));
 }
 
+/// 저장된 암호문의 가운데 한 글자를 바꿔 GCM 인증이 실패하게 만든다.
+fn corrupt_record(conn: &rusqlite::Connection, act_id: i64, stu_id: i64) {
+    let raw: String = conn
+        .query_row(
+            "SELECT content FROM ActivityRecord WHERE activity_id = ?1 AND student_id = ?2",
+            rusqlite::params![act_id, stu_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let mut chars: Vec<char> = raw.chars().collect();
+    let mid = chars.len() / 2;
+    chars[mid] = if chars[mid] == 'A' { 'B' } else { 'A' };
+    let bad: String = chars.into_iter().collect();
+    conn.execute(
+        "UPDATE ActivityRecord SET content = ?1 WHERE activity_id = ?2 AND student_id = ?3",
+        rusqlite::params![bad, act_id, stu_id],
+    )
+    .unwrap();
+    assert!(crate::crypto::maybe_decrypt(bad, Some(enc_key())).is_err(), "손상이 재현돼야 한다");
+}
+
+#[test]
+fn test_encrypted_snapshot_survives_corrupt_record() {
+    // #36: 손상된 암호문 하나가 스냅샷 전체를 실패시키면 안 된다. 그 칸은 같은지 판정할 수
+    // 없으므로 암호문 그대로 히스토리에 남기고, 멀쩡한 칸은 평소처럼 중복을 거른다.
+    let conn = setup_test_db();
+    let key = Some(enc_key());
+    let act_id = insert_activity(&conn, "발표");
+    let ok_id = insert_student(&conn, 1, 1, 1, "홍길동");
+    let bad_id = insert_student(&conn, 1, 1, 2, "김철수");
+
+    upsert_record_impl(&conn, act_id, ok_id, "멀쩡한 기록", key).unwrap();
+    upsert_record_impl(&conn, act_id, bad_id, "손상될 기록", key).unwrap();
+    crate::commands::snapshot::create_snapshot_impl(&conn, None, key).unwrap();
+    assert_eq!(history_count(&conn), 2);
+
+    corrupt_record(&conn, act_id, bad_id);
+    crate::commands::snapshot::create_snapshot_impl(&conn, None, key)
+        .expect("손상된 칸이 있어도 스냅샷은 만들어져야 한다");
+    assert_eq!(history_count(&conn), 3, "손상된 칸만 한 행 더 남고, 멀쩡한 칸은 중복을 거른다");
+
+    // 셀 단위 보존(치환·가져오기 직전)도 같은 경로라 실패하지 않는다
+    save_snapshot_internal(&conn, act_id, bad_id, Some("치환 적용 전"), key)
+        .expect("셀 단위 보존도 손상된 칸에서 실패하면 안 된다");
+}
+
 #[test]
 fn test_save_snapshot_without_note_keeps_existing_note_on_dedup() {
     // 내용이 같을 때 note는 **이번 작업 이름으로** 갱신된다(CLAUDE.md). 이번 작업에

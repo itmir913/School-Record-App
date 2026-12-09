@@ -277,9 +277,15 @@ pub(crate) fn insert_history_if_changed_encrypted(
         .map_err(|e| e.to_string())?;
 
     if let Some(latest) = latest {
+        // 한쪽이라도 풀리지 않으면(손상된 암호문) 같은지 판정할 수 없다. 그 칸 하나로 스냅샷 전체를
+        // 실패시키지 않고(#36) "바뀐 것"으로 보아 암호문 그대로 기록한다. 값을 복사할 뿐이라 잃는 것이
+        // 없고, 같은 내용이 한 행 더 생길 수 있을 뿐이다. 따로 알리지 않는다 — 손상된 칸은 기록 화면
+        // 조회에서 이미 오류로 드러나고, 스냅샷마다 같은 경고를 띄워도 사용자가 할 수 있는 일이 없다.
         let same = latest == current_raw
-            || maybe_decrypt(latest, Some(key))?
-                == maybe_decrypt(current_raw.to_string(), Some(key))?;
+            || matches!(
+                (maybe_decrypt(latest, Some(key)), maybe_decrypt(current_raw.to_string(), Some(key))),
+                (Ok(a), Ok(b)) if a == b
+            );
         if same {
             return Ok(0);
         }
