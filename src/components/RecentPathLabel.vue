@@ -27,15 +27,22 @@ function measure() {
   shown.value = shortenDir(props.dir, (s) => ctx.measureText(s).width <= width)
 }
 
+let unmounted = false
 onMounted(async () => {
   await nextTick()
+  // 기다리는 사이 화면을 떠나면(홈에서 바로 파일을 연 경우 등) 요소가 이미 없다. 그때 observe가
+  // 예외를 던지고, 해제 시점도 지나 관찰자가 남는다.
+  if (unmounted || !el.value) return
   measure()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => measure())
     observer.observe(el.value)
   }
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  unmounted = true
+  observer?.disconnect()
+})
 watch(() => props.dir, () => measure())
 </script>
 
