@@ -41,6 +41,31 @@ onActivated(async () => {
     await areaStore.fetchAreas()
   } catch (e) {
     exportError.value = `영역 목록을 불러오지 못했습니다: ${e}`
+    return
+  }
+  // 미리보기 단계에 머문 채 다른 화면에서 기록을 고쳤을 수 있다. 옛 데이터로 내보내지 않도록
+  // 돌아올 때마다 다시 읽는다. 그사이 지워진 영역은 선택에서 뺀다.
+  if (step.value === 2 && !isNavigating.value) {
+    selectedAreaIds.value = selectedAreaIds.value.filter(id => areaStore.areas.some(a => a.id === id))
+    if (!selectedAreaIds.value.length) {
+      step.value = 1
+      return
+    }
+    isNavigating.value = true
+    try {
+      // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
+      const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
+      await loadSelection()
+      for (const r of previewRows.value) {
+        const t = edited.get(`${r.studentId}:${r.activityId}`)
+        if (t !== undefined && r.hasContent) r.topic = t
+      }
+    } catch (e) {
+      exportError.value = `데이터를 다시 불러오지 못했습니다: ${e}`
+      step.value = 1
+    } finally {
+      isNavigating.value = false
+    }
   }
 })
 
@@ -77,50 +102,54 @@ const previewGroups = computed(() => {
 
 // ── 네비게이션 ────────────────────────────────────────────────
 
+// 고른 영역들의 격자를 읽어 미리보기·내보내기 데이터를 만든다.
+async function loadSelection() {
+  // 영역마다 격자를 읽는다. 하나라도 실패하면 다음 단계로 가지 않는다(일부 영역이 빠진 체크리스트를 만들지 않는다).
+  const grids = []
+  for (const area of selectedAreas.value) {
+    grids.push({area, grid: await recordStore.fetchAreaGrid(area.id)})
+  }
+  const byStudent = new Map() // studentId → {student, rows, seen:Set(activityId)}
+  const activityIds = new Set()
+  for (const {area, grid} of grids) {
+    const recordOf = new Map(grid.records.map(r => [`${r.student_id}:${r.activity_id}`, r]))
+    for (const student of grid.students) {
+      if (!byStudent.has(student.id)) byStudent.set(student.id, {student, rows: [], seen: new Set()})
+      const entry = byStudent.get(student.id)
+      for (const activity of grid.activities) {
+        activityIds.add(activity.id)
+        // 같은 활동이 여러 영역에 속하면 학생의 기록은 하나다 — 처음 나온 영역에 한 번만 적는다.
+        if (entry.seen.has(activity.id)) continue
+        entry.seen.add(activity.id)
+        const content = recordOf.get(`${student.id}:${activity.id}`)?.content?.trim() ?? ''
+        entry.rows.push({
+          studentId: student.id,
+          grade: student.grade,
+          classNum: student.class_num,
+          number: student.number,
+          name: student.name,
+          areaName: area.name,
+          activityId: activity.id,
+          activityName: activity.name,
+          hasContent: !!content,
+          topic: content ? extractTopic(content) : '',
+          autoTopic: content ? extractTopic(content) : '', // 사용자가 고쳤는지 가리는 기준
+        })
+      }
+    }
+  }
+  const ordered = [...byStudent.values()].sort((a, b) =>
+      a.student.grade - b.student.grade || a.student.class_num - b.student.class_num || a.student.number - b.student.number)
+  students.value = ordered.map(e => e.student)
+  activityCount.value = activityIds.size
+  previewRows.value = ordered.flatMap(e => e.rows)
+}
+
 async function goNext() {
   if (isNavigating.value) return
   isNavigating.value = true
   try {
-    if (step.value === 1) {
-      // 영역마다 격자를 읽는다. 하나라도 실패하면 다음 단계로 가지 않는다(일부 영역이 빠진 체크리스트를 만들지 않는다).
-      const grids = []
-      for (const area of selectedAreas.value) {
-        grids.push({area, grid: await recordStore.fetchAreaGrid(area.id)})
-      }
-      const byStudent = new Map() // studentId → {student, rows, seen:Set(activityId)}
-      const activityIds = new Set()
-      for (const {area, grid} of grids) {
-        const recordOf = new Map(grid.records.map(r => [`${r.student_id}:${r.activity_id}`, r]))
-        for (const student of grid.students) {
-          if (!byStudent.has(student.id)) byStudent.set(student.id, {student, rows: [], seen: new Set()})
-          const entry = byStudent.get(student.id)
-          for (const activity of grid.activities) {
-            activityIds.add(activity.id)
-            // 같은 활동이 여러 영역에 속하면 학생의 기록은 하나다 — 처음 나온 영역에 한 번만 적는다.
-            if (entry.seen.has(activity.id)) continue
-            entry.seen.add(activity.id)
-            const content = recordOf.get(`${student.id}:${activity.id}`)?.content?.trim() ?? ''
-            entry.rows.push({
-              studentId: student.id,
-              grade: student.grade,
-              classNum: student.class_num,
-              number: student.number,
-              name: student.name,
-              areaName: area.name,
-              activityId: activity.id,
-              activityName: activity.name,
-              hasContent: !!content,
-              topic: content ? extractTopic(content) : '',
-            })
-          }
-        }
-      }
-      const ordered = [...byStudent.values()].sort((a, b) =>
-          a.student.grade - b.student.grade || a.student.class_num - b.student.class_num || a.student.number - b.student.number)
-      students.value = ordered.map(e => e.student)
-      activityCount.value = activityIds.size
-      previewRows.value = ordered.flatMap(e => e.rows)
-    }
+    if (step.value === 1) await loadSelection()
     step.value++
   } catch (e) {
     exportError.value = `데이터를 불러오지 못했습니다: ${e}`

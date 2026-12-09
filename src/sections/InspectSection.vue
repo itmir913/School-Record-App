@@ -192,7 +192,13 @@ const groupSelectionTouched = ref(false)
 watch(
     () => store.groups.map((g) => g.id).join(','),
     (ids) => {
-      if (groupSelectionTouched.value) return
+      if (groupSelectionTouched.value) {
+        // 직접 고른 선택은 두되, 그사이 지워진 그룹은 뺀다. 남겨 두면 "선택된 그룹 1개 · 단어 0개"로
+        // 점검이 돌아 유의어가 있는 기록에도 "발견되지 않았습니다"가 뜬다.
+        const alive = new Set(ids ? ids.split(',').map(Number) : [])
+        selectedGroupIds.value = selectedGroupIds.value.filter((id) => alive.has(id))
+        return
+      }
       selectedGroupIds.value = ids ? ids.split(',').map(Number) : []
     },
     {immediate: true},

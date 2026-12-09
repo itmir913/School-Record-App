@@ -114,7 +114,12 @@ watch(
 
 // 각 항목의 "이전 내용"을 구한다 — 목록이 최신순이므로 index+1이 더 오래된 버전
 function prevContent(index) {
-  return entries.value[index + 1]?.content ?? ''
+  const prev = entries.value[index + 1]
+  if (prev) return prev.content ?? ''
+  // 더 오래된 버전이 있는데 아직 안 불러왔으면 비교할 대상을 모른다. 빈 글과 비교하면 전체가
+  // "추가"로 칠해지므로, 자기 자신과 비교해 강조 없이 보여 준다(더 불러오면 그때 칠해진다).
+  if (hasMore.value) return entries.value[index]?.content ?? ''
+  return ''
 }
 
 const copiedId = ref(null)

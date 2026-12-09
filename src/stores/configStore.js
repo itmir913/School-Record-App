@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { invoke } from '@tauri-apps/api/core'
 import { computed, reactive, ref } from 'vue'
 import { useProjectStore } from './project'
+import { useRecentStore } from './recentStore'
 
 const RECORD_CELL_SIZE_KEY = 'record_section_cell_text_size'
 const THEME_MODE_KEY = 'theme_mode'
@@ -229,6 +230,9 @@ export const useConfigStore = defineStore('config', () => {
         encryptionEnabled.value = status.enabled
         encryptionUnlocked.value = status.unlocked
         purgePending.value = status.purge_pending
+        // 최근 파일 목록의 잠금 표시를 지금 상태에 맞춘다(켜기·끄기 직후 다음 열기까지 어긋나지 않게).
+        const project = useProjectStore()
+        if (project.isOpen && project.filePath) useRecentStore().setLocked(project.filePath, status.enabled)
     }
 
     // 열 때의 자동 재시도가 실패한 뒤, 원인을 해결하고 직접 누르는 재시도.
