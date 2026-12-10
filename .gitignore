@@ -25,3 +25,7 @@ dist-ssr
 
 *.db
 .claude/
+
+# 업데이터 서명 키 보관 폴더. 폴더만 추적하고 안의 키 파일은 절대 올리지 않는다.
+.keys/*
+!.keys/.gitkeep
