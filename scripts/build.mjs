@@ -21,7 +21,7 @@ const keyAt = args.indexOf('--key')
 if (keyAt !== -1) {
   const keyPath = args[keyAt + 1]
   if (!keyPath || keyPath.startsWith('--')) {
-    console.error('--key 다음에 개인키 파일 경로를 주세요. 예: npm run build -- --key C:\\keys\\updater.key')
+    console.error('--key 다음에 개인키 파일 경로를 주세요. 예: npm run build -- --key .keys\\updater.key')
     process.exit(2)
   }
   try {
