@@ -8,7 +8,9 @@ import {useFileStore} from '../stores/file.js'
 import {STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart} from '../services/studentId'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {detectColumns, isBlankRow, parseCsv, readSheet} from '../services/spreadsheet'
+import {detectColumns, isBlankRow, parseCsv} from '../services/spreadsheet'
+import {useSheetFile} from '../composables/useSheetFile'
+import {detectNeisForm, toRosterTable} from '../services/neisImport'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 
@@ -39,6 +41,11 @@ const allMapped = computed(() =>
 
 // 데이터 첫 행의 파일 행 번호. 오류 행 안내가 파일과 같은 번호를 쓰게 한다.
 const dataFirstRow = ref(2)
+// 나이스 엑셀로 인식했을 때만 채운다. 명단 표는 빈 행·같은 학생 행을 뺀 것이라
+// rawData[i]의 파일 행 번호를 따로 들고 있다.
+const detectedNeisForm = ref(null)
+const neisRowNumbers = ref(null)
+const rowNo = (i) => neisRowNumbers.value ? neisRowNumbers.value[i] : dataFirstRow.value + i
 
 // 전체 파싱 결과 (allMapped일 때만 계산)
 const parsedRows = computed(() => {
@@ -61,7 +68,7 @@ const parsedRows = computed(() => {
     if (!name) errs.push('이름 없음')
     result.push({
       grade, classNum, number, name,
-      _row: dataFirstRow.value + i,
+      _row: rowNo(i),
       _error: errs.length > 0 ? errs.join(', ') : null,
     })
   })
@@ -76,7 +83,7 @@ const livePreviewRows = computed(() => {
   if (rawData.value.length === 0) return []
   // 빈 행은 보여 주지 않되 행 번호는 파일 그대로 둔다(파일 읽기가 빈 행을 남기므로 여기서 거른다).
   return rawData.value
-      .map((row, i) => ({row, n: dataFirstRow.value + i}))
+      .map((row, i) => ({row, n: rowNo(i)}))
       .filter(({row}) => !isBlankRow(row))
       .slice(0, 4)
       .map(({row, n}) => ({
@@ -142,53 +149,50 @@ function onFileChange(e) {
   e.target.value = ''
 }
 
-function processFile(file) {
-  fileName.value = file.name
-  parseError.value = ''
-  importResult.value = null
-  rawHeaders.value = []
-  rawData.value = []
-
-  const ext = file.name.split('.').pop().toLowerCase()
-  if (!['csv', 'xlsx', 'xls'].includes(ext)) {
-    parseError.value = 'CSV(.csv) 또는 엑셀(.xlsx, .xls) 파일만 지원합니다.'
-    return
-  }
-  if (ext === 'xls') {
-    parseError.value = 'XLS 형식은 지원되지 않습니다. XLSX 형식으로 변환 후 다시 시도해주세요.'
-    return
-  }
-
-  const reader = new FileReader()
-  reader.onload = async (ev) => {
-    try {
-      const {rows, firstRow} = await readSheet(ev.target.result, ext)
-
-      if (rows.length < 2) {
-        parseError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'
+// 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113).
+const {reading, readFile: processFile} = useSheetFile({
+  onStart: (file) => {
+    fileName.value = file.name
+    parseError.value = ''
+    importResult.value = null
+    rawHeaders.value = []
+    rawData.value = []
+    detectedNeisForm.value = null
+    neisRowNumbers.value = null
+  },
+  onError: (message) => { parseError.value = message },
+  onTable: ({rows, firstRow}) => {
+    // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
+    // 넘긴다. 검증·미리보기·저장은 일반 파일과 같은 길이다.
+    const form = detectNeisForm(rows[0], 'studentRoster')
+    if (form) {
+      const t = toRosterTable(form, rows[0], rows.slice(1), firstRow)
+      detectedNeisForm.value = form
+      if (t.rows.length === 0) {
+        // 비어 있는 화면만 남기지 않는다(영역 일괄배정과 같은 문구).
+        parseError.value = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
         return
       }
-
-      rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-      rawData.value = rows.slice(1)
-      dataFirstRow.value = firstRow + 1
-      autoDetectColumns()
-    } catch (err) {
-      parseError.value = '파일을 파싱하는 중 오류가 발생했습니다: ' + err.message
+      neisRowNumbers.value = t.rowNumbers
+      rawHeaders.value = t.headers
+      rawData.value = t.rows
+      colMap.value = {grade: 0, classNum: 1, number: 2, name: 3}
+      return
     }
-  }
-  // onerror가 없으면 읽기 실패가 아무 표시 없이 무시된다.
-  reader.onerror = () => {
-    parseError.value = '파일을 읽지 못했습니다. 파일이 열려 있거나 접근 권한이 없을 수 있습니다.'
-  }
-  reader.readAsArrayBuffer(file)
-}
+    rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
+    rawData.value = rows.slice(1)
+    dataFirstRow.value = firstRow + 1
+    autoDetectColumns()
+  },
+})
 
 function resetFile() {
   fileName.value = ''
   rawHeaders.value = []
   rawData.value = []
   colMap.value = {grade: null, classNum: null, number: null, name: null}
+  detectedNeisForm.value = null
+  neisRowNumbers.value = null
   parseError.value = ''
   importResult.value = null
 }
@@ -242,7 +246,7 @@ async function doImport() {
         <div class="flex items-center justify-between gap-3">
           <div class="text-base text-ink-4 leading-relaxed [&_p]:m-0">
             <p>학생 명단이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.</p>
-            <p>파일 내에 '학년, 반, 번호, 이름' 열이 포함되어 있는지 확인해 주세요.</p>
+            <p>파일 내에 '학년, 반, 번호, 이름' 열이 포함되어 있는지 확인해 주세요. 나이스에서 다운로드 받은 엑셀 파일도 그대로 넣을 수 있습니다.</p>
           </div>
           <button type="button"
               class="btn-secondary"
@@ -262,6 +266,7 @@ async function doImport() {
             @dragover="onDragOver"
             @dragleave="onDragLeave"
             @drop="onDrop"
+            :disabled="reading"
             @click="fileInputRef.click()"
         >
           <FileSpreadsheet :size="32" class="text-ink-5"/>
@@ -301,6 +306,7 @@ async function doImport() {
                       :id="`bulk-col-${field}`"
                       class="ui-input flex-1 min-w-0 w-auto cursor-pointer"
                       :value="colMap[field] ?? ''"
+                      :disabled="!!detectedNeisForm"
                       @change="colMap[field] = $event.target.value === '' ? null : Number($event.target.value)"
                   >
                     <option value="">— 선택 안 됨 —</option>

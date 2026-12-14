@@ -11,7 +11,8 @@ import {computed, ref, watch} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
 import {useFileStore} from '../stores/file.js'
-import {detectColumns, readSheet} from '../services/spreadsheet'
+import {detectColumns} from '../services/spreadsheet'
+import {useSheetFile} from '../composables/useSheetFile'
 
 const props = defineProps({
   /** 'replace' | 'synonym' — 미리보기 표의 모양만 가른다. */
@@ -146,44 +147,23 @@ function onFileChange(e) {
   e.target.value = ''
 }
 
-function processFile(file) {
-  fileName.value = file.name
-  parseError.value = ''
-  importResult.value = null
-  rawHeaders.value = []
-  rawData.value = []
-
-  const ext = file.name.split('.').pop().toLowerCase()
-  if (!['csv', 'xlsx', 'xls'].includes(ext)) {
-    parseError.value = 'CSV(.csv) 또는 엑셀(.xlsx, .xls) 파일만 지원합니다.'
-    return
-  }
-  if (ext === 'xls') {
-    parseError.value = 'XLS 형식은 지원되지 않습니다. XLSX 형식으로 변환 후 다시 시도해주세요.'
-    return
-  }
-
-  const reader = new FileReader()
-  reader.onload = async (ev) => {
-    try {
-      const {rows, firstRow} = await readSheet(ev.target.result, ext)
-      if (rows.length < 2) {
-        parseError.value = '데이터가 없습니다. 헤더 행 포함 최소 2행이 필요합니다.'
-        return
-      }
-      rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-      rawData.value = rows.slice(1)
-      dataFirstRow.value = firstRow + 1
-      autoDetectColumns()
-    } catch (err) {
-      parseError.value = '파일을 파싱하는 중 오류가 발생했습니다: ' + err.message
-    }
-  }
-  reader.onerror = () => {
-    parseError.value = '파일을 읽지 못했습니다. 파일이 열려 있거나 접근 권한이 없을 수 있습니다.'
-  }
-  reader.readAsArrayBuffer(file)
-}
+// 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113).
+const {reading, readFile: processFile} = useSheetFile({
+  onStart: (file) => {
+    fileName.value = file.name
+    parseError.value = ''
+    importResult.value = null
+    rawHeaders.value = []
+    rawData.value = []
+  },
+  onError: (message) => { parseError.value = message },
+  onTable: ({rows, firstRow}) => {
+    rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
+    rawData.value = rows.slice(1)
+    dataFirstRow.value = firstRow + 1
+    autoDetectColumns()
+  },
+})
 
 function resetFile() {
   fileName.value = ''
@@ -251,6 +231,7 @@ defineExpose({processFile})
           @dragover="onDragOver"
           @dragleave="onDragLeave"
           @drop="onDrop"
+          :disabled="reading"
           @click="fileInputRef.click()"
       >
         <FileSpreadsheet :size="32" class="text-ink-5"/>
