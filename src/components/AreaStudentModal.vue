@@ -356,7 +356,7 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
       <button
           type="button"
           :disabled="parsing"
-          class="w-full bg-transparent text-center border border-dashed rounded-card py-12 px-6 flex flex-col items-center gap-2 transition-colors"
+          class="w-full flex-1 bg-transparent text-center border border-dashed rounded-card py-12 px-6 flex flex-col items-center justify-center gap-2 transition-colors"
           :class="parsing
             ? 'cursor-default border-green-edge bg-green/[3%]'
             : dragging
