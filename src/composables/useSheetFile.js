@@ -33,7 +33,7 @@ export function useSheetFile({onTable, onError, onStart, isBusy}) {
       return true
     }
     if (!['csv', 'xlsx'].includes(ext)) {
-      onError('CSV(.csv) 또는 엑셀(.xlsx, .xls) 파일만 지원합니다.')
+      onError('CSV(.csv) 또는 엑셀(.xlsx) 파일만 지원합니다.')
       return true
     }
 

@@ -58,7 +58,7 @@ describe('useSheetFile', () => {
     s.readFile(csvFile('a.txt', ''))
     expect(log.errors).toEqual([
       'XLS 형식은 지원되지 않습니다. XLSX 형식으로 변환 후 다시 시도해주세요.',
-      'CSV(.csv) 또는 엑셀(.xlsx, .xls) 파일만 지원합니다.',
+      'CSV(.csv) 또는 엑셀(.xlsx) 파일만 지원합니다.',
     ])
     expect(s.reading.value).toBe(false)
   })
