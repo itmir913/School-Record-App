@@ -1,0 +1,148 @@
+import {describe, expect, it} from 'vitest'
+import {NEIS_EXCEL_FORMS} from '../data/neisExcelForms'
+import {detectNeisForm, headerKey, toTypeB} from './neisImport'
+
+// 실제 나이스 파일은 커밋하지 않는다(익명이어도 특기사항 본문이 실제 기록이다).
+// 머리글은 양식 정의를 그대로 쓰고, 행은 가짜 값으로 만든다.
+const form = (id: string) => NEIS_EXCEL_FORMS.find(f => f.id === id)!
+const FAKE_ID = '0000000001' // 실재할 수 없는 학생개인번호
+
+/** 실제 파일처럼 머리글 공백을 줄바꿈으로 바꾼 1행. */
+const asFileHeader = (id: string) => form(id).expectedHeaderRow.map(h => h.replace(' ', '\r\r\n'))
+
+describe('detectNeisForm', () => {
+  it.each(['subject', 'autonomy', 'career', 'behavior', 'club'])('기록 양식 %s를 가져오기에서 알아본다', id => {
+    expect(detectNeisForm(asFileHeader(id), 'recordImport')?.id).toBe(id)
+  })
+
+  it('끝의 빈 머리글은 무시한다(행동특성 양식)', () => {
+    expect(detectNeisForm([...form('behavior').expectedHeaderRow, '', ''], 'recordImport')?.id).toBe('behavior')
+  })
+
+  it('끝 머리글이 병합돼 같은 값이 한 번 더 읽혀도 알아본다(exceljs의 병합 셀)', () => {
+    const h = form('behavior').expectedHeaderRow
+    expect(detectNeisForm([...h, h[h.length - 1]], 'recordImport')?.id).toBe('behavior')
+  })
+
+  it('가운데점 변형 문자도 같은 머리글로 본다', () => {
+    const row = form('subject').expectedHeaderRow.map(h => h.replace('·', 'ㆍ'))
+    expect(detectNeisForm(row, 'recordImport')?.id).toBe('subject')
+  })
+
+  it('출결은 가져오기에서 알아보지 않고 학생 명단 화면에서만 알아본다', () => {
+    const row = form('attendance').expectedHeaderRow
+    expect(detectNeisForm(row, 'recordImport')).toBeNull()
+    expect(detectNeisForm(row, 'studentRoster')?.id).toBe('attendance')
+  })
+
+  it('열이 하나 늘거나 빠지면 알아보지 않는다(일반 길)', () => {
+    const h = form('autonomy').expectedHeaderRow
+    expect(detectNeisForm([...h, '비고'], 'recordImport')).toBeNull()
+    expect(detectNeisForm(h.slice(0, -1), 'recordImport')).toBeNull()
+  })
+
+  it('일반 B타입 머리글은 알아보지 않는다', () => {
+    expect(detectNeisForm(['학년', '반', '번호', '이름', '체육대회'], 'recordImport')).toBeNull()
+  })
+})
+
+describe('toTypeB', () => {
+  const autonomyRow = (n: number, content = `내용${n}`) =>
+      ['자율·자치활동_특기사항', '2026', '3', '6', String(n), FAKE_ID, `학생${n}`, content]
+
+  it('창체 양식을 활동 이름 = 영역 구분 값인 B타입 표로 바꾼다', () => {
+    const f = form('autonomy')
+    const t = toTypeB(f, f.expectedHeaderRow, [autonomyRow(1), autonomyRow(2)], 1)
+    expect(t.headers).toEqual(['학년', '반', '번호', '이름', '자율·자치활동_특기사항'])
+    expect(t.rows).toEqual([['3', '6', '1', '학생1', '내용1'], ['3', '6', '2', '학생2', '내용2']])
+    expect(t.skipped).toEqual([])
+  })
+
+  it('과목세특의 반/번호를 / 로 나눠 반과 번호로 쓴다', () => {
+    const f = form('subject')
+    const row = ['2026', '2', '2', FAKE_ID, '인공지능 기초', '0003000104', '1/15', '학생1', '재학', '', '']
+    const t = toTypeB(f, f.expectedHeaderRow, [row], 1)
+    expect(t.headers).toEqual(['학년', '반', '번호', '이름', '인공지능 기초'])
+    expect(t.rows).toEqual([['2', '1', '15', '학생1', '']])
+  })
+
+  it('반/번호가 정수로 나뉘지 않으면 그 행을 행 번호와 함께 뺀다', () => {
+    const f = form('subject')
+    const bad = ['2026', '2', '2', FAKE_ID, '과목A', '1', '1-3', '학생1', '', '', '']
+    const t = toTypeB(f, f.expectedHeaderRow, [bad], 1)
+    expect(t.rows).toEqual([])
+    expect(t.skipped).toEqual([{row: 2, reason: 'identityUnreadable'}])
+  })
+
+  it('활동 이름 칸이 빈 행은 뺀다', () => {
+    const f = form('autonomy')
+    const row = autonomyRow(1)
+    row[0] = ''
+    expect(toTypeB(f, f.expectedHeaderRow, [row], 1).skipped).toEqual([{row: 2, reason: 'activityNameEmpty'}])
+  })
+
+  it('동아리는 부서명이 달라도 한 활동이다', () => {
+    const f = form('club')
+    const row = (n: number, dept: string) =>
+        ['동아리활동_특기사항', '2026', '3', '', '1', String(n), dept, FAKE_ID, `학생${n}`, `내용${n}`]
+    const t = toTypeB(f, f.expectedHeaderRow, [row(1, '부서A'), row(2, '부서B')], 1)
+    expect(t.headers).toEqual(['학년', '반', '번호', '이름', '동아리활동_특기사항'])
+    expect(t.rows).toHaveLength(2)
+  })
+
+  it('같은 학생·같은 활동이 두 번 나오면 두 행 모두 뺀다(동아리)', () => {
+    const f = form('club')
+    const row = (dept: string) =>
+        ['동아리활동_특기사항', '2026', '3', '', '1', '6', dept, FAKE_ID, '학생1', `내용-${dept}`]
+    const t = toTypeB(f, f.expectedHeaderRow, [row('부서A'), row('부서B')], 1)
+    expect(t.rows).toEqual([])
+    expect(t.skipped).toEqual([
+      {row: 2, reason: 'duplicateStudentActivity'},
+      {row: 3, reason: 'duplicateStudentActivity'},
+    ])
+  })
+
+  it('빈 내용은 빈 칸 그대로 둔다', () => {
+    const f = form('autonomy')
+    expect(toTypeB(f, f.expectedHeaderRow, [autonomyRow(1, '')], 1).rows[0][4]).toBe('')
+  })
+
+  it('중간 빈 행은 빼지 않고 건너뛰며, 뒤 행의 행 번호는 파일과 맞는다', () => {
+    const f = form('autonomy')
+    const bad = autonomyRow(2)
+    bad[4] = 'x'
+    const t = toTypeB(f, f.expectedHeaderRow, [autonomyRow(1), ['', '', ''], bad], 1)
+    expect(t.rows).toHaveLength(1)
+    expect(t.skipped).toEqual([{row: 4, reason: 'identityUnreadable'}])
+  })
+
+  it('모든 행이 빠지면 표는 비고 뺀 행만 남는다', () => {
+    const f = form('autonomy')
+    const bad = autonomyRow(1)
+    bad[2] = ''
+    const t = toTypeB(f, f.expectedHeaderRow, [bad], 1)
+    expect(t.rows).toEqual([])
+    expect(t.skipped).toHaveLength(1)
+  })
+
+  it('뺀 행에는 행 번호와 이유만 있다(내용·이름 없음)', () => {
+    const f = form('autonomy')
+    const bad = autonomyRow(1)
+    bad[2] = ''
+    for (const s of toTypeB(f, f.expectedHeaderRow, [bad], 1).skipped) {
+      expect(Object.keys(s).sort()).toEqual(['reason', 'row'])
+    }
+  })
+
+  it('명단 전용 양식은 B타입으로 바꾸지 않는다', () => {
+    const f = form('attendance')
+    expect(() => toTypeB(f, f.expectedHeaderRow, [], 1)).toThrow()
+  })
+})
+
+describe('headerKey', () => {
+  it('줄바꿈·공백·가운데점 변형을 맞춘다', () => {
+    expect(headerKey('학적변동\r\r\n구분')).toBe(headerKey('학적변동 구분'))
+    expect(headerKey('영재ㆍ발명')).toBe(headerKey('영재·발명'))
+  })
+})

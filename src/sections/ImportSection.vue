@@ -4,7 +4,7 @@ import {save} from '@tauri-apps/plugin-dialog'
 import {useActivityStore} from '../stores/activity.js'
 import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
-import {AlertTriangle, ChevronRight, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
+import {AlertTriangle, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart, parseStudentId} from '../services/studentId'
 import {detectColumns, isBlankRow, readSheet} from '../services/spreadsheet'
@@ -15,6 +15,18 @@ import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 import {Workbook} from 'exceljs'
 import {SAMPLE_A_ROWS, SAMPLE_B_COLS, SAMPLE_B_ROWS} from '../data/sampleImportData'
+import {NEIS_EXCEL_FORMS} from '../data/neisExcelForms'
+import {detectNeisForm, toTypeB} from '../services/neisImport'
+import {classifyPreviewItem, isAlwaysIncluded} from '../services/importPreview'
+
+// Step 0 안내에 그리는 나이스 양식(가져오기에서 인식하는 것만)
+const NEIS_RECORD_FORMS = NEIS_EXCEL_FORMS.filter(f => f.detectableIn.includes('recordImport'))
+const NEIS_SKIP_LABELS = {
+  identityUnreadable: '학년·반·번호를 읽을 수 없는 행',
+  activityNameEmpty: '활동 이름 칸이 빈 행',
+  duplicateStudentActivity: '같은 학생·같은 활동이 두 번 이상 나온 행',
+}
+const SKIP_ROWS_SHOWN = 5
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -36,7 +48,8 @@ const REQUIRED_B = ['grade', 'classNum', 'number']
 
 // ── 상태 ──────────────────────────────────────────────────────
 
-const step = ref(1)
+// 0 = 안내, 1 = 파일, 2 = 양식, 3 = 열 매핑, 4 = 활동 연결, 5 = 변경 확인, 6 = 실행, 7 = 완료
+const step = ref(0)
 const previewCollapsed = ref(false)
 const idMode = ref('fields') // 'fields' | 'studentId'
 const dragging = ref(false)
@@ -61,6 +74,8 @@ const importing = ref(false)
 const importResult = ref(null)
 const importError = ref('')
 const isNavigating = ref(false)
+// 파일을 읽는 중. 이 동안 다른 파일은 받지 않는다(processFile).
+const reading = ref(false)
 
 // ── Diff 미리보기 상태 ────────────────────────────────────────
 const previewLoading = ref(false)
@@ -71,6 +86,12 @@ const diffViewMode = ref('raw')
 const pendingRecords = ref([])
 // 학번을 해석하지 못해 임포트에서 빠진 행 수. 0이 아니면 사용자에게 알린다.
 const skippedRowCount = ref(0)
+
+// ── 나이스 엑셀 (#111) ───────────────────────────────────────
+// 인식한 양식. 있으면 Step 2·3을 채워 두고 건너뛴다(이전으로 오면 잠겨 있다).
+const detectedNeisForm = ref(null)
+// 변환에서 뺀 행 {row, reason}. 행 내용은 담지 않는다.
+const neisSkipped = ref([])
 
 // ── Computed ──────────────────────────────────────────────────
 
@@ -89,6 +110,7 @@ const hasDuplicateCols = computed(() => {
 })
 
 const canGoNext = computed(() => {
+  if (step.value === 0) return true
   if (step.value === 1) return rawHeaders.value.length > 0
   if (step.value === 2) return fileType.value !== null
   if (step.value === 3) {
@@ -139,15 +161,24 @@ const activityColIndices = computed(() => {
       .filter(({index}) => !mapped.has(index))
 })
 
-const changedPreviewItems = computed(() =>
-    previewItems.value.filter(item => item.existing_content !== '' && item.existing_content !== item.new_content)
-)
-const newPreviewItemsCount = computed(() =>
-    previewItems.value.filter(item => item.existing_content === '').length
-)
-const unchangedCount = computed(() =>
-    previewItems.value.filter(item => item.existing_content !== '' && item.existing_content === item.new_content).length
-)
+const kindOf = item => classifyPreviewItem(item.existing_content, item.new_content)
+const changedPreviewItems = computed(() => previewItems.value.filter(item => kindOf(item) === 'changed'))
+const newPreviewItemsCount = computed(() => previewItems.value.filter(item => isAlwaysIncluded(kindOf(item))).length)
+const unchangedCount = computed(() => previewItems.value.filter(item => kindOf(item) === 'same').length)
+
+/** 뺀 행을 이유별 한 줄로: '라벨: 4행, 9행 … 외 N행' */
+const neisSkipLines = computed(() => {
+  const byReason = new Map()
+  for (const s of neisSkipped.value) {
+    if (!byReason.has(s.reason)) byReason.set(s.reason, [])
+    byReason.get(s.reason).push(s.row)
+  }
+  return [...byReason].map(([reason, rows]) => {
+    const shown = rows.slice(0, SKIP_ROWS_SHOWN).map(r => `${r}행`).join(', ')
+    const more = rows.length > SKIP_ROWS_SHOWN ? ` 외 ${rows.length - SKIP_ROWS_SHOWN}행` : ''
+    return `${NEIS_SKIP_LABELS[reason] ?? reason}: ${shown}${more}`
+  })
+})
 const checkedChangedCount = computed(() =>
     changedPreviewItems.value.filter(item => checkedKeys.value.has(item.key)).length
 )
@@ -227,10 +258,17 @@ function bufferToBase64(buffer) {
 }
 
 function processFile(file) {
+  // 다음 단계로 가는 중·가져오는 중·앞 파일을 읽는 중에는 새 파일을 받지 않는다.
+  // 읽기는 비동기라, 받으면 앞 파일의 읽기가 뒤 파일보다 늦게 끝날 때(큰 파일 → 작은 파일)
+  // 이름은 뒤 파일인데 나이스 인식·잠금은 앞 파일 것이 남는다(CDP 실측으로 재현).
+  // 드롭은 단추의 disabled로 막히지 않으므로 여기서 막는다.
+  if (isNavigating.value || importing.value || reading.value) return
   fileName.value = file.name
   parseError.value = ''
   rawHeaders.value = []
   rawData.value = []
+  // 새 파일이면 Step 2 이후에 고른 것은 모두 앞 파일 기준이라 버린다.
+  resetAfterFileStep()
 
   const ext = file.name.split('.').pop().toLowerCase()
   if (!['csv', 'xlsx', 'xls'].includes(ext)) {
@@ -243,14 +281,33 @@ function processFile(file) {
   }
 
   const reader = new FileReader()
+  reading.value = true
   reader.onerror = () => {
+    reading.value = false
     parseError.value = '파일을 읽을 수 없습니다. 파일 권한을 확인해주세요.'
   }
   reader.onload = async (ev) => {
     try {
-      const {rows} = await readSheet(ev.target.result, ext)
+      const {rows, firstRow} = await readSheet(ev.target.result, ext)
       if (rows.length < 2) {
         parseError.value = '데이터가 없습니다. 헤더 포함 최소 2행이 필요합니다.'
+        return
+      }
+      // 1행을 한 번 들여다본다. 나이스 양식이면 B타입으로 바꿔 넣고, 아니면 기존 길.
+      const form = detectNeisForm(rows[0], 'recordImport')
+      if (form) {
+        const t = toTypeB(form, rows[0], rows.slice(1), firstRow)
+        detectedNeisForm.value = form
+        neisSkipped.value = t.skipped
+        if (t.rows.length === 0) return // 가져올 행 없음 배너만 보인다('다음' 꺼짐)
+        rawHeaders.value = t.headers
+        rawData.value = t.rows
+        fileType.value = 'B'
+        idMode.value = 'fields'
+        colMap.value = {
+          grade: 0, classNum: 1, number: 2, name: 3,
+          activityName: null, activityContent: null, studentId: null,
+        }
         return
       }
       rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
@@ -259,6 +316,8 @@ function processFile(file) {
       autoDetectColumns()
     } catch (err) {
       parseError.value = '파싱 오류: ' + err.message
+    } finally {
+      reading.value = false
     }
   }
   reader.readAsArrayBuffer(file)
@@ -287,6 +346,17 @@ async function goNext() {
   importError.value = ''
 
   try {
+    // 나이스 엑셀: Step 2·3은 이미 채웠으니 활동 연결로 바로 간다.
+    if (step.value === 1 && detectedNeisForm.value) {
+      await loadDbActivities()
+      if (importError.value) {
+        parseError.value = importError.value
+        return
+      }
+      initActivityMatchMap()
+      step.value = 4
+      return
+    }
     if (step.value === 3) {
       await loadDbActivities()
       if (importError.value) return
@@ -302,7 +372,7 @@ async function goNext() {
 }
 
 function goPrev() {
-  if (step.value > 1) step.value--
+  if (step.value > 0) step.value--
 }
 
 async function loadDbActivities() {
@@ -315,8 +385,17 @@ async function loadDbActivities() {
 }
 
 function initActivityMatchMap() {
+  // 이전 단계로 갔다 돌아와도 Step 4에서 고른 값은 유지한다. 새 파일을 넣으면
+  // resetAfterFileStep이 비우므로 여기 남는 것은 같은 파일에서 고른 값뿐이다.
+  // 활동 목록을 다시 읽었으니 고른 활동이 아직 있을 때만 쓴다.
+  const prevMap = activityMatchMap.value
   const map = {}
   for (const actName of extractedActivities.value) {
+    const chosen = prevMap[actName]
+    if (chosen === 0 || (chosen !== undefined && dbActivities.value.some(a => a.id === chosen))) {
+      map[actName] = chosen
+      continue
+    }
     const match = dbActivities.value.find(a => a.name === actName)
     map[actName] = match ? match.id : 0
   }
@@ -397,7 +476,9 @@ async function loadPreview() {
         }
         for (const {name: actName, index} of activityColIndices.value) {
           const content = String(row[index] ?? '').trim()
-          if (!content) continue
+          // A·B타입 파일의 빈 칸은 "적지 않음"이라 건너뛴다. 나이스 엑셀의 빈 칸은 나이스의
+          // 현재 상태라 그대로 넣는다(기존 내용이 지워진다 — Step 5에서 '삭제됨'으로 보인다).
+          if (!content && !detectedNeisForm.value) continue
           const activity_id = activityMatchMap.value[actName]
           if (activity_id === undefined) continue
           const rec = buildPending(row, identity, actName, activity_id, content)
@@ -448,9 +529,7 @@ async function loadPreview() {
 
     const initChecked = new Set()
     for (const item of allItems) {
-      if (item.existing_content !== '' && item.existing_content !== item.new_content) {
-        initChecked.add(item.key)
-      }
+      if (kindOf(item) === 'changed') initChecked.add(item.key)
     }
     checkedKeys.value = initChecked
 
@@ -487,13 +566,11 @@ async function doImport() {
 
       const previewItem = previewItems.value.find(p => p.key === pending.previewKey)
 
-      let include = false
-      if (!previewItem || previewItem.existing_content === '') {
-        include = true
-      } else if (previewItem.existing_content === previewItem.new_content) {
-        include = false
-      } else {
-        include = checkedKeys.value.has(pending.previewKey)
+      // 미리보기가 실패해 항목이 없으면 그대로 넣는다(Step 5 오류 안내 문구와 같은 약속).
+      let include = true
+      if (previewItem) {
+        const kind = kindOf(previewItem)
+        include = isAlwaysIncluded(kind) || (kind === 'changed' && checkedKeys.value.has(pending.previewKey))
       }
 
       if (include) {
@@ -575,6 +652,13 @@ function resetWizard() {
   parseError.value = ''
   rawHeaders.value = []
   rawData.value = []
+  importing.value = false
+  isNavigating.value = false
+  resetAfterFileStep()
+}
+
+/** Step 2 이후에 고르거나 계산한 것을 모두 버린다. 새 파일을 넣을 때와 처음부터 다시 할 때 쓴다. */
+function resetAfterFileStep() {
   fileType.value = null
   idMode.value = 'fields'
   colMap.value = {
@@ -588,10 +672,8 @@ function resetWizard() {
   }
   activityMatchMap.value = {}
   dbActivities.value = []
-  importing.value = false
   importResult.value = null
   importError.value = ''
-  isNavigating.value = false
   previewLoading.value = false
   previewError.value = ''
   previewItems.value = []
@@ -599,6 +681,8 @@ function resetWizard() {
   diffViewMode.value = 'raw'
   pendingRecords.value = []
   skippedRowCount.value = 0
+  detectedNeisForm.value = null
+  neisSkipped.value = []
 }
 </script>
 
@@ -614,7 +698,8 @@ function resetWizard() {
     </div>
 
     <WizardLayout
-        :stepCount="6"
+        :stepCount="7"
+        :firstStep="0"
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="isNavigating"
@@ -623,17 +708,26 @@ function resetWizard() {
         @next="goNext"
     >
 
-      <!-- Step 1: 파일 업로드 -->
-      <div v-if="step === 1">
+      <!-- Step 0: 가져올 수 있는 파일 안내 -->
+      <div v-if="step === 0">
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 0. 가져오기(Import) 가능한 파일 안내</h3>
+          <p class="text-base text-ink-4 m-0 mb-6">가져올 수 있는 파일은 나이스에서 다운로드 받은 엑셀, 그리고 A타입·B타입 엑셀 파일입니다.</p>
 
-        <!-- 예시 파일 다운로드 -->
-        <details class="sample-section mb-1.5">
-          <summary class="sample-section-summary flex items-center cursor-pointer list-none select-none mb-1.5 [&::-webkit-details-marker]:hidden">
-            <h3 class="text-lg font-semibold text-ink m-0">Step 0. 가져오기(Import) 가능한 파일 안내</h3>
-            <span class="sample-section-toggle-label ml-4 text-base text-ink-5 whitespace-nowrap font-normal"></span>
-            <ChevronRight :size="14" aria-hidden="true" class="sample-section-chevron shrink-0 ml-1.5 text-ink-5"/>
-          </summary>
-          <p class="text-base text-ink-4 m-0 mb-6">가져오기 가능한 파일은 두 가지 유형(행 단위, 열 단위)입니다. 예시 다운로드 버튼을 눌러 각 유형의 예시를 확인하세요.</p>
+          <!-- 나이스 엑셀: 양식 목록은 data/neisExcelForms.ts가 정본이다 -->
+          <div class="border border-line rounded-card p-5 cursor-default mb-4">
+            <div class="flex items-center gap-3 mb-3">
+              <!-- badge: 파일 형식 뱃지 --><span class="badge">나이스</span>
+              <span class="text-base font-semibold text-ink">나이스에서 다운로드 받은 엑셀</span>
+            </div>
+            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 파일을 고치지 않고 그대로 넣으면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
+            <!-- grid-duo-card는 간격 16px(gap-4)을 전제로 2열 폭을 잡는다. 더 넓히면 1열로 내려간다. -->
+            <ul class="list-disc list-outside p-0 m-0 grid gap-x-4 gap-y-3 grid-duo-card break-keep">
+              <li v-for="f in NEIS_RECORD_FORMS" :key="f.id" class="ml-5 text-base text-ink-2">
+                <span class="font-medium">{{ f.displayName }}</span>
+                <span class="block text-ink-4">{{ f.neisMenuPath.join(' → ') }}</span>
+              </li>
+            </ul>
+          </div>
 
           <div class="grid gap-4 grid-duo-card">
             <!-- A 타입 (예시용, 클릭 불가) -->
@@ -696,10 +790,10 @@ function resetWizard() {
               </button>
             </div>
           </div>
-        </details>
+      </div>
 
-        <div class="mb-3 pb-3 border-b border-line"></div>
-
+      <!-- Step 1: 파일 업로드 -->
+      <div v-else-if="step === 1">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 가져올 파일 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">CSV 또는 XLSX 파일을 선택하거나 드래그하세요.</p>
 
@@ -707,7 +801,8 @@ function resetWizard() {
 
         <button
             type="button"
-            class="w-full bg-transparent border rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2"
+            class="w-full bg-transparent border rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="isNavigating || importing || reading"
             :class="rawHeaders.length > 0 ? ['border-green-edge', 'border-solid'] : dragging ? ['border-dashed','border-blue'] : ['border-dashed','border-line-2','hover:border-blue']"
             @dragover="onDragOver"
             @dragleave="onDragLeave"
@@ -722,13 +817,38 @@ function resetWizard() {
 
         <p v-if="parseError" role="alert" class="msg-error mt-3 mb-6">{{ parseError }}</p>
 
+        <!-- 나이스 엑셀 인식 결과 -->
+        <template v-if="detectedNeisForm">
+          <template v-if="rawHeaders.length > 0">
+            <div role="status" class="msg-success mt-3">
+              나이스 '{{ detectedNeisForm.displayName }}' 양식이 자동 인식되었습니다.<template v-if="!parseError"> '다음'을 누르면 활동 매칭 단계로 넘어갑니다.</template>
+            </div>
+            <div v-if="neisSkipLines.length > 0"
+                 class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mt-3">
+              <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+              <div class="flex flex-col gap-1">
+                <span v-for="line in neisSkipLines" :key="line">{{ line }}</span>
+                <span>이 행들은 가져오지 않습니다.</span>
+              </div>
+            </div>
+          </template>
+          <div v-else role="alert"
+               class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mt-3">
+            <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+            <div class="flex flex-col gap-1">
+              <span class="font-semibold">나이스 '{{ detectedNeisForm.displayName }}' 양식으로 인식했지만 가져올 수 있는 행이 없습니다.</span>
+              <span v-for="line in neisSkipLines" :key="line">{{ line }}</span>
+            </div>
+          </div>
+        </template>
+
         <div v-if="rawHeaders.length > 0">
           <div class="mb-3 pb-3 border-b border-line"></div>
           <p class="text-base text-ink-5 m-0 mb-3">미리보기 (첫 {{ Math.min(rawData.length, 5) }}행)</p>
           <div class="overflow-x-auto border border-line rounded-btn">
             <!-- table cell preview: 원본 파일 미리보기 --><table class="border-collapse min-w-full text-base">
               <thead><tr>
-                <th v-for="h in rawHeaders" :key="h" class="py-2 px-3 bg-surface text-ink-5 font-semibold text-left whitespace-nowrap border-b border-line">{{ h }}</th>
+                <th v-for="(h, i) in rawHeaders" :key="i" class="py-2 px-3 bg-surface text-ink-5 font-semibold text-left whitespace-nowrap border-b border-line">{{ h }}</th>
               </tr></thead>
               <tbody>
               <!-- 파일에서 읽은 줄을 훑는 표다. 행 단위 hover를 준다. -->
@@ -748,7 +868,7 @@ function resetWizard() {
 
         <div role="radiogroup" aria-label="가져올 파일 형식" class="grid gap-4 grid-duo-card">
           <!-- A 타입 -->
-          <UiChoiceCard v-model="fileType" value="A" name="import-type">
+          <UiChoiceCard v-model="fileType" value="A" name="import-type" :disabled="!!detectedNeisForm">
             <span class="flex items-center gap-3 mb-3">
               <!-- badge: 파일 형식 타입 뱃지 --><span class="badge">A 타입</span>
               <span class="text-base font-semibold text-ink">행 단위 활동 형식</span>
@@ -815,6 +935,7 @@ function resetWizard() {
           <span class="text-base text-ink-2 whitespace-nowrap">학생 식별 방식</span>
           <UiSegmented
               v-model="idMode"
+              :disabled="!!detectedNeisForm"
               name="import-id-mode"
               label="학생 식별 방식"
               :options="[{ value: 'fields', label: '학년 · 반 · 번호' }, { value: 'studentId', label: '학번' }]"
@@ -855,7 +976,7 @@ function resetWizard() {
           <template v-else>
             <div v-for="field in ['grade','classNum','number']" :key="field" class="grid grid-cols-[160px_1fr] items-center gap-4">
               <label :for="`import-col-${field}`" class="text-base text-ink-2">{{ FIELD_LABELS_A[field] }} <span class="text-red ml-0.5">*</span></label>
-              <select :id="`import-col-${field}`" class="ui-input cursor-pointer" v-model="colMap[field]">
+              <select :id="`import-col-${field}`" class="ui-input cursor-pointer" v-model="colMap[field]" :disabled="!!detectedNeisForm">
                 <option :value="null">— 선택 안 함 —</option>
                 <option v-for="(h, i) in rawHeaders" :key="i" :value="i">{{ h }}</option>
               </select>
@@ -865,7 +986,7 @@ function resetWizard() {
           <!-- 이름 (공통, 선택) -->
           <div class="grid grid-cols-[160px_1fr] items-center gap-4">
             <label for="import-col-name" class="text-base text-ink-2">이름 (선택)</label>
-            <select id="import-col-name" class="ui-input cursor-pointer" v-model="colMap['name']">
+            <select id="import-col-name" class="ui-input cursor-pointer" v-model="colMap['name']" :disabled="!!detectedNeisForm">
               <option :value="null">— 선택 안 함 —</option>
               <option v-for="(h, i) in rawHeaders" :key="i" :value="i">{{ h }}</option>
             </select>
@@ -1012,7 +1133,8 @@ function resetWizard() {
                   <div class="py-3 px-3 border-l border-line">
                     <div class="text-base font-semibold text-ink-5 mb-1.5">변경 후</div>
                     <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
-                      <DiffView v-if="diffViewMode === 'diff'" :before="item.existing_content" :after="item.new_content"/>
+                      <span v-if="item.new_content === ''" class="text-amber">(삭제됨 — 기존 내용이 지워집니다)</span>
+                      <DiffView v-else-if="diffViewMode === 'diff'" :before="item.existing_content" :after="item.new_content"/>
                       <template v-else>{{ item.new_content }}</template>
                     </div>
                   </div>
@@ -1129,22 +1251,5 @@ function resetWizard() {
 /* 학번 오류 행 — 자식 td에 색 적용 */
 .sid-row-error td {
   color: var(--c-red);
-}
-
-/* details 토글 화살표 */
-.sample-section-chevron {
-  transition: transform 0.2s;
-}
-
-details[open] .sample-section-chevron {
-  transform: rotate(90deg);
-}
-
-details:not([open]) .sample-section-toggle-label::after {
-  content: '펼치기';
-}
-
-details[open] .sample-section-toggle-label::after {
-  content: '접기';
 }
 </style>

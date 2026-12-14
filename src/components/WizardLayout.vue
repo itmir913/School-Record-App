@@ -9,7 +9,11 @@ const props = defineProps({
   isNavigating: {type: Boolean, required: true},
   showFooter:   {type: Boolean, default: true},
   nextLabel:    {type: String,  default: '다음'},
+  // 첫 단계 번호. 가져오기는 안내 단계가 'Step 0'이라 0부터 센다. currentStep도 같은 기준이다.
+  firstStep:    {type: Number,  default: 1},
 })
+
+const lastStep = () => props.firstStep + props.stepCount - 1
 
 const emit = defineEmits(['prev', 'next'])
 const bodyRef = ref(null)
@@ -25,7 +29,7 @@ watch(() => props.currentStep, () => {
       <!-- 스텝 번호. 테두리는 항상 1px이고 색만 바뀐다(현재=파랑, 완료=체크, 예정=흐림). 테두리 색 클래스를 기본값과 함께 두면 Tailwind 출력 순서상 기본값이 이겨 현재 단계가 구분되지 않으므로 상태별로 하나만 붙인다.
            글자 크기 text-caption은 배지 예외다 — 32px 원 안의 한두 자리 숫자라 본문 크기면 원을 넘친다. -->
       <div
-          v-for="n in stepCount"
+          v-for="n in Array.from({length: stepCount}, (_, i) => firstStep + i)"
           :key="n"
           class="flex items-center justify-center size-8 shrink-0 rounded-full border bg-surface text-caption font-semibold tabular-nums transition-colors duration-200"
           :class="currentStep === n ? 'border-blue text-blue-2' : currentStep > n ? 'border-line-2 text-ink' : 'border-line text-ink-5'"
@@ -40,7 +44,7 @@ watch(() => props.currentStep, () => {
     </div>
 
     <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
-      <button type="button" class="btn-secondary" :disabled="currentStep === 1" @click="emit('prev')">
+      <button type="button" class="btn-secondary" :disabled="currentStep === firstStep" @click="emit('prev')">
         <ArrowLeft :size="16"/>
         이전
       </button>
@@ -49,7 +53,7 @@ watch(() => props.currentStep, () => {
            남기거나 비워 두지 않는다. 슬롯이 없으면 기본은 '다음'이다. -->
       <slot name="action">
         <button
-            v-if="currentStep < stepCount"
+            v-if="currentStep < lastStep()"
             class="btn-primary"
             :disabled="!canGoNext || isNavigating"
             @click="emit('next')"
