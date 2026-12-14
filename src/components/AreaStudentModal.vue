@@ -338,6 +338,7 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
         <div class="text-base text-ink-5 leading-relaxed">
           <p class="m-0">학생 명단이 담긴 CSV 또는 엑셀 파일을 업로드해 주세요.</p>
           <p class="m-0">파일에 <strong class="text-ink-2">학년, 반, 번호, 이름</strong> 열이 포함되어야 합니다. 나이스에서 다운로드 받은 엑셀 파일도 그대로 넣을 수 있습니다.</p>
+          <p class="m-0">사용할 수 있는 나이스 엑셀 파일과 다운로드 경로는 '가져오기' 탭을 참조해 주세요.</p>
         </div>
         <button type="button"
             class="btn-secondary"
