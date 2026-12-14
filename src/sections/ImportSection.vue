@@ -7,20 +7,19 @@ import {useFileStore} from '../stores/file.js'
 import {AlertTriangle, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import {isValidIdentityPart, parseStudentId} from '../services/studentId'
-import {detectColumns, isBlankRow, readSheet} from '../services/spreadsheet'
+import {detectColumns, isBlankRow} from '../services/spreadsheet'
+import {useSheetFile} from '../composables/useSheetFile'
 import WizardLayout from '../components/WizardLayout.vue'
+import NeisFormList from '../components/NeisFormList.vue'
 import DiffView from '../components/DiffView.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 import {Workbook} from 'exceljs'
 import {SAMPLE_A_ROWS, SAMPLE_B_COLS, SAMPLE_B_ROWS} from '../data/sampleImportData'
-import {NEIS_EXCEL_FORMS} from '../data/neisExcelForms'
 import {detectNeisForm, toTypeB} from '../services/neisImport'
 import {classifyPreviewItem, isAlwaysIncluded} from '../services/importPreview'
 
-// Step 0 안내에 그리는 나이스 양식(가져오기에서 인식하는 것만)
-const NEIS_RECORD_FORMS = NEIS_EXCEL_FORMS.filter(f => f.detectableIn.includes('recordImport'))
 const NEIS_SKIP_LABELS = {
   identityUnreadable: '학년·반·번호를 읽을 수 없는 행',
   activityNameEmpty: '활동 이름 칸이 빈 행',
@@ -74,8 +73,6 @@ const importing = ref(false)
 const importResult = ref(null)
 const importError = ref('')
 const isNavigating = ref(false)
-// 파일을 읽는 중. 이 동안 다른 파일은 받지 않는다(processFile).
-const reading = ref(false)
 
 // ── Diff 미리보기 상태 ────────────────────────────────────────
 const previewLoading = ref(false)
@@ -257,42 +254,20 @@ function bufferToBase64(buffer) {
   return btoa(binary)
 }
 
-function processFile(file) {
-  // 다음 단계로 가는 중·가져오는 중·앞 파일을 읽는 중에는 새 파일을 받지 않는다.
-  // 읽기는 비동기라, 받으면 앞 파일의 읽기가 뒤 파일보다 늦게 끝날 때(큰 파일 → 작은 파일)
-  // 이름은 뒤 파일인데 나이스 인식·잠금은 앞 파일 것이 남는다(CDP 실측으로 재현).
-  // 드롭은 단추의 disabled로 막히지 않으므로 여기서 막는다.
-  if (isNavigating.value || importing.value || reading.value) return
-  fileName.value = file.name
-  parseError.value = ''
-  rawHeaders.value = []
-  rawData.value = []
-  // 새 파일이면 Step 2 이후에 고른 것은 모두 앞 파일 기준이라 버린다.
-  resetAfterFileStep()
-
-  const ext = file.name.split('.').pop().toLowerCase()
-  if (!['csv', 'xlsx', 'xls'].includes(ext)) {
-    parseError.value = 'CSV(.csv) 또는 엑셀(.xlsx, .xls) 파일만 지원합니다.'
-    return
-  }
-  if (ext === 'xls') {
-    parseError.value = 'XLS 형식은 지원되지 않습니다. XLSX 형식으로 변환 후 다시 시도해주세요.'
-    return
-  }
-
-  const reader = new FileReader()
-  reading.value = true
-  reader.onerror = () => {
-    reading.value = false
-    parseError.value = '파일을 읽을 수 없습니다. 파일 권한을 확인해주세요.'
-  }
-  reader.onload = async (ev) => {
-    try {
-      const {rows, firstRow} = await readSheet(ev.target.result, ext)
-      if (rows.length < 2) {
-        parseError.value = '데이터가 없습니다. 헤더 포함 최소 2행이 필요합니다.'
-        return
-      }
+// 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113). 다음 단계로 가는 중이나
+// 가져오는 중에 파일이 바뀌면 진행 중인 단계가 엉뚱한 표를 읽으므로 그때도 받지 않는다.
+const {reading, readFile: processFile} = useSheetFile({
+  isBusy: () => isNavigating.value || importing.value,
+  onStart: (file) => {
+    fileName.value = file.name
+    parseError.value = ''
+    rawHeaders.value = []
+    rawData.value = []
+    // 새 파일이면 Step 2 이후에 고른 것은 모두 앞 파일 기준이라 버린다.
+    resetAfterFileStep()
+  },
+  onError: (message) => { parseError.value = message },
+  onTable: ({rows, firstRow}) => {
       // 1행을 한 번 들여다본다. 나이스 양식이면 B타입으로 바꿔 넣고, 아니면 기존 길.
       const form = detectNeisForm(rows[0], 'recordImport')
       if (form) {
@@ -314,14 +289,8 @@ function processFile(file) {
       // 빈 행은 건너뛴다. 남기면 "학년·반·번호를 읽을 수 없는 행"으로 세어진다.
       rawData.value = rows.slice(1).filter(r => !isBlankRow(r))
       autoDetectColumns()
-    } catch (err) {
-      parseError.value = '파싱 오류: ' + err.message
-    } finally {
-      reading.value = false
-    }
-  }
-  reader.readAsArrayBuffer(file)
-}
+  },
+})
 
 
 function autoDetectColumns() {
@@ -719,14 +688,8 @@ function resetAfterFileStep() {
               <!-- badge: 파일 형식 뱃지 --><span class="badge">나이스</span>
               <span class="text-base font-semibold text-ink">나이스에서 다운로드 받은 엑셀</span>
             </div>
-            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 파일을 고치지 않고 그대로 넣으면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
-            <!-- grid-duo-card는 간격 16px(gap-4)을 전제로 2열 폭을 잡는다. 더 넓히면 1열로 내려간다. -->
-            <ul class="list-disc list-outside p-0 m-0 grid gap-x-4 gap-y-3 grid-duo-card break-keep">
-              <li v-for="f in NEIS_RECORD_FORMS" :key="f.id" class="ml-5 text-base text-ink-2">
-                <span class="font-medium">{{ f.displayName }}</span>
-                <span class="block text-ink-4">{{ f.neisMenuPath.join(' → ') }}</span>
-              </li>
-            </ul>
+            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 엑셀 파일을 선택하면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
+            <NeisFormList screen="recordImport"/>
           </div>
 
           <div class="grid gap-4 grid-duo-card">

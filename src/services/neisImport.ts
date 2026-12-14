@@ -74,6 +74,67 @@ export interface TypeBTable {
 export const TYPE_B_IDENTITY_HEADERS = ['학년', '반', '번호', '이름'] as const
 
 /**
+ * 양식 정의대로 파일 칸을 읽는 공용 도구. 가져오기(`toTypeB`)와 학생 명단(`toRosterTable`)이
+ * 같이 쓴다 — 칸 찾기, `반/번호` 같은 나누기, 행 번호 계산이 두 곳에서 갈리지 않게.
+ */
+function formReader(form: NeisExcelForm, fileHeaderRow: readonly unknown[]) {
+  const keys = fileHeaderRow.map(headerKey)
+  // 끝 병합 머리글(행발 H1:I1)은 같은 값이 한 번 더 나오지만 indexOf가 첫 칸을 잡는다.
+  const col = (header: string): number => {
+    const i = keys.indexOf(headerKey(header))
+    if (i < 0) throw new Error(`'${form.displayName}' 양식 정의의 머리글 '${header}'을 파일에서 찾지 못했습니다.`)
+    return i
+  }
+  const read = (src: CellSource, row: readonly unknown[]): string => {
+    if (typeof src === 'string') return String(row[col(src)] ?? '')
+    return String(row[col(src.header)] ?? '').split(src.splitBy)[src.takeIndex] ?? ''
+  }
+  /** 빈 행은 건너뛰고, 나머지 행을 파일 행 번호와 함께 넘긴다. */
+  const eachRow = (dataRows: readonly unknown[][], firstRow: number, fn: (row: readonly unknown[], rowNo: number) => void) => {
+    dataRows.forEach((row, i) => {
+      if (!isBlankRow(row)) fn(row, firstRow + 1 + i)
+    })
+  }
+  return {col, read, eachRow}
+}
+
+export interface RosterTable {
+  /** ['학년', '반', '번호', '이름'] */
+  headers: string[]
+  /** 칸 원문 그대로(검증은 받는 쪽의 기존 길이 한다) */
+  rows: string[][]
+  /** rows[i]가 온 파일 행 번호 */
+  rowNumbers: number[]
+}
+
+/**
+ * 나이스 양식에서 학생 명단(학년·반·번호·이름)만 뽑아 4열 표로 바꾼다.
+ *
+ * 값을 검증하거나 빼지 않는다 — 정수가 아니거나 이름이 빈 행도 그대로 넘겨, 받는 화면의
+ * 기존 오류 안내가 지금처럼 알리게 한다. 빈 행만 건너뛴다(행 번호는 파일 그대로).
+ * 네 값이 같은 행(앞뒤 공백 무시)은 첫 행만 남긴다 — 과목세특처럼 한 학생이 여러 행에
+ * 나오는 양식이 있다. 같은 학번에 이름이 다른 행은 합치지 않는다(일반 파일과 같은 동작).
+ */
+export function toRosterTable(form: NeisExcelForm, fileHeaderRow: readonly unknown[], dataRows: readonly unknown[][], firstRow: number): RosterTable {
+  const {read, eachRow} = formReader(form, fileHeaderRow)
+  const rows: string[][] = []
+  const rowNumbers: number[] = []
+  const seen = new Set<string>()
+  eachRow(dataRows, firstRow, (row, rowNo) => {
+    const cells = [
+      read(form.student.grade, row), read(form.student.classNum, row),
+      read(form.student.number, row), read(form.student.nameHeader, row),
+    ]
+    const key = cells.map(c => c.trim()).join('\u0000')
+    if (seen.has(key)) return
+    seen.add(key)
+    rows.push(cells)
+    rowNumbers.push(rowNo)
+  })
+  return {headers: [...TYPE_B_IDENTITY_HEADERS], rows, rowNumbers}
+}
+
+/**
  * 나이스 기록 양식을 열 단위(B타입) 표로 바꾼다.
  *
  * - `dataRows[i]`는 파일의 `firstRow + 1 + i`행이다(머리글 다음 행부터). 빈 행은 미리
@@ -86,16 +147,7 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
   const fields = form.recordFields
   if (!fields) throw new Error(`'${form.displayName}' 양식에는 기록 칸이 없습니다.`)
 
-  const keys = fileHeaderRow.map(headerKey)
-  const col = (header: string): number => {
-    const i = keys.indexOf(headerKey(header))
-    if (i < 0) throw new Error(`'${form.displayName}' 양식 정의의 머리글 '${header}'을 파일에서 찾지 못했습니다.`)
-    return i
-  }
-  const read = (src: CellSource, row: readonly unknown[]): string => {
-    if (typeof src === 'string') return String(row[col(src)] ?? '')
-    return String(row[col(src.header)] ?? '').split(src.splitBy)[src.takeIndex] ?? ''
-  }
+  const {col, read, eachRow} = formReader(form, fileHeaderRow)
   const toPart = (s: string): number | null => {
     const t = s.trim()
     if (t === '') return null
@@ -110,9 +162,7 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
   const activityCol = col(fields.activityNameHeader)
   const contentCol = col(fields.contentHeader)
 
-  dataRows.forEach((row, i) => {
-    if (isBlankRow(row)) return
-    const rowNo = firstRow + 1 + i
+  eachRow(dataRows, firstRow, (row, rowNo) => {
     const grade = toPart(read(form.student.grade, row))
     const classNum = toPart(read(form.student.classNum, row))
     const number = toPart(read(form.student.number, row))

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {NEIS_EXCEL_FORMS} from '../data/neisExcelForms'
-import {detectNeisForm, headerKey, toTypeB} from './neisImport'
+import {detectNeisForm, headerKey, toRosterTable, toTypeB} from './neisImport'
 
 // 실제 나이스 파일은 커밋하지 않는다(익명이어도 특기사항 본문이 실제 기록이다).
 // 머리글은 양식 정의를 그대로 쓰고, 행은 가짜 값으로 만든다.
@@ -137,6 +137,57 @@ describe('toTypeB', () => {
   it('명단 전용 양식은 B타입으로 바꾸지 않는다', () => {
     const f = form('attendance')
     expect(() => toTypeB(f, f.expectedHeaderRow, [], 1)).toThrow()
+  })
+})
+
+describe('toRosterTable', () => {
+  const subjectRow = (bn: string, name: string, subject = '과목A') =>
+      ['2026', '2', '2', FAKE_ID, subject, '0000', bn, name, '', '', '']
+
+  it.each(NEIS_EXCEL_FORMS.map(f => [f.id]))('%s 양식에서 4열 명단을 만든다', id => {
+    const f = form(id)
+    const t = toRosterTable(f, f.expectedHeaderRow, [], 1)
+    expect(t.headers).toEqual(['학년', '반', '번호', '이름'])
+    expect(t.rows).toEqual([])
+  })
+
+  it('과목세특의 반/번호를 나누고, 한 학생이 여러 과목 행에 나와도 한 번만 남긴다', () => {
+    const f = form('subject')
+    const t = toRosterTable(f, f.expectedHeaderRow, [subjectRow('1/3', '가짜'), subjectRow('1/3', ' 가짜 ', '과목B')], 1)
+    expect(t.rows).toEqual([['2', '1', '3', '가짜']])
+    expect(t.rowNumbers).toEqual([2])
+  })
+
+  it('출결 양식(기록 칸 없음)도 명단을 만든다', () => {
+    const f = form('attendance')
+    const row = ['과목A', '1', '2', '7', '가짜', '34', '30', '30', '0', 'Y', 'Y']
+    expect(toRosterTable(f, f.expectedHeaderRow, [row], 1).rows).toEqual([['1', '2', '7', '가짜']])
+  })
+
+  it('읽을 수 없는 값도 빼지 않고 원문 그대로 넘긴다(검증은 받는 화면이 한다)', () => {
+    const f = form('subject')
+    const t = toRosterTable(f, f.expectedHeaderRow, [subjectRow('1-3', '')], 1)
+    expect(t.rows).toEqual([['2', '1-3', '', '']])
+  })
+
+  it('같은 학번에 이름이 다르면 합치지 않는다', () => {
+    const f = form('subject')
+    const t = toRosterTable(f, f.expectedHeaderRow, [subjectRow('1/3', '가짜A'), subjectRow('1/3', '가짜B')], 1)
+    expect(t.rows).toHaveLength(2)
+  })
+
+  it('빈 행은 건너뛰고 행 번호는 파일과 맞는다', () => {
+    const f = form('autonomy')
+    const r = (n: number) => ['자율·자치활동_특기사항', '2026', '1', '1', String(n), FAKE_ID, `가짜${n}`, '']
+    const t = toRosterTable(f, f.expectedHeaderRow, [r(1), [], ['', ''], r(2)], 1)
+    expect(t.rowNumbers).toEqual([2, 5])
+  })
+
+  it('행발 병합 머리글(끝 칸 반복)에서도 읽는다', () => {
+    const f = form('behavior')
+    const h = [...f.expectedHeaderRow, f.expectedHeaderRow[f.expectedHeaderRow.length - 1]]
+    const row = ['행동특성 및 종합의견', '2026', '1', '3', '4', FAKE_ID, '가짜', '', '']
+    expect(toRosterTable(f, h, [row], 1).rows).toEqual([['1', '3', '4', '가짜']])
   })
 })
 
