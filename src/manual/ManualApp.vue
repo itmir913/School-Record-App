@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
 
     <div class="mm-main" :class="{'toc-hidden': !tocOpen}">
       <nav class="mm-toc" aria-label="목차">
-        <p v-if="!visibleParts.length" class="mm-empty">‘{{ query }}’이(가) 들어간 장이 없습니다.</p>
+        <p v-if="!visibleParts.length" class="mm-empty">'{{ query }}'이(가) 들어간 장이 없습니다.</p>
         <template v-for="p in visibleParts" :key="p.part">
           <div class="mm-part">{{ p.part }}</div>
           <template v-for="c in p.chs" :key="c.file">
