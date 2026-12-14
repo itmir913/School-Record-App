@@ -688,7 +688,7 @@ function resetAfterFileStep() {
               <!-- badge: 파일 형식 뱃지 --><span class="badge">나이스</span>
               <span class="text-base font-semibold text-ink">나이스에서 다운로드 받은 엑셀</span>
             </div>
-            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 파일을 고치지 않고 그대로 넣으면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
+            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 엑셀 파일을 선택하면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
             <NeisFormList screen="recordImport"/>
           </div>
 
