@@ -91,8 +91,8 @@ onBeforeUnmount(() => {
 
     <div v-if="open" class="syn-pop" role="dialog" aria-label="실시간 검사 그룹">
       <!-- 머리 줄의 체크가 전체 켜기/끄기다(일부만 켜졌으면 혼합 표시). 따로 단추를 두지 않는다. -->
-      <p v-if="synonym.fetchError" class="text-base text-red leading-relaxed px-4 py-4 m-0">
-        유의어 그룹을 불러오지 못했습니다: {{ synonym.fetchError }}
+      <p v-if="synonym.error" class="text-base text-red leading-relaxed px-4 py-4 m-0">
+        유의어 그룹을 불러오지 못했습니다: {{ synonym.error }}
       </p>
       <template v-else>
       <div class="flex items-center justify-between gap-3 px-4 pt-3 pb-2 border-b border-line">

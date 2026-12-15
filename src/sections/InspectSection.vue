@@ -61,14 +61,16 @@ function buildBeforeText(content, detectedWords) {
 
 const newGroupName = ref('')
 const addGroupError = ref('')
-// 그룹·단어 삭제 오류. 목록 위에 띄운다(store.error는 목록 자체를 가린다).
-const removeError = ref('')
+// 목록을 고치다 난 오류(삭제·단어 추가·기본 유의어 갱신). 목록 위에 띄운다.
+// store.error는 목록을 못 읽었을 때의 자리라, 거기 담으면 목록 자체를 가린다.
+const editError = ref('')
 const showAddGroup = ref(false)
 
 async function submitNewGroup() {
   const name = newGroupName.value.trim()
   if (!name) return
   addGroupError.value = ''
+  editError.value = ''
   try {
     await store.createGroup(name)
     newGroupName.value = ''
@@ -89,20 +91,20 @@ async function askDeleteGroup(id) {
 
 async function removeGroup(id) {
   confirmingGroupId.value = null
-  removeError.value = ''
+  editError.value = ''
   try {
     await store.deleteGroup(id)
   } catch (e) {
-    removeError.value = String(e)
+    editError.value = String(e)
   }
 }
 
 async function removeWord(id) {
-  removeError.value = ''
+  editError.value = ''
   try {
     await store.deleteWord(id)
   } catch (e) {
-    removeError.value = String(e)
+    editError.value = String(e)
   }
 }
 
@@ -111,12 +113,12 @@ const isUpdatingSynonyms = ref(false)
 
 async function onApplySynonymUpdate() {
   if (isUpdatingSynonyms.value) return
-  store.error = ''
+  editError.value = ''
   isUpdatingSynonyms.value = true
   try {
     await store.applySynonymUpdate()
   } catch (e) {
-    store.error = e?.toString() ?? '기본 유의어 갱신 실패'
+    editError.value = e?.toString() ?? '기본 유의어 갱신 실패'
   } finally {
     isUpdatingSynonyms.value = false
   }
@@ -137,11 +139,12 @@ function setWordInput(groupId, val) {
 async function submitWord(groupId) {
   const word = (newWordInputs.value[groupId] ?? '').trim()
   if (!word) return
+  editError.value = ''
   try {
     await store.addWord(groupId, word)
     newWordInputs.value[groupId] = ''
   } catch (e) {
-    store.error = String(e)
+    editError.value = String(e)
   }
 }
 
@@ -165,12 +168,13 @@ async function submitCsv(groupId) {
       .map((w) => w.trim())
       .filter(Boolean)
   if (words.length === 0) return
+  editError.value = ''
   csvUploading.value[groupId] = true
   try {
     await store.addWordsBatch(groupId, words)
     csvInputs.value[groupId] = ''
   } catch (e) {
-    store.error = String(e)
+    editError.value = String(e)
   } finally {
     csvUploading.value[groupId] = false
   }
@@ -408,6 +412,7 @@ function resetWizard() {
 // ── 초기화 ────────────────────────────────────────────────────
 
 onActivated(() => {
+  editError.value = ''
   store.fetchGroups()
   // 영역을 못 불러오면 범위 선택이 비어 "영역이 없음"과 구분되지 않는다.
   areaStore.fetchAreas().catch(e => {
@@ -513,6 +518,9 @@ onActivated(() => {
         </div>
         <div v-if="groupExportMsg" :role="groupExportMsg.ok ? 'status' : 'alert'" class="mb-4" :class="groupExportMsg.ok ? 'msg-success' : 'msg-error'">{{ groupExportMsg.text }}</div>
 
+        <!-- 목록을 고치다 난 에러. 목록을 못 읽은 상태에서도 보이도록 아래 분기 밖에 둔다. -->
+        <div v-if="editError" role="alert" class="msg-error mb-3">{{ editError }}</div>
+
         <!-- 로딩 -->
         <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">
           <Loader2 :size="22" class="animate-spin"/>
@@ -523,9 +531,6 @@ onActivated(() => {
         <div v-else-if="store.error" role="alert" class="msg-error">{{ store.error }}</div>
 
         <template v-else>
-
-          <!-- 그룹·단어 삭제 에러 -->
-          <div v-if="removeError" role="alert" class="msg-error mb-3">{{ removeError }}</div>
 
           <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0">
             아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.

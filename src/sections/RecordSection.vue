@@ -133,7 +133,7 @@ const synonymMatcher = computed(() => matcherState.value.matcher)
 // 실패는 그룹 불러오기 실패와 정규식 생성 실패 둘뿐이다. 단어가 없는 것은 실패가 아니다.
 const synonymFailure = computed(() => {
   if (!configStore.recordToolbar.synonymLive) return ''
-  return synonymStore.fetchError || matcherState.value.error
+  return synonymStore.error || matcherState.value.error
 })
 
 // 템플릿에서 셀마다 정규식을 돌리지 않는다(입력할 때마다 다시 그려진다).
@@ -189,7 +189,7 @@ onMounted(async () => {
   // 폭 관찰은 useGridReflow가 이 훅보다 먼저 등록한 onMounted에서 붙인다(첫 렌더 이후의 폭 변화를 놓치지 않게).
 
   // 유의어 그룹은 파일마다 다르고 스토어는 파일을 바꿔도 비워지지 않는다. 마운트마다 비어 있든 말든 다시 읽는다.
-  // fetchGroups는 던지지 않고 synonymStore.fetchError에 남긴다 — 셀 도구줄에 "유의어 검사 실패"로 보인다.
+  // fetchGroups는 던지지 않고 synonymStore.error에 남긴다 — 셀 도구줄에 "유의어 검사 실패"로 보인다.
   synonymStore.fetchGroups()
 
   const unlisten = await getCurrentWindow().onCloseRequested(async (event) => {

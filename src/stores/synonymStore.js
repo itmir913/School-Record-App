@@ -13,15 +13,14 @@ export const useSynonymStore = defineStore('synonym', () => {
   const groups = ref([])
   const records = ref([])
   const loading = ref(false)
+  // 그룹 불러오기 실패만 담는다. 다른 작업의 실패를 담으면 점검 화면의 멀쩡한 목록이 오류로 가려지고
+  // 기록 화면에 "유의어 검사 실패"가 뜬다. 나머지 함수는 던지기만 하고, 표시는 호출한 화면이 한다.
   const error = ref('')
-  // 그룹 불러오기 실패만 담는다. error는 점검 화면의 추가·삭제 실패에도 쓰여서 따로 둔다.
-  const fetchError = ref('')
   const needsSynonymUpdate = ref(false)
 
   async function fetchGroups() {
     loading.value = true
     error.value = ''
-    fetchError.value = ''
     try {
       const fetched = await invoke('get_synonym_groups')
       const stored = await invoke('get_config', { key: SYNONYM_VERSION_KEY })
@@ -39,7 +38,6 @@ export const useSynonymStore = defineStore('synonym', () => {
       }
     } catch (e) {
       error.value = String(e)
-      fetchError.value = String(e)
       // 이전 파일의 그룹이 남으면 그 id가 이 파일의 설정에 쓰일 수 있다.
       groups.value = []
     } finally {
@@ -55,15 +53,10 @@ export const useSynonymStore = defineStore('synonym', () => {
   }
 
   async function fetchRecords(scopeType = 'all', areaIds = []) {
-    try {
-      records.value = await invoke('get_all_records_for_inspect', {
-        scopeType,
-        areaIds,
-      })
-    } catch (e) {
-      error.value = String(e)
-      throw e
-    }
+    records.value = await invoke('get_all_records_for_inspect', {
+      scopeType,
+      areaIds,
+    })
   }
 
   async function createGroup(name) {
@@ -111,7 +104,6 @@ export const useSynonymStore = defineStore('synonym', () => {
     records,
     loading,
     error,
-    fetchError,
     needsSynonymUpdate,
     fetchGroups,
     applySynonymUpdate,

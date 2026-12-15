@@ -28,6 +28,8 @@ const studentModalVisible = ref(false)
 const studentModalArea = ref(null)
 const studentModalInitialIds = ref([])
 const areaStudentModalRef = ref(null)
+// 학생 배정 모달을 열지 못한 오류. areaStore.error는 영역 목록을 가리므로 따로 둔다.
+const studentModalError = ref('')
 
 const saving = ref(false)
 
@@ -107,11 +109,12 @@ async function handleDeleted() {
 
 async function openStudentModal(area) {
   studentModalArea.value = area
+  studentModalError.value = ''
   try {
     studentModalInitialIds.value = await areaStore.getAreaStudents(area.id)
   } catch (e) {
     studentModalInitialIds.value = []
-    areaStore.error = `학생 목록을 불러오지 못했습니다: ${e}`
+    studentModalError.value = `학생 목록을 불러오지 못했습니다: ${e}`
     return
   }
   studentModalVisible.value = true
@@ -157,6 +160,8 @@ async function handleStudentSaved(studentIds) {
       </div>
 
       <div class="page-body">
+        <div v-if="studentModalError" role="alert" class="msg-error mb-3">{{ studentModalError }}</div>
+
         <!-- 로딩 -->
         <div v-if="areaStore.loading" class="state-box">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
