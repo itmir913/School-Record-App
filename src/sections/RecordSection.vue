@@ -983,8 +983,8 @@ function isNewGroup(students, index) {
         <p class="text-base text-amber m-0">{{ settingError || configStore.preferencesError || copyError || historySaveError }}</p>
       </div>
 
-      <!-- 빈 상태: 영역 미선택 -->
-      <div v-if="!selectedAreaId" class="flex items-center justify-center flex-1 min-h-75 p-12">
+      <!-- 빈 상태: 영역 미선택. 영역 목록을 못 읽었을 때도 미선택이므로, 그때는 아래 에러에 자리를 내준다. -->
+      <div v-if="!selectedAreaId && !loadError" class="flex items-center justify-center flex-1 min-h-75 p-12">
         <p class="text-base text-ink-3 m-0 text-center leading-relaxed">제목 표시줄의 영역 선택에서 영역(Area)을 고르세요.</p>
       </div>
 
