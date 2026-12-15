@@ -52,4 +52,18 @@ if (process.platform === 'win32' && bundles && !env.TAURI_SIGNING_PRIVATE_KEY) {
 // shell: true — Windows에서 npx는 .cmd라 셸 없이 띄울 수 없다. 인자에 공백이 있으면 따옴표로 감싼다.
 const quoted = args.map(a => (/\s/.test(a) ? `"${a}"` : a))
 const run = spawnSync('npx', ['tauri', 'build', ...quoted], {stdio: 'inherit', env, shell: true})
-process.exit(run.status ?? 1)
+if (run.status !== 0) process.exit(run.status ?? 1)
+
+// 앱은 exe에 박힌 묶음 표시로 설치형인지 가린다(commands/update.rs). NSIS 묶기가 도중에 실패하면
+// 표시가 박힌 exe가 target에 남아 포터블로 나갈 수 있으므로, 포터블의 표시가 초깃값인지 본다.
+const otherOutput = args.some(a => /^(--target|-t|--debug|-d)(=|$)/.test(a))
+if (process.platform === 'win32' && !bundles && !otherOutput) {
+  const exe = 'src-tauri/target/release/school-record-app.exe'
+  if (!readFileSync(exe).includes('__TAURI_BUNDLE_TYPE_VAR_UNK')) {
+    console.error(
+      `포터블 실행 파일에 설치형 표시가 남아 있습니다: ${exe}\n` +
+      '이 파일과 src-tauri/target/release/deps/school_record_app.exe를 지우고 다시 빌드해 주세요.',
+    )
+    process.exit(1)
+  }
+}
