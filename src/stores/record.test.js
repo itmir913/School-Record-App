@@ -188,3 +188,81 @@ describe('updateHistoryNote — 빈 값 정규화와 오류', () => {
     await expect(store.updateHistoryNote(3, '메모')).rejects.toContain('히스토리를 찾을 수 없습니다')
   })
 })
+
+describe('trackLeavingSave — 떠날 때 시작한 저장이 끝난 뒤에 그리드를 읽는다', () => {
+  const grid = { students: [], activities: [], records: [] }
+  const flush = () => new Promise(r => setTimeout(r))
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+    invokeMock.mockResolvedValue(grid)
+  })
+
+  it('맡긴 저장이 모두 끝날 때까지 읽지 않는다', async () => {
+    const store = useRecordStore()
+    const first = deferred()
+    const second = deferred()
+    store.trackLeavingSave(first.promise)
+    store.trackLeavingSave(second.promise)
+
+    const call = store.fetchAreaGrid(1)
+    second.resolve()
+    await flush()
+    expect(invokeMock).not.toHaveBeenCalled()
+    expect(store.loading).toBe(true)
+
+    first.resolve()
+    await call
+    expect(invokeMock).toHaveBeenCalledWith('get_area_grid', { areaId: 1 })
+    expect(store.gridData).toEqual(grid)
+  })
+
+  it('저장이 실패해도 읽기는 진행한다', async () => {
+    const store = useRecordStore()
+    store.trackLeavingSave(Promise.reject(new Error('디스크 가득 참')))
+    await store.fetchAreaGrid(1)
+    expect(store.gridData).toEqual(grid)
+  })
+})
+
+describe('readAreaGrid — 다른 화면의 읽기는 기록 화면의 그리드를 건드리지 않는다', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+  })
+
+  it('기록 화면이 읽는 중에 다른 화면이 읽어도 기록 화면의 응답이 실린다', async () => {
+    // 체크리스트가 여러 영역을 차례로 읽는 도중 기록 화면으로 옮긴 상황.
+    const own = deferred()
+    const other = deferred()
+    invokeMock.mockReturnValueOnce(own.promise).mockReturnValueOnce(other.promise)
+    const store = useRecordStore()
+
+    const ownCall = store.fetchAreaGrid(1)
+    const otherCall = store.readAreaGrid(2)
+    other.resolve({ area: 'other' })
+    expect(await otherCall).toEqual({ area: 'other' })
+    expect(store.gridData).toBeNull()
+    expect(store.loading).toBe(true)
+
+    own.resolve({ area: 'own' })
+    await ownCall
+    expect(store.gridData).toEqual({ area: 'own' })
+    expect(store.loading).toBe(false)
+  })
+
+  it('떠날 때 시작한 저장이 끝난 뒤에 읽고, 실패는 그대로 던진다', async () => {
+    const store = useRecordStore()
+    const save = deferred()
+    store.trackLeavingSave(save.promise)
+    invokeMock.mockRejectedValueOnce('읽기 실패')
+
+    const call = store.readAreaGrid(1)
+    expect(invokeMock).not.toHaveBeenCalled()
+    save.resolve()
+
+    await expect(call).rejects.toBe('읽기 실패')
+    expect(store.error).toBe('')
+  })
+})

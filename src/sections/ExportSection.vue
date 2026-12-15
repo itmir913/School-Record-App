@@ -84,7 +84,7 @@ async function goNext() {
   isNavigating.value = true
   try {
     if (step.value === 2) {
-      gridData.value = await recordStore.fetchAreaGrid(selectedAreaId.value)
+      gridData.value = await recordStore.readAreaGrid(selectedAreaId.value)
     }
     step.value++
   } catch (e) {

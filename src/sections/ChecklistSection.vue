@@ -107,7 +107,7 @@ async function loadSelection() {
   // 영역마다 격자를 읽는다. 하나라도 실패하면 다음 단계로 가지 않는다(일부 영역이 빠진 체크리스트를 만들지 않는다).
   const grids = []
   for (const area of selectedAreas.value) {
-    grids.push({area, grid: await recordStore.fetchAreaGrid(area.id)})
+    grids.push({area, grid: await recordStore.readAreaGrid(area.id)})
   }
   const byStudent = new Map() // studentId → {student, rows, seen:Set(activityId)}
   const activityIds = new Set()

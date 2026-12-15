@@ -15,12 +15,34 @@ export const useRecordStore = defineStore('record', () => {
     // 학생·활동 목록만 옛 영역 것이 되어 다른 학생의 칸에 남의 기록이 보인다.
     let gridRequestSeq = 0
 
+    // 기록 화면을 떠날 때 시작한 저장. 언마운트는 저장을 기다리지 못하므로 여기에 맡겨 두고,
+    // 그리드를 읽기 전에 끝나기를 기다린다. 먼저 읽으면 방금 쓴 글이 빠진 옛 내용이 보이고,
+    // 그 셀을 고치는 순간 방금 쓴 글을 덮어쓴다.
+    let leavingSave = null
+
+    // 실패는 맡기는 쪽이 pendingSaveError로 알린다. 여기서는 성공·실패와 무관하게 끝났는지만 본다.
+    function trackLeavingSave(promise) {
+        const settled = Promise.allSettled([leavingSave, promise]).then(() => {
+            if (leavingSave === settled) leavingSave = null
+        })
+        leavingSave = settled
+    }
+
+    // 그리드를 읽어 돌려주기만 한다. 체크리스트·내보내기처럼 자기 화면에 쓸 값만 필요한 곳이 쓴다.
+    // gridData·차례 번호·loading은 기록 화면의 것이다. 다른 화면의 읽기가 이를 건드리면 기록 화면에
+    // 다른 영역의 학생·활동이 빈 셀과 함께 보이고, 거기에 입력하면 실제 기록을 덮어쓴다.
+    async function readAreaGrid(areaId) {
+        if (leavingSave) await leavingSave
+        return await invoke('get_area_grid', {areaId})
+    }
+
+    // 기록 화면의 그리드를 읽어 gridData에 싣는다. 기록 화면만 부른다.
     async function fetchAreaGrid(areaId) {
         const seq = ++gridRequestSeq
         loading.value = true
         error.value = ''
         try {
-            const data = await invoke('get_area_grid', {areaId})
+            const data = await readAreaGrid(areaId)
             if (seq !== gridRequestSeq) return data
             gridData.value = data
             return data
@@ -112,5 +134,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, trackLeavingSave, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

@@ -246,8 +246,18 @@ onMounted(async () => {
     return
   }
 
+  if (unmounted) return
+  // 맡긴 셀이 없으면 지난번에 보던 영역을 다시 고른다.
+  if (!cell) {
+    try {
+      await areaStore.selectLastArea()
+    } catch (e) {
+      loadError.value = `지난번에 보던 영역을 열지 못했습니다: ${String(e)}`
+    }
+    return
+  }
+
   // (맡긴 셀은 마운트 맨 처음에 꺼내 두었다.) 영역을 고르고 셀로 이동한다.
-  if (!cell || unmounted) return
   try {
     await areaStore.selectArea(cell.areaId)
     await nextTick()
@@ -276,10 +286,11 @@ onBeforeUnmount(() => {
   // 이 경로의 실패는 배너를 띄울 컴포넌트가 이미 사라진다. console.error만 남기면
   // 작성한 내용이 아무 표시 없이 사라지므로(CLAUDE.md가 금지하는 silent failure),
   // 컴포넌트보다 오래 사는 store에 담아 워크스페이스가 보여주게 한다.
-  flushPendingDebounces().catch(e => {
+  // 다시 들어온 화면이 저장보다 먼저 읽지 않도록 이 저장을 store에 맡긴다.
+  recordStore.trackLeavingSave(flushPendingDebounces().catch(e => {
     recordStore.pendingSaveError =
         `화면을 옮기기 전 저장하지 못한 내용이 있습니다: ${String(e)}`
-  })
+  }))
   areaStore.resetSelection()
   recordStore.resetGrid()
 })
@@ -289,6 +300,9 @@ onBeforeUnmount(() => {
 let gridGen = 0
 
 async function reloadGrid(id) {
+  // 전환 중 저장을 기다리는 사이 화면을 떠났으면 읽지 않는다. 사라진 화면의 늦은 요청이
+  // 다시 들어온 화면의 요청을 옛 요청으로 밀어내면, 셀 내용이 빈 채로 그리드가 보인다.
+  if (unmounted) return
   const myGen = ++gridGen
   await recordStore.fetchAreaGrid(id)
   if (myGen !== gridGen) return

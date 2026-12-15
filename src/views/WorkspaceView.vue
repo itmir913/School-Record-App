@@ -3,6 +3,7 @@ import {computed, onMounted, ref} from 'vue'
 import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
+import {useAreaStore} from '../stores/area'
 import WorkspaceSidebar from '../components/WorkspaceSidebar.vue'
 import TitleBar from '../components/TitleBar.vue'
 import AreaPicker from '../components/AreaPicker.vue'
@@ -24,6 +25,8 @@ import UpdateSection from '../sections/UpdateSection.vue'
 const project = useProjectStore()
 const config = useConfigStore()
 const recordStore = useRecordStore()
+// 스토어는 작업 화면보다 오래 산다. 이전 파일에서 보던 영역을 넘겨받지 않는다.
+useAreaStore().forgetLastArea()
 const collapsed = ref(false)
 const activeSection = ref('overview')
 const sectionKey = ref(0)

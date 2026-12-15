@@ -79,3 +79,64 @@ describe('기록 화면에서 열 셀 맡기기', () => {
     expect(store.takePendingCell()).toBeNull()
   })
 })
+
+describe('selectLastArea — 기록 화면에 다시 들어오면 보던 영역을 고른다', () => {
+  beforeEach(() => { setActivePinia(createPinia()) })
+
+  /** 영역 1을 보다가 화면을 떠난 상태 */
+  async function leftWhileViewing1() {
+    const store = useAreaStore()
+    store.areas = [{ id: 1 }, { id: 2 }]
+    await store.selectArea(1)
+    store.resetSelection()
+    return store
+  }
+
+  it('떠날 때 선택은 비우고, 다시 들어오면 전환 처리기를 거쳐 고른다', async () => {
+    const store = await leftWhileViewing1()
+    expect(store.selectedAreaId).toBeNull()
+
+    const handler = vi.fn().mockResolvedValue(true)
+    store.setSwitchHandler(handler)
+    await store.selectLastArea()
+
+    expect(store.selectedAreaId).toBe(1)
+    expect(handler).toHaveBeenCalledWith(1, null)
+  })
+
+  it('영역이 삭제됐으면 오류 없이 미선택으로 두고 기억도 지운다', async () => {
+    const store = await leftWhileViewing1()
+    store.areas = [{ id: 2 }]
+    const handler = vi.fn()
+    store.setSwitchHandler(handler)
+
+    await expect(store.selectLastArea()).resolves.toBeUndefined()
+    expect(store.selectedAreaId).toBeNull()
+    expect(handler).not.toHaveBeenCalled()
+
+    store.areas = [{ id: 1 }]
+    await store.selectLastArea()
+    expect(store.selectedAreaId).toBeNull()
+  })
+
+  it('그사이 직접 고른 영역을 바꾸지 않는다', async () => {
+    const store = await leftWhileViewing1()
+    await store.selectArea(2)
+    await store.selectLastArea()
+    expect(store.selectedAreaId).toBe(2)
+  })
+
+  it('고르기 전에 다시 떠나도 기억이 남는다', async () => {
+    const store = await leftWhileViewing1()
+    store.resetSelection()
+    await store.selectLastArea()
+    expect(store.selectedAreaId).toBe(1)
+  })
+
+  it('작업 화면을 새로 열면 이전 파일의 영역을 고르지 않는다', async () => {
+    const store = await leftWhileViewing1()
+    store.forgetLastArea()
+    await store.selectLastArea()
+    expect(store.selectedAreaId).toBeNull()
+  })
+})

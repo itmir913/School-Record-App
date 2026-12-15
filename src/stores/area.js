@@ -56,8 +56,30 @@ export const useAreaStore = defineStore('area', () => {
         return cell
     }
 
-    // 기록 화면을 떠나면 선택을 비운다(다시 들어오면 처음부터 고른다 — 이전과 같은 동작).
+    // 기록 화면을 떠날 때 고르고 있던 영역. 다시 들어오면 selectLastArea가 이 영역을 고른다.
+    // selectedAreaId를 남겨 두지 않고 따로 두는 이유: 값이 같으면 selectArea가 바로 돌아와 그리드를 읽지 않는다.
+    let lastAreaId = null
+
+    // 목록(fetchAreas)을 새로 읽은 뒤에 부른다. 그사이 사용자가 직접 골랐으면 그 선택을 따른다.
+    // 영역이 삭제됐으면 알리지 않고 미선택으로 둔다(소유자 결정).
+    async function selectLastArea() {
+        if (lastAreaId === null || selectedAreaId.value !== null || switching.value) return
+        if (!areas.value.some(a => a.id === lastAreaId)) {
+            lastAreaId = null
+            return
+        }
+        await selectArea(lastAreaId)
+    }
+
+    // 영역 id는 파일마다 따로 매겨진다. 다른 파일의 id로 엉뚱한 영역을 고르지 않도록 작업 화면을 열 때 비운다.
+    function forgetLastArea() {
+        lastAreaId = null
+    }
+
+    // 기록 화면을 떠나면 선택을 비우고, 고르고 있던 영역만 기억한다.
+    // 고르기 전에 떠났으면(목록을 읽는 중이었던 경우 등) 이전 기억을 그대로 둔다.
     function resetSelection() {
+        if (selectedAreaId.value !== null) lastAreaId = selectedAreaId.value
         generation++
         switching.value = false
         selectedAreaId.value = null
@@ -116,5 +138,5 @@ export const useAreaStore = defineStore('area', () => {
         await invoke('set_area_students', {areaId, studentIds})
     }
 
-    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, pendingCell, requestOpenCell, takePendingCell, fetchAreas, saveArea, addDefaultAreas, deleteArea, getAreaStudents, setAreaStudents}
+    return {areas, loading, error, selectedAreaId, switching, selectArea, setSwitchHandler, resetSelection, selectLastArea, forgetLastArea, pendingCell, requestOpenCell, takePendingCell, fetchAreas, saveArea, addDefaultAreas, deleteArea, getAreaStudents, setAreaStudents}
 })
