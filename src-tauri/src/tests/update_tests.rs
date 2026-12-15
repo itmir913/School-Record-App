@@ -2,32 +2,20 @@ use crate::commands::update::is_installed_build;
 use tauri::utils::config::BundleType;
 
 #[test]
-fn test_nsis_with_uninstaller_is_installed() {
-    assert!(is_installed_build(Some(BundleType::Nsis), true));
+fn test_nsis_is_installed() {
+    assert!(is_installed_build(Some(BundleType::Nsis)));
 }
 
 #[test]
 fn test_portable_exe_is_not_installed() {
-    // `--no-bundle` 포터블: 표식이 그대로 남아 None이고 옆에 uninstall.exe도 없다.
-    assert!(!is_installed_build(None, false));
-}
-
-#[test]
-fn test_installed_exe_copied_elsewhere_is_not_installed() {
-    // 설치된 exe를 복사하면 표식은 Nsis로 남지만 옆에 uninstall.exe가 없다.
-    assert!(!is_installed_build(Some(BundleType::Nsis), false));
-}
-
-#[test]
-fn test_portable_exe_in_another_install_dir_is_not_installed() {
-    // 무설치 exe를 다른 앱의 설치 폴더에 둔 경우.
-    assert!(!is_installed_build(None, true));
+    // `--no-bundle` 포터블: 번들러가 표식을 박지 않아 None이다.
+    assert!(!is_installed_build(None));
 }
 
 #[test]
 fn test_other_bundle_types_are_not_installed() {
     for b in [BundleType::Msi, BundleType::App, BundleType::Dmg, BundleType::Deb] {
-        assert!(!is_installed_build(Some(b), true));
+        assert!(!is_installed_build(Some(b)));
     }
 }
 

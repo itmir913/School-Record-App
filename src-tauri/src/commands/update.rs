@@ -11,9 +11,9 @@
 //! 파일이 실행되어 기존 exe는 그대로 남고 설치형이 따로 하나 더 깔린다. 판정이 확실하지
 //! 않으면 업데이터를 쓰지 않고, 화면은 지금처럼 GitHub 조회로 알림만 한다.
 //!
-//! 판정은 두 가지를 **모두** 본다.
-//! - `bundle_type()`이 `Nsis`: 빌드 때 번들러가 exe에 박은 값이다. 설치된 exe를 복사해도 남는다.
-//! - 실행 파일 옆에 `uninstall.exe`: 지금 NSIS 설치 폴더 안에서 돌고 있는지.
+//! 판정은 `bundle_type()`이 `Nsis`인지 하나로 한다. 빌드 때 번들러가 exe에 박은 값이라
+//! 무설치(`--no-bundle`) exe에는 없다. 설치된 exe를 다른 곳에 복사해도 값이 남아 설치형으로
+//! 보지만, 그렇게 쓸 이유가 없으므로 따로 가려내지 않는다(소유자 결정).
 //!
 //! 두 명령 모두 판정을 스스로 확인한다. 화면이 단추를 숨기는 것만으로는 막지 않는다.
 //!
@@ -58,20 +58,16 @@ const NOT_INSTALLED: &str = "설치형이 아니라 자동 설치를 할 수 없
 #[derive(Default)]
 pub struct PendingUpdate(pub Mutex<Option<(Update, Arc<AtomicUsize>)>>);
 
-/// 판정의 순수한 부분. 입력을 받아 조합별로 테스트한다.
-pub fn is_installed_build(bundle: Option<BundleType>, has_uninstaller: bool) -> bool {
-    matches!(bundle, Some(BundleType::Nsis)) && has_uninstaller
+/// 판정의 순수한 부분. 입력을 받아 묶음 종류별로 테스트한다.
+pub fn is_installed_build(bundle: Option<BundleType>) -> bool {
+    matches!(bundle, Some(BundleType::Nsis))
 }
 
 fn detect_installed() -> bool {
     if debug_switch::force_installed() {
         return true;
     }
-    let has_uninstaller = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("uninstall.exe").is_file()))
-        .unwrap_or(false);
-    is_installed_build(tauri::utils::platform::bundle_type(), has_uninstaller)
+    is_installed_build(tauri::utils::platform::bundle_type())
 }
 
 /// 주소를 왼쪽으로 `offset` 칸 돌린다. 주소를 버리지 않으므로 차례가 틀려도 잃는 것은 없다.
