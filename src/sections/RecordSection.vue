@@ -1211,6 +1211,7 @@ function isNewGroup(students, index) {
                     :aria-label="`${student.name} · ${act.name}`"
                     :value="getCellContent(act.id, student.id)"
                     @input="onCellInput(act.id, student.id, $event)"
+                    spellcheck="false"
                     rows="1"
                 />
                 <div
