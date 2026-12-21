@@ -120,3 +120,30 @@ describe('화면 머리', () => {
     expect(block).toMatch(/min-height:\s*6\.5rem/)
   })
 })
+
+describe('Esc 키', () => {
+  /**
+   * preventDefault 없이 Esc를 처리하면 macOS가 창의 전체화면까지 끝낸다.
+   * 팝업을 닫을 때마다 전체화면이 꺼졌다. Windows에서는 재현되지 않아 눈으로 잡을 수 없다.
+   */
+  it('템플릿의 Esc 처리는 keydown이고 .prevent가 붙는다', () => {
+    const offenders = []
+    for (const file of vueFiles) {
+      const text = readFileSync(file, 'utf8')
+      for (const m of text.matchAll(/(?:@|v-on:)(key\w+)((?:\.[\w-]+)+)/g)) {
+        const mods = m[2].split('.')
+        if (!mods.includes('esc') && !mods.includes('escape')) continue
+        if (m[1] !== 'keydown' || !mods.includes('prevent')) offenders.push(`${rel(file)}: ${m[0]}`)
+      }
+    }
+    expect(offenders, '@keydown.esc.prevent로 쓸 것').toEqual([])
+  })
+
+  it('스크립트에서 Esc를 직접 판정하지 않는다', () => {
+    const offenders = walk(SRC)
+      .filter((p) => /\.(vue|js|ts)$/.test(p) && !/\.test\.(js|ts)$/.test(p))
+      .filter((p) => rel(p) !== 'composables/useEscapeKey.js')
+      .filter((p) => /(['"`])Esc(ape)?\1|\b(keyCode|which)\s*={2,3}\s*27\b/.test(readFileSync(p, 'utf8')))
+    expect(offenders.map(rel), 'composables/useEscapeKey.js의 takeEscape나 useEscapeKey를 쓸 것').toEqual([])
+  })
+})

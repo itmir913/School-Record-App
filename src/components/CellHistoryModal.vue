@@ -221,7 +221,7 @@ async function saveManualSnapshot() {
                 placeholder="메모를 입력하세요 (선택)"
                 maxlength="100"
                 @keydown.enter="saveManualSnapshot"
-                @keydown.esc.stop="showNoteForm = false"
+                @keydown.esc.stop.prevent="showNoteForm = false"
             />
             <button
                 type="button"
