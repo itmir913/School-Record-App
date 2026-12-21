@@ -3335,6 +3335,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tempfile",
  "textdistance",
  "windows-sys 0.101.0",
  "zeroize",

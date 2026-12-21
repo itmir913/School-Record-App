@@ -2,6 +2,7 @@
 //!
 //! 1. [`fetch_app_update`] — 업데이터로 새 버전을 확인하고, 찾은 `Update`를 [`PendingUpdate`]에 둔다.
 //! 2. [`install_app_update`] — 둔 `Update`를 꺼내 내려받고(진행률은 `Channel`로 보낸다) 설치한 뒤 재시작한다.
+//!    설치 파일은 앱 전용 폴더에 풀고, 다음에 켤 때 지운다([`install_dir`]).
 //!
 //! 서명 검증(minisign)·HTTPS 강제·버전 비교·서명에 묶인 버전 확인(`requireSignedVersion`)은
 //! 플러그인이 한다. 여기서는 그것을 끄거나 우회하는 옵션을 쓰지 않는다. 더하는 것은
@@ -29,6 +30,7 @@
 //! 붙는 데서 막힌 실패만([`retryable`]) [`CONNECT_ATTEMPTS`]번까지 다시 시도한다.
 //! 답이 온 뒤의 실패(404, 서명 불일치)는 주소를 바꿔도 같으므로 다시 시도하지 않는다.
 
+use crate::install_dir;
 use serde::Serialize;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +38,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::utils::config::BundleType;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 /// 확인 요청의 총 시간. 학교 망의 응답 없는 프록시 때문에 필수다(GitHub 조회와 같은 값).
@@ -222,12 +224,13 @@ pub async fn install_app_update(
     let first = offset.load(Ordering::Relaxed);
 
     // 진행 상황 전송 실패(화면이 닫힘 등)는 설치를 막지 않는다. 표시용이라 버린다.
-    for attempt in 0..CONNECT_ATTEMPTS {
+    let mut attempt = 0;
+    let bytes = loop {
         offset.store(first + attempt, Ordering::Relaxed);
         let started = Instant::now();
         let mut announced = false;
         let result = update
-            .download_and_install(
+            .download(
                 |chunk_length, content_length| {
                     if !announced {
                         let _ = on_event.send(DownloadEvent::Started { content_length });
@@ -241,11 +244,20 @@ pub async fn install_app_update(
             )
             .await;
         match result {
-            Ok(()) => break,
-            Err(e) if attempt + 1 < CONNECT_ATTEMPTS && retryable(&e, started.elapsed()) => continue,
-            Err(e) => return Err(format!("업데이트를 설치하지 못했습니다: {e}")),
+            Ok(bytes) => break bytes,
+            Err(e) if attempt + 1 < CONNECT_ATTEMPTS && retryable(&e, started.elapsed()) => attempt += 1,
+            Err(e) => return Err(format!("업데이트를 내려받지 못했습니다: {e}")),
         }
-    }
+    };
+
+    let local_data = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("업데이트를 설치하지 못했습니다: {e}"))?;
+    install_dir::install_in_private_dir(&local_data, tempfile::env::override_temp_dir, || {
+        update.install(&bytes).map_err(|e| e.to_string())
+    })
+    .map_err(|e| format!("업데이트를 설치하지 못했습니다: {e}"))?;
 
     app.restart();
 }
