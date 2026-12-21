@@ -6,6 +6,7 @@ import {ChevronDown, ScanText, SpellCheck} from '@lucide/vue'
 import UiCheck from './ui/UiCheck.vue'
 import {useSynonymStore} from '../stores/synonymStore'
 import {useConfigStore} from '../stores/configStore'
+import {takeEscape} from '../composables/useEscapeKey.js'
 
 const emit = defineEmits(['error'])
 
@@ -48,7 +49,7 @@ function onDocDown(e) { if (open.value && !root.value?.contains(e.target)) open.
 // Esc로 닫으면 포커스를 ▾ 단추로 돌려준다. 안 그러면 팝오버 안에 있던 포커스가 body로 떨어진다.
 const caretRef = ref(null)
 function onKey(e) {
-  if (e.key !== 'Escape' || !open.value) return
+  if (!open.value || !takeEscape(e)) return
   const inside = root.value?.contains(document.activeElement)
   open.value = false
   if (inside) caretRef.value?.focus()

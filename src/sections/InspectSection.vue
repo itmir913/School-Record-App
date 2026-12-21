@@ -505,7 +505,7 @@ onActivated(() => {
                 aria-label="새 그룹 이름"
                 placeholder="새 그룹 이름"
                 @keydown.enter="submitNewGroup"
-                @keydown.esc="showAddGroup = false; addGroupError = ''"
+                @keydown.esc.prevent="showAddGroup = false; addGroupError = ''"
                 autofocus
             />
             <button type="button" class="btn-primary" @click="submitNewGroup">

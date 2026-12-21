@@ -84,7 +84,7 @@ function onEnter(e) {
         :maxlength="maxlength"
         :readonly="saving"
         @keydown.enter.prevent="onEnter"
-        @keydown.esc.stop="onCancel"
+        @keydown.esc.stop.prevent="onCancel"
     />
     <button type="button" class="btn-primary shrink-0" :disabled="saving" :aria-busy="saving" @click="onSave">
       {{ saving ? '저장 중...' : '저장' }}
