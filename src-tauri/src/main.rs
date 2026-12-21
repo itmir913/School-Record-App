@@ -5,6 +5,7 @@ mod commands;
 mod crypto;
 mod db;
 mod engine;
+mod install_dir;
 mod similarity;
 mod state;
 mod types;
@@ -15,6 +16,7 @@ use commands::*;
 use state::{CryptoState, CryptoStateHandle, DbPathState, DbState, ReplaceCache};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
@@ -29,6 +31,13 @@ fn main() {
         }))
         .manage(CryptoStateHandle::new(CryptoState { key: None }))
         .manage(commands::update::PendingUpdate::default())
+        .setup(|app| {
+            // 지난 자동 업데이트가 남긴 설치 파일을 치운다. 경로를 얻지 못해도 앱은 켠다(#120).
+            if let Ok(local_data) = app.path().app_local_data_dir() {
+                install_dir::start_cleanup(&local_data);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             new_project,
             open_project,

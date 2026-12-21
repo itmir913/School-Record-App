@@ -45,6 +45,9 @@ zeroize = { version = "1", features = ["derive"] }
 similar = "3.2.1"
 tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false }
+# 업데이터 플러그인이 설치 파일을 푸는 위치를 바꾸는 데만 쓴다(#120). Cargo.lock에 한 벌이어야
+# 지정이 플러그인에 닿는다 — 플러그인이 쓰는 것과 같은 줄기로 둘 것.
+tempfile = "3"
 
 
 
