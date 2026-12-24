@@ -2,6 +2,8 @@
 
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange)](https://polyformproject.org/licenses/noncommercial/1.0.0) [![GitHub Release](https://img.shields.io/github/v/tag/itmir913/School-Record-App?label=latest&color=blue)](https://github.com/itmir913/School-Record-App/tags)
 
+![생기부 작성 화면 (왼쪽 라이트 모드, 오른쪽 다크 모드)](docs/images/record.jpg)
+
 > **Teacher Utility Kit** — 교사를 위한 학교생활기록부 작성 도구
 
 🔗 **[공식 페이지에서 자세한 안내 확인하기](https://luminousky.com/teacher-utility-kit/neis-editor/)**
