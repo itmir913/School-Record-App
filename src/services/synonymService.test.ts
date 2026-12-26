@@ -74,11 +74,11 @@ describe('performInspection', () => {
     expect(result[0].detectedWords).toEqual(['노력'])
   })
 
-  it('겹치는 단어가 든 고정 입력의 결과가 리팩터링 전과 같다', () => {
-    // 교대 정규식은 단어 삽입 순서대로 시도한다. 구글이 먼저면 구글문서 안에서 구글이 잡힌다.
+  it('겹치는 단어는 입력 순서와 무관하게 긴 단어가 먼저 잡힌다', () => {
+    // 2026-12-26 소유자 결정: 긴 단어 우선. 구글이 먼저 입력돼 있어도 구글문서는 구글문서로 잡힌다.
     const groups = [group(1, 'g', ['구글', '구글문서', '문서'])]
     const result = performInspection([1], groups, [record(1, '구글문서와 문서와 구글')])
-    expect(result[0].detectedWords).toEqual(['구글', '문서'])
+    expect(result[0].detectedWords).toEqual(['구글문서', '문서', '구글'])
   })
 })
 
@@ -125,9 +125,9 @@ describe('detectInText', () => {
     ])
   })
 
-  it('점검과 같은 겹침 처리: 구글이 먼저면 구글문서 안에서 구글이 잡힌다', () => {
+  it('점검과 같은 겹침 처리: 구글이 먼저 입력돼 있어도 구글문서가 잡힌다', () => {
     const m = buildSynonymMatcher(groups, [2])
-    expect(detectInText('구글문서', m).map(h => h.word)).toEqual(['구글'])
+    expect(detectInText('구글문서', m).map(h => h.word)).toEqual(['구글문서'])
   })
 
   it('호출을 거듭해도 결과가 같다(lastIndex 공유 없음)', () => {
