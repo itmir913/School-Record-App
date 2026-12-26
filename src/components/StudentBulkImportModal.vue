@@ -16,6 +16,8 @@ import {
   NO_VALID_STUDENTS,
   readRosterTable,
   rosterColumnProblems,
+  rosterPreviewCells,
+  unusedRosterFields,
 } from '../services/roster'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
@@ -44,6 +46,8 @@ const fileInputRef = ref(null)
 const FIELD_LABELS = {grade: '학년', classNum: '반', number: '번호', name: '이름', studentId: '학번'}
 
 const columnProblems = computed(() => rosterColumnProblems(colMap.value))
+// 지금 식별 방식에서 쓰지 않는 필드(열이 지정돼 있어도 '사용 안 함'으로 보인다)
+const unusedFields = computed(() => unusedRosterFields(colMap.value))
 const allMapped = computed(() => isAllMapped(colMap.value))
 const reusedError = computed(() => columnProblems.value.reused.length > 0
     ? `같은 열을 여러 필드에 지정할 수 없습니다: [${columnProblems.value.reused.join(', ')}]`
@@ -71,13 +75,8 @@ const livePreviewRows = computed(() => {
       .map((row, i) => ({row, n: rowNumbers.value[i]}))
       .filter(({row}) => !isBlankRow(row))
       .slice(0, 4)
-      .map(({row, n}) => ({
-    _row: n,
-    grade: colMap.value.grade !== null ? row[colMap.value.grade] : null,
-    classNum: colMap.value.classNum !== null ? row[colMap.value.classNum] : null,
-    number: colMap.value.number !== null ? row[colMap.value.number] : null,
-    name: colMap.value.name !== null ? String(row[colMap.value.name] ?? '') : null,
-  }))
+      // 학번 방식이면 학번을 해석한 학년·반·번호를 보인다(어떻게 읽혔는지 확인하게).
+      .map(({row, n}) => ({_row: n, ...rosterPreviewCells(row, colMap.value)}))
 })
 
 function bufferToBase64(buffer) {
@@ -291,16 +290,19 @@ async function doImport() {
                     >{{ header || `(${idx + 1}번째 열)` }}
                     </option>
                   </select>
+                  <!-- 배지 폭은 고정(badge--slot) — 글자 길이가 달라도 옆 선택 상자들의 오른쪽 끝이 맞는다 -->
+                  <!-- 지금 식별 방식에서 쓰지 않는 열(학년·반·번호를 쓰면 학번, 학번을 쓰면 학년·반·번호).
+                       두 방식의 열이 모두 있는 파일이면 학번 열이 지정돼 있어도 쓰지 않는다. -->
+                  <span v-if="unusedFields.includes(field)" class="badge badge--slot">사용 안 함</span>
                   <span
-                      v-if="colMap[field] !== null"
-                      class="badge badge--green shrink-0"
+                      v-else-if="colMap[field] !== null"
+                      class="badge badge--green badge--slot"
                   >자동</span>
                   <span
                       v-else-if="columnProblems.missing.includes(label)"
-                      class="badge badge--amber shrink-0"
+                      class="badge badge--amber badge--slot"
                   >미선택</span>
-                  <!-- 지금 식별 방식에서 쓰지 않는 열(학년·반·번호를 쓰면 학번, 학번을 쓰면 학년·반·번호) -->
-                  <span v-else class="badge shrink-0">사용 안 함</span>
+                  <span v-else class="badge badge--slot">사용 안 함</span>
                 </div>
               </div>
               <p v-if="reusedError" role="alert" class="text-base text-red m-0">{{ reusedError }}</p>

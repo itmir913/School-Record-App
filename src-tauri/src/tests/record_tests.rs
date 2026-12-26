@@ -1,11 +1,37 @@
 use crate::commands::record::{
     bulk_import_records_impl, bulk_quick_replace_impl, get_area_grid_impl, get_record_history_impl,
     get_student_overview_impl, preview_import_records_impl, save_snapshot_internal, update_history_note_impl,
-    upsert_record_impl,
+    upsert_record_impl, ImportError,
 };
 use crate::types::{ImportExcludeReason, ImportRecordInput, ImportStudentName};
 use rusqlite::OptionalExtension;
 use super::{insert_activity, insert_area, insert_record, insert_student, setup_test_db};
+
+/// 미리보기의 판정 거부(파일이 규칙에 걸림) 문구. 작업 실패면 테스트를 깬다 — 화면 문구가 갈린다.
+fn rejected(e: ImportError) -> String {
+    match e {
+        ImportError::Rejected(m) => m,
+        other => panic!("판정 거부여야 한다: {other:?}"),
+    }
+}
+
+#[test]
+fn test_import_error_serializes_with_kind() {
+    // 프론트(ImportSection)가 kind로 문구를 고른다.
+    let v = serde_json::to_value(ImportError::Rejected("거부".into())).unwrap();
+    assert_eq!(v, serde_json::json!({"kind": "rejected", "message": "거부"}));
+    let v = serde_json::to_value(ImportError::Failed("실패".into())).unwrap();
+    assert_eq!(v, serde_json::json!({"kind": "failed", "message": "실패"}));
+}
+
+#[test]
+fn test_preview_invalid_identity_is_rejected() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let r = make_import(0, 1, 1, Some("가"), act_id, "내용");
+    let err = rejected(preview_import_records_impl(&conn, &[r], &[], None).err().expect("오류여야 한다"));
+    assert!(err.contains("학년은 1 이상"), "에러 메시지: {err}");
+}
 
 // ── upsert_record ──────────────────────────────────────────────
 
@@ -606,7 +632,7 @@ fn test_import_new_student_different_names_is_error_with_rows() {
     let names = [name_row(1, "나", 7)];
 
     for err in [
-        preview_import_records_impl(&conn, &records, &names, None).err().expect("미리보기 오류"),
+        rejected(preview_import_records_impl(&conn, &records, &names, None).err().expect("미리보기 오류")),
         bulk_import_records_impl(&conn, &records, &names, None).err().expect("적용 오류"),
     ] {
         assert!(err.contains("이름이 서로 다른 행"), "에러 메시지: {err}");
@@ -670,7 +696,7 @@ fn test_import_same_student_activity_different_content_is_error_and_writes_nothi
     ];
 
     for err in [
-        preview_import_records_impl(&conn, &records, &[], None).err().expect("미리보기 오류"),
+        rejected(preview_import_records_impl(&conn, &records, &[], None).err().expect("미리보기 오류")),
         bulk_import_records_impl(&conn, &records, &[], None).err().expect("적용 오류"),
     ] {
         assert_eq!(
@@ -704,7 +730,7 @@ fn test_preview_new_activity_items() {
 fn test_preview_new_activity_same_name_different_content_is_conflict() {
     let conn = setup_test_db();
     let records = [new_act(1, Some("가"), "새활동", "a", &[2]), new_act(1, Some("가"), "새활동 ", "b", &[3])];
-    let err = preview_import_records_impl(&conn, &records, &[], None).err().expect("오류여야 한다");
+    let err = rejected(preview_import_records_impl(&conn, &records, &[], None).err().expect("오류여야 한다"));
     assert!(err.contains("1학년 1반 1번 · 새활동(2행, 3행)"), "에러 메시지: {err}");
 }
 
@@ -722,7 +748,7 @@ fn test_preview_new_activity_without_name_is_error() {
     for name in [None, Some("   ")] {
         let mut r = rec(1, Some("가"), 0, "내용", &[2]);
         r.activity_name = name.map(str::to_string);
-        let err = preview_import_records_impl(&conn, &[r], &[], None).err().expect("오류여야 한다");
+        let err = rejected(preview_import_records_impl(&conn, &[r], &[], None).err().expect("오류여야 한다"));
         assert!(err.contains("새로 만들 활동의 이름이 비어 있습니다"), "에러 메시지: {err}");
     }
 }
@@ -804,6 +830,10 @@ fn test_preview_missing_activity_is_error() {
         None,
     )
     .err().expect("오류여야 한다");
+    let err = match err {
+        ImportError::Failed(m) => m,
+        other => panic!("작업 실패여야 한다: {other:?}"),
+    };
 
     assert!(err.contains("가져올 활동을 찾을 수 없습니다"), "에러 메시지: {err}");
     assert!(err.contains("id=9999"), "에러 메시지: {err}");

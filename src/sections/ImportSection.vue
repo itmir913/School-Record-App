@@ -10,6 +10,7 @@ import {
   collectImportRecords,
   formatDuplicates,
   formatExcluded,
+  importActivityColumns,
   importColumnProblems,
   readImportTable,
   studentExclusionsToRows,
@@ -24,7 +25,7 @@ import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 import {Workbook} from 'exceljs'
 import {SAMPLE_A_ROWS, SAMPLE_B_COLS, SAMPLE_B_ROWS} from '../data/sampleImportData'
-import {classifyPreviewItem, isAlwaysIncluded} from '../services/importPreview'
+import {classifyPreviewItem, describePreviewError, isAlwaysIncluded, rejectedMessage} from '../services/importPreview'
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -133,16 +134,14 @@ const extractedActivities = computed(() => {
     })
     return [...set]
   } else {
-    const m = colMap.value
-    const identityCols = idMode.value === 'studentId'
-        ? [m.studentId, m.name]
-        : [m.grade, m.classNum, m.number, m.name]
-    const mapped = new Set(identityCols.filter(v => v !== null))
     // 매칭은 이름 단위다. 같은 이름의 머리글은 한 줄에서 함께 정한다(열 인덱스는
     // activityColIndices가 모두 가진다). 내용이 다른 중복은 loadPreview가 막는다.
-    return [...new Set(rawHeaders.value.filter((_, i) => !mapped.has(i)))]
+    return [...new Set(bTypeActivityCols.value.map(c => c.name))]
   }
 })
+
+// B타입의 활동 열. 두 식별 방식의 식별 열을 모두 뺀다(roster.ts가 정한다).
+const bTypeActivityCols = computed(() => importActivityColumns(rawHeaders.value, colMap.value, idMode.value))
 
 // 가져올(제외하지 않은) 활동. Step 4 진행 판정·안내와 Step 6 요약이 함께 쓴다.
 const importedActivityNames = computed(() =>
@@ -154,14 +153,7 @@ const newActivityCount = computed(() =>
 
 const activityColIndices = computed(() => {
   if (fileType.value !== 'B') return []
-  const m = colMap.value
-  const identityCols = idMode.value === 'studentId'
-      ? [m.studentId, m.name]
-      : [m.grade, m.classNum, m.number, m.name]
-  const mapped = new Set(identityCols.filter(v => v !== null))
-  return rawHeaders.value
-      .map((name, index) => ({name, index}))
-      .filter(({index}) => !mapped.has(index))
+  return bTypeActivityCols.value
 })
 
 const kindOf = item => classifyPreviewItem(item.existing_content, item.new_content)
@@ -364,6 +356,7 @@ async function loadPreview() {
       skipActivity: SKIP_ACTIVITY,
       keepEmptyContent: !!detectedNeisForm.value,
       neisNames: detectedNeisForm.value ? neisNames.value : null,
+      activityNames: Object.fromEntries(dbActivities.value.map(a => [a.id, a.name])),
     })
 
     // 같은 학생·같은 활동의 내용이 다르면 어느 쪽이 정본인지 알 수 없다. 활동을 만들기 전에 막는다.
@@ -372,7 +365,7 @@ async function loadPreview() {
       ...collected.conflicts,
     ]
     if (conflicts.length > 0) {
-      previewError.value = formatDuplicates(conflicts, 'record')
+      previewError.value = rejectedMessage(formatDuplicates(conflicts, 'record'))
       return
     }
 
@@ -408,7 +401,7 @@ async function loadPreview() {
     checkedKeys.value = initChecked
 
   } catch (e) {
-    previewError.value = '미리보기 로드 실패: ' + String(e)
+    previewError.value = describePreviewError(e)
   } finally {
     previewLoading.value = false
   }
@@ -937,7 +930,7 @@ function resetAfterFileStep() {
         <div v-if="previewLoading" class="py-12 text-center text-ink-5 text-base">기존 데이터와 비교 중...</div>
         <p v-if="previewError" role="alert" class="msg-error mt-3 mb-6">
           {{ previewError }}<br>
-          <span class="text-base text-ink-5">이 상태로는 가져올 수 없습니다. 이전 단계로 돌아가 확인하거나, 파일을 고친 뒤 다시 시도해주세요.</span><!-- caption: 오류 안내 서브노트 -->
+          <span class="text-base text-ink-5">이전 단계로 돌아가 확인하거나, 파일을 고친 뒤 다시 시도해주세요.</span><!-- caption: 오류 안내 서브노트 -->
         </p>
 
         <template v-if="!previewLoading && !previewError">

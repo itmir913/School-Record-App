@@ -11,6 +11,7 @@ use crate::types::{
     StudentItem, StudentOverview,
 };
 use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
 use std::collections::HashMap;
 use tauri::State;
 
@@ -492,6 +493,38 @@ fn trimmed_name(n: Option<&str>) -> Option<&str> {
     n.map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// 가져오기 판정의 실패. `Rejected`는 파일 내용이 가져오기 규칙에 걸린 것(사용자가 파일을 고쳐야 한다),
+/// `Failed`는 DB 읽기 같은 작업 자체의 실패다. 미리보기 화면이 둘을 다른 문구로 보인다.
+/// 프론트에는 `{kind: 'rejected' | 'failed', message}`로 간다.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", content = "message", rename_all = "lowercase")]
+pub enum ImportError {
+    Rejected(String),
+    Failed(String),
+}
+
+impl From<String> for ImportError {
+    fn from(message: String) -> Self {
+        ImportError::Failed(message)
+    }
+}
+
+impl From<ImportError> for String {
+    fn from(e: ImportError) -> Self {
+        match e {
+            ImportError::Rejected(m) | ImportError::Failed(m) => m,
+        }
+    }
+}
+
+impl std::fmt::Display for ImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImportError::Rejected(m) | ImportError::Failed(m) => f.write_str(m),
+        }
+    }
+}
+
 struct ImportJudgement {
     /// 기록에 나온 학생(처음 나온 순서)
     order: Vec<StudentKey>,
@@ -508,13 +541,13 @@ fn judge_import(
     records: &[ImportRecordInput],
     names: &[ImportStudentName],
     key: Option<[u8; 32]>,
-) -> Result<ImportJudgement, String> {
+) -> Result<ImportJudgement, ImportError> {
     let mut order: Vec<StudentKey> = Vec::new();
     let mut existing: HashMap<StudentKey, (i64, String)> = HashMap::new();
     let mut record_rows: HashMap<StudentKey, Vec<i64>> = HashMap::new();
     for r in records {
         // 미리보기 단계에서 걸러야 사용자가 적용 직전이 아니라 지금 알 수 있다.
-        validate_student_identity(r.grade, r.class_num, r.number)?;
+        validate_student_identity(r.grade, r.class_num, r.number).map_err(ImportError::Rejected)?;
         let k = (r.grade, r.class_num, r.number);
         record_rows.entry(k).or_default().extend(r.rows.iter().copied());
         if order.contains(&k) {
@@ -588,7 +621,7 @@ fn judge_import(
     // ② 같은 학생·같은 활동: 내용(trim)이 같으면 하나, 다르면 오류.
     let mut groups: Vec<((StudentKey, String), Vec<usize>)> = Vec::new();
     for (i, r) in records.iter().enumerate() {
-        let gk = ((r.grade, r.class_num, r.number), activity_key(r)?);
+        let gk = ((r.grade, r.class_num, r.number), activity_key(r).map_err(ImportError::Rejected)?);
         match groups.iter_mut().find(|(k, _)| *k == gk) {
             Some((_, idx)) => idx.push(i),
             None => groups.push((gk, vec![i])),
@@ -619,7 +652,7 @@ fn judge_import(
         ));
     }
     if !errors.is_empty() {
-        return Err(errors.join("\n"));
+        return Err(ImportError::Rejected(errors.join("\n")));
     }
 
     Ok(ImportJudgement { order, existing, file_names, excluded })
@@ -644,7 +677,7 @@ pub fn bulk_import_records_impl(
     }
 
     // 쓰기 전에 미리보기와 같은 판정으로 방어 검사를 한다. 걸리면 아무것도 쓰지 않는다.
-    let judged = judge_import(conn, records, names, key)?;
+    let judged = judge_import(conn, records, names, key).map_err(String::from)?;
     if !judged.excluded.is_empty() {
         let list = judged
             .excluded
@@ -791,7 +824,7 @@ pub fn preview_import_records_impl(
     records: &[ImportRecordInput],
     names: &[ImportStudentName],
     key: Option<[u8; 32]>,
-) -> Result<PreviewImportResult, String> {
+) -> Result<PreviewImportResult, ImportError> {
     let judged = judge_import(conn, records, names, key)?;
     let excluded_keys: Vec<StudentKey> = judged
         .excluded
@@ -880,7 +913,7 @@ pub fn preview_import_records(
     names: Vec<ImportStudentName>,
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
-) -> Result<PreviewImportResult, String> {
+) -> Result<PreviewImportResult, ImportError> {
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_ref()

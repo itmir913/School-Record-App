@@ -108,6 +108,33 @@ function reusedLabels(fields: Record<string, number | null>): string[] {
   return [...byCol.values()].filter(ks => ks.length > 1).flat().map(k => FIELD_LABELS[k] ?? k)
 }
 
+const ROSTER_FIELDS = ['grade', 'classNum', 'number', 'name', 'studentId'] as const
+export type RosterField = typeof ROSTER_FIELDS[number]
+
+/**
+ * 지금 식별 방식에서 쓰지 않는 식별 필드. 학년·반·번호 방식이면 학번, 학번 방식이면 학년·반·번호다.
+ * 열이 지정돼 있어도(두 방식의 열이 모두 있는 파일) 쓰지 않는다.
+ */
+export function unusedRosterFields(cols: RosterColumns): RosterField[] {
+  return rosterIdMode(cols) === 'studentId' ? ['grade', 'classNum', 'number'] : ['studentId']
+}
+
+/**
+ * 미리보기 표의 학년·반·번호·이름 칸. 학번 방식이면 학번을 해석한 값이다(읽을 수 없으면 '?').
+ * 학년·반·번호 방식이면 파일 값 그대로다. 열이 지정되지 않은 칸은 null.
+ */
+export function rosterPreviewCells(row: Row, cols: RosterColumns)
+    : {grade: unknown; classNum: unknown; number: unknown; name: string | null} {
+  const name = cols.name !== null ? String(row[cols.name] ?? '') : null
+  if (rosterIdMode(cols) === 'studentId') {
+    const p = parseStudentId(row[cols.studentId as number])
+    return p ? {grade: p.grade, classNum: p.classNum, number: p.number, name}
+        : {grade: '?', classNum: '?', number: '?', name}
+  }
+  const at = (c: number | null) => c !== null ? row[c] : null
+  return {grade: at(cols.grade), classNum: at(cols.classNum), number: at(cols.number), name}
+}
+
 function identityFields(cols: RosterColumns): Record<string, number | null> {
   return rosterIdMode(cols) === 'studentId'
       ? {studentId: cols.studentId, name: cols.name}
@@ -360,6 +387,25 @@ export function importIdentityColumns(cols: ImportColumns, idMode: RosterIdMode)
       : {grade: cols.grade, classNum: cols.classNum, number: cols.number, name: cols.name, studentId: null}
 }
 
+/**
+ * B타입의 활동 열: 식별 열을 뺀 머리글. 식별 열은 지금 방식에서 지정한 열과, 머리글에서 자동 인식한
+ * **두 방식의** 식별 열(학번, 학년·반·번호·이름)이다. 학번과 학년·반·번호가 함께 든 파일에서
+ * 쓰지 않는 쪽 열이 활동이 되어 기록으로 들어가지 않게 한다.
+ */
+export function importActivityColumns(headers: readonly string[], cols: ImportColumns, idMode: RosterIdMode)
+    : {name: string; index: number}[] {
+  const detected = detectRosterColumns(headers)
+  const identity = new Set<number>()
+  for (const f of ROSTER_FIELDS) {
+    const v = detected[f]
+    if (v !== null) identity.add(v)
+  }
+  for (const v of Object.values(importIdentityColumns(cols, idMode))) {
+    if (v !== null) identity.add(v)
+  }
+  return headers.map((name, index) => ({name, index})).filter(({index}) => !identity.has(index))
+}
+
 /** 기록 가져오기의 열 문제. 이름 열은 선택이고, A타입은 활동명·활동내용 열이 필수다. */
 export function importColumnProblems(cols: ImportColumns, idMode: RosterIdMode, fileType: 'A' | 'B' | null)
     : {missing: string[]; reused: string[]} {
@@ -497,6 +543,8 @@ export interface ImportCollectParams {
   keepEmptyContent: boolean
   /** 나이스 양식이면 변환이 모은 이름 행. 없으면 표의 이름 칸에서 모은다. */
   neisNames?: readonly TypeBName[] | null
+  /** 기존 활동 id → DB의 활동 이름. 충돌 안내에 파일 열 이름 대신 연결한 활동 이름을 쓴다(Rust와 같은 꼴). */
+  activityNames?: Readonly<Record<number, string>>
 }
 
 export interface ImportCollectResult {
@@ -561,9 +609,12 @@ export function collectImportRecords(p: ImportCollectParams): ImportCollectResul
     }
   }
 
+  // 해석된 활동의 이름: 기존 활동은 DB의 이름, 새 활동은 만들 이름(= 파일 열 이름).
+  const activityLabelOf = (c: Candidate) =>
+      (c.activity_id > 0 ? p.activityNames?.[c.activity_id] : undefined) ?? c.actName
   const recordKey = (c: Candidate) =>
       `${studentKey(c)}|${c.activity_id > 0 ? `id:${c.activity_id}` : `new:${c.actName}`}`
-  const merged = mergeRows(candidates, recordKey, c => c.content, c => `${identityLabel(c)} · ${c.actName}`)
+  const merged = mergeRows(candidates, recordKey, c => c.content, c => `${identityLabel(c)} · ${activityLabelOf(c)}`)
   const records = merged.rows.map(c => ({
     grade: c.grade,
     class_num: c.classNum,

@@ -22,3 +22,21 @@ export function classifyPreviewItem(existing: string, next: string): PreviewKind
 export function isAlwaysIncluded(kind: PreviewKind): boolean {
   return kind === 'new' || kind === 'newEmpty'
 }
+
+/** 파일이 가져오기 규칙에 걸렸을 때(충돌·이름 불일치 등)의 문구. 사용자가 파일을 고쳐야 한다. */
+export function rejectedMessage(message: string): string {
+  return `가져올 수 없습니다: ${message}`
+}
+
+/**
+ * 미리보기 단계의 오류 문구. Rust 미리보기는 `{kind: 'rejected' | 'failed', message}`로 실패를 돌려준다.
+ * 판정 거부는 `rejectedMessage`로, 그 밖(DB 읽기 실패, 예상하지 못한 오류)은 로드 실패로 보인다.
+ */
+export function describePreviewError(e: unknown): string {
+  if (e && typeof e === 'object' && 'kind' in e && 'message' in e) {
+    const {kind, message} = e as {kind: unknown; message: unknown}
+    if (kind === 'rejected') return rejectedMessage(String(message))
+    return `미리보기 로드 실패: ${String(message)}`
+  }
+  return `미리보기 로드 실패: ${e instanceof Error ? e.message : String(e)}`
+}

@@ -8,6 +8,7 @@ import {
   detectRosterColumns,
   formatDuplicates,
   formatExcluded,
+  importActivityColumns,
   importColumnProblems,
   isAllMapped,
   mergeRows,
@@ -20,8 +21,10 @@ import {
   rosterColumnProblems,
   rosterFromFile,
   rosterIdMode,
+  rosterPreviewCells,
   studentExclusionsToRows,
   studentIdPreview,
+  unusedRosterFields,
   type ImportCollectParams,
   type ImportColumns,
   type RosterColumns,
@@ -472,6 +475,20 @@ describe('collectImportRecords', () => {
     expect(r.conflicts.map(c => c.fileRows)).toEqual([[2, 3]])
   })
 
+  it('충돌 안내의 활동 이름은 연결한 활동의 이름이다(기존 활동은 DB 이름, Rust 문구와 같다)', () => {
+    const b = (over: Partial<ImportCollectParams>) => base([['1', '1', '2', '이두리', '값1', '값2']], {
+      fileType: 'B', cols: {...FIELDS, activityName: null, activityContent: null},
+      activityCols: [{name: '자율', index: 4}, {name: '봉사', index: 5}], ...over,
+    })
+    const existing = collectImportRecords(b({matchMap: {자율: 7, 봉사: 7}, activityNames: {7: '자율활동'}}))
+    expect(existing.conflicts.map(c => c.label)).toEqual(['1학년 1반 2번 · 자율활동'])
+    // 새 활동은 만들 이름(파일 열 이름) 그대로다.
+    const fresh = collectImportRecords(b({
+      activityCols: [{name: '새', index: 4}, {name: '새', index: 5}], matchMap: {새: 0},
+    }))
+    expect(fresh.conflicts.map(c => c.label)).toEqual(['1학년 1반 2번 · 새'])
+  })
+
   it('새 활동은 활동 이름으로 키를 만든다(서로 다른 새 활동은 충돌 아님)', () => {
     const r = collectImportRecords(base([['1', '1', '1', '가', '새1', 'a'], ['1', '1', '1', '가', '새2', 'b']], {matchMap: {새1: 0, 새2: 0}}))
     expect(r.records.map(x => x.previewKey)).toEqual(['1-1-1|new:새1', '1-1-1|new:새2'])
@@ -523,6 +540,46 @@ describe('collectImportRecords', () => {
     }))
     expect(r.excluded).toEqual([{fileRow: 3, issues: ['gradeInvalid']}])
     expect(r.records.map(x => [x.grade, x.class_num, x.number])).toEqual([[1, 2, 3]])
+  })
+})
+
+describe('importActivityColumns', () => {
+  const BOTH = ['학번', '학년', '반', '번호', '이름', '자율활동']
+
+  it('학번과 학년·반·번호가 함께 있으면 어느 방식이든 두 방식의 식별 열을 모두 뺀다', () => {
+    const {cols, idMode} = detectImportColumns(BOTH)
+    expect(idMode).toBe('fields')
+    expect(importActivityColumns(BOTH, cols, 'fields')).toEqual([{name: '자율활동', index: 5}])
+    expect(importActivityColumns(BOTH, cols, 'studentId')).toEqual([{name: '자율활동', index: 5}])
+  })
+
+  it('지금 방식에서 손으로 지정한 식별 열도 뺀다(머리글이 별칭이 아니어도)', () => {
+    const headers = ['학생 번호', '성함', '봉사']
+    const cols: ImportColumns = {grade: null, classNum: null, number: null, name: 1, studentId: 0, activityName: null, activityContent: null}
+    expect(importActivityColumns(headers, cols, 'studentId')).toEqual([{name: '봉사', index: 2}])
+  })
+})
+
+describe('unusedRosterFields / rosterPreviewCells', () => {
+  it('두 방식의 열이 모두 있으면 학년·반·번호 방식이고 학번은 쓰지 않는다', () => {
+    const cols = detectRosterColumns(['학번', '학년', '반', '번호', '이름'])
+    expect(cols.studentId).toBe(0)
+    expect(unusedRosterFields(cols)).toEqual(['studentId'])
+  })
+
+  it('학번 방식이면 학년·반·번호를 쓰지 않는다', () => {
+    expect(unusedRosterFields(detectRosterColumns(['학번', '이름']))).toEqual(['grade', 'classNum', 'number'])
+  })
+
+  it('학번 방식의 미리보기는 학번을 해석한 값, 못 읽으면 ?', () => {
+    const cols = detectRosterColumns(['학번', '이름'])
+    expect(rosterPreviewCells(['10203', '가'], cols)).toEqual({grade: 1, classNum: 2, number: 3, name: '가'})
+    expect(rosterPreviewCells(['abc', '나'], cols)).toEqual({grade: '?', classNum: '?', number: '?', name: '나'})
+  })
+
+  it('학년·반·번호 방식의 미리보기는 파일 값 그대로, 지정 안 된 칸은 null', () => {
+    const cols: RosterColumns = {grade: 0, classNum: 1, number: null, name: null, studentId: null}
+    expect(rosterPreviewCells(['1', '2', '3'], cols)).toEqual({grade: '1', classNum: '2', number: null, name: null})
   })
 })
 

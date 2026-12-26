@@ -117,7 +117,8 @@ export const useRecordStore = defineStore('record', () => {
         try {
             return await invoke('preview_import_records', {records, names})
         } catch (e) {
-            error.value = String(e)
+            // Rust는 {kind: 'rejected' | 'failed', message}로 돌려준다(판정 거부와 작업 실패를 가른다).
+            error.value = e?.message ?? String(e)
             throw e
         }
     }
