@@ -155,6 +155,16 @@ describe('toTypeB', () => {
     }
   })
 
+  it('열 이름은 통일 표기이고, 활동별 원문 표기를 나온 순서대로 남긴다(기존 활동 매칭용)', () => {
+    const f = form('autonomy')
+    const row = (n: number, act: string) => [act, '2026', '3', '6', String(n), FAKE_ID, `학생${n}`, `내용${n}`]
+    const t = toTypeB(f, f.expectedHeaderRow, [
+      row(1, '자율ㆍ자치활동_특기사항'), row(2, '자율·자치활동_특기사항'), row(3, '자율ㆍ자치활동_특기사항'),
+    ], 1)
+    expect(t.headers).toEqual(['학년', '반', '번호', '이름', '자율·자치활동_특기사항'])
+    expect(t.spellings).toEqual({'자율·자치활동_특기사항': ['자율ㆍ자치활동_특기사항', '자율·자치활동_특기사항']})
+  })
+
   it('명단 전용 양식은 B타입으로 바꾸지 않는다', () => {
     const f = form('attendance')
     expect(() => toTypeB(f, f.expectedHeaderRow, [], 1)).toThrow()

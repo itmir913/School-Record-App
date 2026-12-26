@@ -11,7 +11,7 @@ import BaseModal from './BaseModal.vue'
 import UiBytePie from './ui/UiBytePie.vue'
 import {useStudentStore} from '../stores/student'
 import {useAreaStore} from '../stores/area'
-import {byteLength, joinActivityTexts} from '../services/recordText'
+import {byteLength, isBlankText, joinActivityTexts} from '../services/recordText'
 import {useConfigStore} from '../stores/configStore'
 
 const props = defineProps({
@@ -58,7 +58,7 @@ onActivated(() => {
 
 /** 영역별 요약. 표시용 계산(작성 수·바이트)만 한다. */
 const areas = computed(() => (studentStore.overview?.areas ?? []).map(a => {
-  const written = a.activities.filter(x => x.content?.trim()).length
+  const written = a.activities.filter(x => !isBlankText(x.content)).length
   // 기록 화면의 합계·[복사]와 같은 글로 센다(활동 구분자 포함, joinActivityTexts 참고).
   const bytes = byteLength(joinActivityTexts(a.activities.map(x => x.content), configStore.exportCSeparator ?? ' '))
   const ratio = a.byte_limit ? bytes / a.byte_limit : null
@@ -157,7 +157,7 @@ function scrollToArea(id) {
               <li v-for="x in a.activities" :key="x.id" class="grid grid-cols-1 @2xl:grid-cols-[12rem_1fr] gap-1 @2xl:gap-4">
                 <span class="pt-0.5"><button type="button" class="act-jump" :title="`${x.name} 셀을 기록 화면에서 엽니다`"
                         @click="openCell(a.id, x.id)"><span class="act-jump-name">{{ x.name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button></span>
-                <p v-if="x.content?.trim()" class="text-base text-ink-2 whitespace-pre-wrap leading-[1.7] m-0">{{ x.content }}</p>
+                <p v-if="!isBlankText(x.content)" class="text-base text-ink-2 whitespace-pre-wrap leading-[1.7] m-0">{{ x.content }}</p>
                 <p v-else class="text-base text-ink-5 italic m-0">미작성</p>
               </li>
             </ul>

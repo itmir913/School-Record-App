@@ -1,16 +1,45 @@
 use crate::commands::column_width::prune_activity_column_widths;
+use crate::commands::crypto::resolve_data_key;
+use crate::crypto::maybe_decrypt;
 use crate::db::with_transaction;
-use crate::state::{DbState, constraint_err};
+use crate::state::{constraint_err, CryptoStateHandle, DbState};
+use crate::text::{is_blank, sort_by_name};
 use crate::types::{ActivityDetail, AreaRef};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use tauri::State;
 
-pub fn get_activities_impl(conn: &Connection) -> Result<Vec<ActivityDetail>, String> {
+/// 활동마다 비지 않은 기록 수. 공백뿐인 기록은 세지 않는다(`is_blank`).
+///
+/// 암호화 파일에서는 공백뿐인 기록도 암호문이라 SQL로 거를 수 없어, 내용을 읽어 복호화한 뒤 판정한다.
+/// 풀리지 않는 암호문은 '작성'으로 센다 — 손상된 한 행 때문에 활동 목록 전체가 열리지 않으면 안 된다.
+fn non_blank_record_counts(conn: &Connection, key: Option<[u8; 32]>) -> Result<HashMap<i64, i64>, String> {
+    let mut stmt = conn
+        .prepare("SELECT activity_id, content FROM ActivityRecord WHERE content != ''")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut counts: HashMap<i64, i64> = HashMap::new();
+    for row in rows {
+        let (activity_id, content) = row.map_err(|e| e.to_string())?;
+        let blank = match maybe_decrypt(content, key) {
+            Ok(plain) => is_blank(&plain),
+            Err(_) => false,
+        };
+        if !blank {
+            *counts.entry(activity_id).or_insert(0) += 1;
+        }
+    }
+    Ok(counts)
+}
+
+/// 활동 목록. 활동과 각 활동의 영역은 이름순(`text::compare_names`)이다.
+pub fn get_activities_impl(conn: &Connection, key: Option<[u8; 32]>) -> Result<Vec<ActivityDetail>, String> {
+    let counts = non_blank_record_counts(conn, key)?;
     let mut stmt = conn
         .prepare(
-            "SELECT act.id, act.name, a.id AS area_id, a.name AS area_name,
-                    (SELECT COUNT(*) FROM ActivityRecord ar WHERE ar.activity_id = act.id AND ar.content != '') AS record_count
+            "SELECT act.id, act.name, a.id AS area_id, a.name AS area_name
              FROM Activity act
              LEFT JOIN AreaActivity aa ON act.id = aa.activity_id
              LEFT JOIN Area a ON aa.area_id = a.id
@@ -28,13 +57,12 @@ pub fn get_activities_impl(conn: &Connection) -> Result<Vec<ActivityDetail>, Str
                 row.get::<_, String>(1)?,
                 row.get::<_, Option<i64>>(2)?,
                 row.get::<_, Option<String>>(3)?,
-                row.get::<_, i64>(4)?,
             ))
         })
         .map_err(|e| e.to_string())?;
 
     for row in rows {
-        let (act_id, act_name, area_id, area_name, record_count) = row.map_err(|e| e.to_string())?;
+        let (act_id, act_name, area_id, area_name) = row.map_err(|e| e.to_string())?;
 
         let idx = if let Some(&i) = index_map.get(&act_id) {
             i
@@ -44,7 +72,7 @@ pub fn get_activities_impl(conn: &Connection) -> Result<Vec<ActivityDetail>, Str
                 id: act_id,
                 name: act_name,
                 areas: vec![],
-                record_count,
+                record_count: counts.get(&act_id).copied().unwrap_or(0),
             });
             index_map.insert(act_id, i);
             i
@@ -55,6 +83,10 @@ pub fn get_activities_impl(conn: &Connection) -> Result<Vec<ActivityDetail>, Str
         }
     }
 
+    sort_by_name(&mut activities, |a| (a.name.as_str(), a.id));
+    for act in &mut activities {
+        sort_by_name(&mut act.areas, |a| (a.name.as_str(), a.id));
+    }
     Ok(activities)
 }
 
@@ -177,12 +209,17 @@ pub fn save_activity_impl(
 // ── Tauri 커맨드 (얇은 래퍼) ─────────────────────────────────
 
 #[tauri::command]
-pub fn get_activities(state: State<DbState>) -> Result<Vec<ActivityDetail>, String> {
+pub fn get_activities(
+    state: State<DbState>,
+    crypto: State<CryptoStateHandle>,
+) -> Result<Vec<ActivityDetail>, String> {
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_ref()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
-    get_activities_impl(conn)
+    // 기록 수를 세려면 내용을 복호화해야 한다(공백뿐인 기록 판정).
+    let key = resolve_data_key(conn, &crypto)?;
+    get_activities_impl(conn, key)
 }
 
 #[tauri::command]

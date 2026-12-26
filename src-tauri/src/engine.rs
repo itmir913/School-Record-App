@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
 use crate::crypto::maybe_decrypt;
+use crate::text::is_blank;
 use crate::state::{ReplaceCache, MAX_CACHE_ENTRIES};
 use crate::types::{RecordCell, ReplaceRule};
 
@@ -504,6 +505,20 @@ pub fn fetch_rules_from_db(conn: &Connection) -> Result<Vec<ReplaceRule>, String
     Ok(rules)
 }
 
+/// 복호화한 뒤 공백뿐인 기록을 뺀다. 공백뿐인 기록은 빈 기록이라 치환 대상·전체 건수에 들지 않는다.
+/// 암호문은 SQL의 `content != ''`로 거를 수 없어 여기서 판정한다.
+fn decrypt_non_blank(raw: Vec<(i64, i64, String)>, key: Option<[u8; 32]>) -> Result<Vec<RecordCell>, String> {
+    let mut result = Vec::with_capacity(raw.len());
+    for (activity_id, student_id, content) in raw {
+        let content = maybe_decrypt(content, key)?;
+        if is_blank(&content) {
+            continue;
+        }
+        result.push(RecordCell { activity_id, student_id, content });
+    }
+    Ok(result)
+}
+
 pub fn get_records_for_scope(
     conn: &Connection,
     scope_type: &str,
@@ -525,15 +540,7 @@ pub fn get_records_for_scope(
                 .map_err(|e| e.to_string())?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
-            let mut result = Vec::with_capacity(raw.len());
-            for (activity_id, student_id, content) in raw {
-                result.push(RecordCell {
-                    activity_id,
-                    student_id,
-                    content: maybe_decrypt(content, key)?,
-                });
-            }
-            Ok(result)
+            decrypt_non_blank(raw, key)
         }
         "areas" => {
             if area_ids.is_empty() {
@@ -559,15 +566,7 @@ pub fn get_records_for_scope(
                 .map_err(|e| e.to_string())?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
-            let mut result = Vec::with_capacity(raw.len());
-            for (activity_id, student_id, content) in raw {
-                result.push(RecordCell {
-                    activity_id,
-                    student_id,
-                    content: maybe_decrypt(content, key)?,
-                });
-            }
-            Ok(result)
+            decrypt_non_blank(raw, key)
         }
         _ => Err(format!("알 수 없는 scope_type: {scope_type}")),
     }

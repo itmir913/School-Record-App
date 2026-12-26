@@ -60,8 +60,7 @@ function activityDesc(act) {
 // 영역 단위와 활동 단위는 같은 목록·같은 도구줄(이름 검색, 모두 선택/해제)을 쓴다. 고르는 대상만 다르다.
 const items = computed(() => unit.value === 'area'
     ? areaStore.areas.map(a => ({id: a.id, name: a.name, desc: '활동 ' + a.activities.length + '개', selectable: true}))
-    : [...activityStore.activities].sort((x, y) => x.name.localeCompare(y.name, 'ko'))
-        .map(a => ({id: a.id, name: a.name, desc: activityDesc(a), selectable: hasRecords(a)})))
+    : activityStore.activities.map(a => ({id: a.id, name: a.name, desc: activityDesc(a), selectable: hasRecords(a)})))
 const selectedIds = computed({
   get: () => unit.value === 'area' ? selectedAreaIds.value : selectedActivityIds.value,
   set: v => { if (unit.value === 'area') selectedAreaIds.value = v; else selectedActivityIds.value = v },

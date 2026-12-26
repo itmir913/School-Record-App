@@ -18,6 +18,8 @@ import type {NeisExcelForm} from '../data/neisExcelForms'
 import {isValidIdentityPart, parseStudentId} from './studentId'
 import {detectColumns, isBlankRow} from './spreadsheet'
 import {detectNeisForm, toRosterTable, toTypeB, type SkippedRow, type TypeBConflict, type TypeBName} from './neisImport'
+import {activityNameKey} from './notation'
+import {isBlankText} from './recordText'
 
 type Row = readonly unknown[]
 
@@ -441,6 +443,8 @@ export interface ImportTableResult {
   neisConflicts: TypeBConflict[]
   /** 나이스 양식의 이름 있는 행 전부(이름 판정용) */
   neisNames: TypeBName[]
+  /** 나이스 양식의 통일 표기 활동 이름 → 원문 표기들. 기존 활동 매칭(`matchActivity`)에 넘긴다. */
+  neisSpellings: Record<string, string[]>
   /** null이면 나이스 양식인데 가져올 행이 없다(가져올 행 없음 배너만 보인다). */
   table: ImportTable | null
 }
@@ -454,7 +458,7 @@ export function readImportTable(rows: unknown[][], firstRow: number): ImportTabl
   const form = detectNeisForm(rows[0], 'recordImport')
   if (form) {
     const t = toTypeB(form, rows[0], rows.slice(1), firstRow)
-    const base = {neisForm: form, neisExcluded: neisSkippedToExcluded(t.skipped), neisConflicts: t.conflicts, neisNames: t.names}
+    const base = {neisForm: form, neisExcluded: neisSkippedToExcluded(t.skipped), neisConflicts: t.conflicts, neisNames: t.names, neisSpellings: t.spellings}
     if (t.rows.length === 0) return {...base, table: null}
     return {
       ...base,
@@ -479,7 +483,7 @@ export function readImportTable(rows: unknown[][], firstRow: number): ImportTabl
     rowNumbers.push(firstRow + 1 + i)
   })
   return {
-    neisForm: null, neisExcluded: [], neisConflicts: [], neisNames: [],
+    neisForm: null, neisExcluded: [], neisConflicts: [], neisNames: [], neisSpellings: {},
     table: {headers, rows: data, rowNumbers, cellRows: null, ...detectImportColumns(headers)},
   }
 }
@@ -587,17 +591,19 @@ export function collectImportRecords(p: ImportCollectParams): ImportCollectResul
   for (const r of parsed.rows) {
     if (p.fileType === 'A') {
       const actName = String(r.cells[m.activityName as number] ?? '').trim()
-      const content = String(r.cells[m.activityContent as number] ?? '').trim()
-      if (!content) continue // 적을 내용이 없는 행(이름은 names에 들어갔다)
+      const rawContent = String(r.cells[m.activityContent as number] ?? '')
+      if (isBlankText(rawContent)) continue // 적을 내용이 없는 행(이름은 names에 들어갔다)
       if (!actName) {
         excluded.push({fileRow: r.fileRow, issues: ['activityNameEmpty']})
         continue
       }
-      add(r, actName, content, [r.fileRow])
+      add(r, actName, rawContent.trim(), [r.fileRow])
     } else {
       const cellRows = p.table.cellRows?.[indexOf.get(r.cells) as number] ?? null
       for (const {name: actName, index} of p.activityCols) {
-        const content = String(r.cells[index] ?? '').trim()
+        const rawContent = String(r.cells[index] ?? '')
+        // 공백뿐인 칸은 빈 칸이다(`isBlankText`). 저장 값도 ''이 된다.
+        const content = isBlankText(rawContent) ? '' : rawContent.trim()
         // A·B타입 파일의 빈 칸은 "적지 않음"이라 건너뛴다. 나이스 엑셀의 빈 칸은 나이스의
         // 현재 상태라 그대로 넣는다(기존 내용이 지워진다 — Step 5에서 '삭제됨'으로 보인다).
         if (!content && !p.keepEmptyContent) continue
@@ -611,9 +617,18 @@ export function collectImportRecords(p: ImportCollectParams): ImportCollectResul
 
   // 해석된 활동의 이름: 기존 활동은 DB의 이름, 새 활동은 만들 이름(= 파일 열 이름).
   const activityLabelOf = (c: Candidate) =>
-      (c.activity_id > 0 ? p.activityNames?.[c.activity_id] : undefined) ?? c.actName
+      (c.activity_id > 0 ? p.activityNames?.[c.activity_id] : undefined) ?? newActivityName(c)
+  // 새 활동은 표기를 맞춘 이름으로 묶는다. 한 파일의 표기만 다른 두 이름이 활동 둘을 만들지 않게,
+  // 만들 이름은 그 키에서 처음 나온 이름 하나로 보낸다.
+  const firstNameOfKey = new Map<string, string>()
+  for (const c of candidates) {
+    if (c.activity_id > 0) continue
+    const k = activityNameKey(c.actName)
+    if (!firstNameOfKey.has(k)) firstNameOfKey.set(k, c.actName)
+  }
+  const newActivityName = (c: Candidate) => firstNameOfKey.get(activityNameKey(c.actName)) ?? c.actName
   const recordKey = (c: Candidate) =>
-      `${studentKey(c)}|${c.activity_id > 0 ? `id:${c.activity_id}` : `new:${c.actName}`}`
+      `${studentKey(c)}|${c.activity_id > 0 ? `id:${c.activity_id}` : `new:${activityNameKey(c.actName)}`}`
   const merged = mergeRows(candidates, recordKey, c => c.content, c => `${identityLabel(c)} · ${activityLabelOf(c)}`)
   const records = merged.rows.map(c => ({
     grade: c.grade,
@@ -621,7 +636,7 @@ export function collectImportRecords(p: ImportCollectParams): ImportCollectResul
     number: c.number,
     name: c.name || null,
     activity_id: c.activity_id,
-    activity_name: c.actName,
+    activity_name: c.activity_id > 0 ? c.actName : newActivityName(c),
     content: c.content,
     rows: c.fileRows,
     // 합친 뒤에는 대상마다 하나뿐이라 미리보기 항목의 key로 쓴다.

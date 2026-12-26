@@ -8,6 +8,7 @@ mod engine;
 mod install_dir;
 mod similarity;
 mod state;
+mod text;
 mod types;
 #[cfg(test)]
 mod tests;

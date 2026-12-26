@@ -4,7 +4,7 @@ import {save} from '@tauri-apps/plugin-dialog'
 import {useAreaStore} from '../stores/area.js'
 import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
-import {extractTopic} from '../services/recordText'
+import {extractTopic, isBlankText} from '../services/recordText'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
 import {bufferToBase64} from '../services/spreadsheet'
@@ -123,7 +123,8 @@ async function loadSelection() {
         // 같은 활동이 여러 영역에 속하면 학생의 기록은 하나다 — 처음 나온 영역에 한 번만 적는다.
         if (entry.seen.has(activity.id)) continue
         entry.seen.add(activity.id)
-        const content = recordOf.get(`${student.id}:${activity.id}`)?.content?.trim() ?? ''
+        const raw = recordOf.get(`${student.id}:${activity.id}`)?.content ?? ''
+        const content = isBlankText(raw) ? '' : raw.trim()
         entry.rows.push({
           studentId: student.id,
           grade: student.grade,

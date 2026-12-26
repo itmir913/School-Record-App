@@ -1,0 +1,41 @@
+/**
+ * 이름 표기 맞추기와 가져오기의 활동 이름 매칭.
+ *
+ * 파일의 활동 이름과 DB의 활동 이름은 글자는 같아도 표기(한글 조합 방식, 가운데점 문자)가
+ * 다를 수 있다. 가져오기 세 형식(A·B·나이스)이 같은 규칙으로 기존 활동에 연결하도록 여기에 모은다.
+ * DB를 읽지도 쓰지 않는 비교다.
+ */
+
+/** 가운데점으로 쓰이는 다른 문자들. 손으로 옮겨 적거나 다른 프로그램을 거치면 섞인다. */
+const MIDDLE_DOT_VARIANTS = /[∙ㆍ・]/g
+
+/** 표기만 맞춘다(NFC, 가운데점 → U+00B7). 글자는 바꾸지 않는다. */
+export function unifyNotation(s: string): string {
+  return s.normalize('NFC').replace(MIDDLE_DOT_VARIANTS, '·')
+}
+
+/** 활동 이름의 비교 키: 앞뒤 공백을 빼고 표기를 맞춘다. */
+export function activityNameKey(s: string): string {
+  return unifyNotation(s.trim())
+}
+
+/**
+ * 파일의 활동 이름(원문 표기들)을 DB 활동에 연결한다. 연결할 활동 id, 자동으로 연결하지 않으면 null.
+ *
+ * ① 글자까지 같은 DB 활동이 있으면 그것. 원문 표기들이 서로 다른 DB 활동에 글자까지 같으면 '여러 개'라 null.
+ * ② 없으면 비교 키(`activityNameKey`)가 같은 DB 활동이 정확히 하나일 때 그것.
+ * ③ 0개나 여러 개면 null — 받는 화면이 기본값('새로 만들기')을 정하고 사용자가 바꾼다.
+ *
+ * 나이스 양식은 열 이름을 통일 표기로 바꾸므로, ①을 판정하려면 원문 표기 목록을 넘겨야 한다.
+ */
+export function matchActivity(
+    spellings: readonly string[],
+    dbActivities: readonly {id: number; name: string}[],
+): number | null {
+  const exact = new Set(dbActivities.filter(a => spellings.includes(a.name)).map(a => a.id))
+  if (exact.size === 1) return [...exact][0]
+  if (exact.size > 1) return null
+  const keys = new Set(spellings.map(activityNameKey))
+  const near = new Set(dbActivities.filter(a => keys.has(activityNameKey(a.name))).map(a => a.id))
+  return near.size === 1 ? [...near][0] : null
+}

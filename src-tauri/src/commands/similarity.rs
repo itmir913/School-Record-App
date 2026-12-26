@@ -10,6 +10,7 @@ use crate::commands::crypto::resolve_data_key;
 use crate::crypto::maybe_decrypt;
 use crate::similarity::{analyze_scope, diff_texts, DiffKind, Doc, DocPart, MarkedPart};
 use crate::state::{CryptoStateHandle, DbState};
+use crate::text::{is_blank, sort_by_name};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -136,7 +137,7 @@ fn err(e: rusqlite::Error) -> String {
 /// 모아 비교(`pooled`)한 범위의 이름.
 pub const POOLED_SCOPE_NAME: &str = "고른 활동 전체";
 
-/// 범위 목록을 읽는다. `scope_ids`가 None이면 전부, Some이면 그 id만(순서는 이름순).
+/// 범위 목록을 읽는다. `scope_ids`가 None이면 전부, Some이면 그 id만(순서는 이름순, `text::sort_by_name`).
 /// `pooled`는 활동 단위에서만 뜻이 있다: 고른 활동의 기록을 한 범위(id 0)에 모아 서로 비교한다. 같은 학생이
 /// 여러 활동에 같은 글을 쓴 것도 비교 대상이다. 영역 단위에서는 무시한다.
 pub fn load_scopes(
@@ -150,16 +151,17 @@ pub fn load_scopes(
     let mut out = Vec::new();
     match unit {
         SimilarityUnit::Activity => {
-            let mut stmt = conn.prepare("SELECT id, name FROM Activity ORDER BY name ASC").map_err(err)?;
-            let acts: Vec<(i64, String)> = stmt
+            let mut stmt = conn.prepare("SELECT id, name FROM Activity").map_err(err)?;
+            let mut acts: Vec<(i64, String)> = stmt
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
                 .map_err(err)?
                 .collect::<Result<_, _>>()
                 .map_err(err)?;
+            sort_by_name(&mut acts, |a| (a.1.as_str(), a.0));
             let mut area_stmt = conn
                 .prepare(
-                    "SELECT a.name FROM Area a JOIN AreaActivity aa ON aa.area_id = a.id
-                     WHERE aa.activity_id = ?1 ORDER BY a.name ASC",
+                    "SELECT a.id, a.name FROM Area a JOIN AreaActivity aa ON aa.area_id = a.id
+                     WHERE aa.activity_id = ?1",
                 )
                 .map_err(err)?;
             let mut rec_stmt = conn
@@ -173,25 +175,29 @@ pub fn load_scopes(
             // 활동이 속한 영역 중 학생이 배정된 곳(이름순). 학생마다 첫 영역이 "기록에서 열기"의 목적지다.
             let mut open_stmt = conn
                 .prepare(
-                    "SELECT x.student_id, a.id FROM Area a
+                    "SELECT x.student_id, a.id, a.name FROM Area a
                      JOIN AreaActivity aa ON aa.area_id = a.id
                      JOIN AreaStudent x ON x.area_id = a.id
-                     WHERE aa.activity_id = ?1 ORDER BY a.name ASC, a.id ASC",
+                     WHERE aa.activity_id = ?1",
                 )
                 .map_err(err)?;
             for (act_id, act_name) in acts.into_iter().filter(|(id, _)| wanted(*id)) {
-                let areas: Vec<String> = area_stmt
-                    .query_map([act_id], |r| r.get(0))
-                    .map_err(err)?
-                    .collect::<Result<_, _>>()
-                    .map_err(err)?;
-                let mut open_area: HashMap<i64, i64> = HashMap::new();
-                let open_rows: Vec<(i64, i64)> = open_stmt
+                let mut area_rows: Vec<(i64, String)> = area_stmt
                     .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?)))
                     .map_err(err)?
                     .collect::<Result<_, _>>()
                     .map_err(err)?;
-                for (student_id, area_id) in open_rows {
+                sort_by_name(&mut area_rows, |a| (a.1.as_str(), a.0));
+                let areas: Vec<String> = area_rows.into_iter().map(|a| a.1).collect();
+                let mut open_area: HashMap<i64, i64> = HashMap::new();
+                let mut open_rows: Vec<(i64, i64, String)> = open_stmt
+                    .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                    .map_err(err)?
+                    .collect::<Result<_, _>>()
+                    .map_err(err)?;
+                // 이름순으로 세운 뒤 학생마다 처음 나온 영역을 쓴다.
+                sort_by_name(&mut open_rows, |r| (r.2.as_str(), r.1));
+                for (student_id, area_id, _) in open_rows {
                     open_area.entry(student_id).or_insert(area_id);
                 }
                 let rows: Vec<(i64, i64, i64, i64, String, String)> = rec_stmt
@@ -203,7 +209,7 @@ pub fn load_scopes(
                 let mut docs = Vec::new();
                 for (id, grade, class_num, number, name, content) in rows {
                     let text = maybe_decrypt(content, key)?;
-                    if text.trim().is_empty() {
+                    if is_blank(&text) {
                         continue;
                     }
                     students.push(SimStudent {
@@ -224,16 +230,17 @@ pub fn load_scopes(
             }
         }
         SimilarityUnit::Area => {
-            let mut stmt = conn.prepare("SELECT id, name FROM Area ORDER BY name ASC").map_err(err)?;
-            let areas: Vec<(i64, String)> = stmt
+            let mut stmt = conn.prepare("SELECT id, name FROM Area").map_err(err)?;
+            let mut areas: Vec<(i64, String)> = stmt
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
                 .map_err(err)?
                 .collect::<Result<_, _>>()
                 .map_err(err)?;
+            sort_by_name(&mut areas, |a| (a.1.as_str(), a.0));
             let mut act_stmt = conn
                 .prepare(
                     "SELECT act.id, act.name FROM Activity act JOIN AreaActivity aa ON aa.activity_id = act.id
-                     WHERE aa.area_id = ?1 ORDER BY act.name ASC",
+                     WHERE aa.area_id = ?1",
                 )
                 .map_err(err)?;
             let mut stu_stmt = conn
@@ -252,11 +259,12 @@ pub fn load_scopes(
                 )
                 .map_err(err)?;
             for (area_id, area_name) in areas.into_iter().filter(|(id, _)| wanted(*id)) {
-                let acts: Vec<(i64, String)> = act_stmt
+                let mut acts: Vec<(i64, String)> = act_stmt
                     .query_map([area_id], |r| Ok((r.get(0)?, r.get(1)?)))
                     .map_err(err)?
                     .collect::<Result<_, _>>()
                     .map_err(err)?;
+                sort_by_name(&mut acts, |a| (a.1.as_str(), a.0));
                 let stus: Vec<(i64, i64, i64, i64, String)> = stu_stmt
                     .query_map([area_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
                     .map_err(err)?
@@ -277,7 +285,7 @@ pub fn load_scopes(
                     let parts: Vec<DocPart> = acts
                         .iter()
                         .filter_map(|(aid, aname)| {
-                            recs.get(&(*aid, id)).filter(|t| !t.trim().is_empty()).map(|t| DocPart {
+                            recs.get(&(*aid, id)).filter(|t| !is_blank(t)).map(|t| DocPart {
                                 activity_id: *aid,
                                 activity_name: aname.clone(),
                                 text: t.clone(),

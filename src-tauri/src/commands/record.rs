@@ -4,6 +4,7 @@ use crate::commands::student::validate_student_identity;
 use crate::db::with_transaction;
 use crate::crypto::{maybe_decrypt, maybe_encrypt};
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
+use crate::text::{blank_to_empty, is_blank, sort_by_name};
 use crate::types::{
     ActivityItem, ActivityRecordItem, AreaGridData, BulkImportResult, HistoryEntry,
     ImportExcludeReason, ImportExcludedStudent, ImportRecordInput, ImportStudentName,
@@ -25,12 +26,12 @@ pub fn get_area_grid_impl(
             "SELECT act.id, act.name
              FROM Activity act
              JOIN AreaActivity aa ON act.id = aa.activity_id
-             WHERE aa.area_id = ?1
-             ORDER BY act.name ASC",
+             WHERE aa.area_id = ?1",
         )
         .map_err(|e| e.to_string())?;
 
-    let activities = stmt
+    // 열 순서는 영역·활동 목록과 같은 이름순(text::sort_by_name).
+    let mut activities = stmt
         .query_map(rusqlite::params![area_id], |row| {
             Ok(ActivityItem {
                 id: row.get(0)?,
@@ -40,6 +41,7 @@ pub fn get_area_grid_impl(
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+    sort_by_name(&mut activities, |a| (a.name.as_str(), a.id));
 
     let mut stmt = conn
         .prepare(
@@ -158,7 +160,8 @@ pub fn upsert_record_impl(
     content: &str,
     key: Option<[u8; 32]>,
 ) -> Result<(), String> {
-    let stored = maybe_encrypt(content, key)?;
+    // 공백뿐인 내용은 빈 기록으로 저장한다(text::blank_to_empty). 빠른 교체도 이 길로 저장한다.
+    let stored = maybe_encrypt(blank_to_empty(content), key)?;
     conn.execute(
         "INSERT INTO ActivityRecord (activity_id, student_id, content, updated_at)
          VALUES (?1, ?2, ?3, datetime('now'))
@@ -739,7 +742,9 @@ pub fn bulk_import_records_impl(
         let &student_id = student_ids
             .get(&sk)
             .ok_or_else(|| "가져오기 판정 오류: 학생을 찾지 못했습니다.".to_string())?;
-        let stored_content = maybe_encrypt(&r.content, key)?;
+        // 공백뿐인 칸은 빈 기록으로 저장하고, 히스토리 조건도 같은 값으로 본다.
+        let content = blank_to_empty(&r.content);
+        let stored_content = maybe_encrypt(content, key)?;
 
         // 덮어쓰기 **전에** 기존 내용을 히스토리에 남긴다.
         // apply_replace·bulk_quick_replace는 이미 그렇게 하는데 가져오기만 빠져 있었다.
@@ -758,7 +763,7 @@ pub fn bulk_import_records_impl(
         )
         .map_err(|e| constraint_err(&e, "이미 같은 기록이 있습니다."))?;
 
-        if !r.content.is_empty() {
+        if !content.is_empty() {
             // note를 SQL 리터럴로 박아두면 암호화를 거치지 않는다. 바인딩해서 넘긴다.
             let import_note = maybe_encrypt("import", key)?;
             match key {
@@ -881,8 +886,9 @@ pub fn preview_import_records_impl(
                 } else {
                     None
                 };
+                // 공백뿐인 기존 기록은 빈 칸이다 — 빈 칸을 가져올 때 '변경'으로 뜨지 않게.
                 let plain_content = match content {
-                    Some(c) => maybe_decrypt(c, key)?,
+                    Some(c) => blank_to_empty(&maybe_decrypt(c, key)?).to_string(),
                     None => String::new(),
                 };
                 let shown = if name.trim().is_empty() { file_name } else { name.clone() };
@@ -898,7 +904,8 @@ pub fn preview_import_records_impl(
             student_name,
             activity_id: r.activity_id,
             activity_name,
-            new_content: r.content.clone(),
+            // 적용 때 저장될 값과 같게(bulk_import_records_impl).
+            new_content: blank_to_empty(&r.content).to_string(),
             existing_content,
             input_index,
         });
@@ -955,13 +962,18 @@ pub fn get_activity_records_impl(
 
     let mut items = Vec::with_capacity(raw.len());
     for (student_id, grade, class_num, number, name, content) in raw {
+        // 공백뿐인 기록은 빈 기록이다. 암호문은 SQL로 거를 수 없어 복호화한 뒤 거른다.
+        let content = maybe_decrypt(content, key)?;
+        if is_blank(&content) {
+            continue;
+        }
         items.push(ActivityRecordItem {
             student_id,
             grade,
             class_num,
             number,
             student_name: maybe_decrypt(name, key)?,
-            content: maybe_decrypt(content, key)?,
+            content,
         });
     }
     Ok(items)
@@ -983,7 +995,7 @@ pub fn get_activity_records(
 
 /// 학생 한 명이 속한 모든 영역과, 각 영역의 모든 활동 기록(#78).
 ///
-/// 영역·활동 순서는 기록 화면(`get_area_grid_impl`, `get_areas`)과 같은 이름순이다.
+/// 영역·활동 순서는 기록 화면(`get_area_grid_impl`, `get_areas`)과 같은 이름순(`text::sort_by_name`)이다.
 /// 기록이 없는 활동도 빈 내용으로 넣는다 — 미작성이 보여야 하는 화면이다.
 ///
 /// `unassigned`: 앱의 기록 단위는 `ActivityRecord`이므로, 활동이 "학생이 속한 어떤
@@ -1010,7 +1022,7 @@ pub fn get_student_overview_impl(
              LEFT JOIN Activity act ON act.id = aa.activity_id
              LEFT JOIN ActivityRecord ar ON ar.activity_id = act.id AND ar.student_id = as_.student_id
              WHERE as_.student_id = ?1
-             ORDER BY a.name ASC, a.id ASC, act.name ASC, act.id ASC",
+             ORDER BY a.id ASC",
         )
         .map_err(|e| e.to_string())?;
 
@@ -1042,6 +1054,10 @@ pub fn get_student_overview_impl(
             areas.last_mut().expect("방금 넣은 영역").activities.push(OverviewActivity { id, name, content });
         }
     }
+    sort_by_name(&mut areas, |a| (a.name.as_str(), a.id));
+    for area in &mut areas {
+        sort_by_name(&mut area.activities, |a| (a.name.as_str(), a.id));
+    }
 
     let mut stmt = conn
         .prepare(
@@ -1052,8 +1068,7 @@ pub fn get_student_overview_impl(
                AND NOT EXISTS (
                    SELECT 1 FROM AreaActivity aa
                    JOIN AreaStudent s ON s.area_id = aa.area_id AND s.student_id = ar.student_id
-                   WHERE aa.activity_id = ar.activity_id)
-             ORDER BY act.name ASC, act.id ASC",
+                   WHERE aa.activity_id = ar.activity_id)",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
@@ -1066,11 +1081,12 @@ pub fn get_student_overview_impl(
     let mut unassigned: Vec<OverviewActivity> = Vec::new();
     for (id, name, content) in rows {
         let content = maybe_decrypt(content, key)?;
-        if content.trim().is_empty() {
+        if is_blank(&content) {
             continue;
         }
         unassigned.push(OverviewActivity { id, name, content });
     }
+    sort_by_name(&mut unassigned, |a| (a.name.as_str(), a.id));
 
     Ok(StudentOverview { student_id, areas, unassigned })
 }

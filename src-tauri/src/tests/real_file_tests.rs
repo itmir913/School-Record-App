@@ -364,7 +364,7 @@ fn verify_real_user_files() {
                 fail(&name, format!("get_areas: {e}"));
             }
         }
-        match get_activities_impl(conn) {
+        match get_activities_impl(conn, None) {
             Ok(v) => println!("  [OK]   get_activities: {}건", v.len()),
             Err(e) => {
                 println!("  [FAIL] get_activities: {e}");

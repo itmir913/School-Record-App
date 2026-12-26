@@ -7,6 +7,7 @@ use crate::engine::{
     validate_replacement_refs, validate_rules,
 };
 use crate::state::{CryptoStateHandle, DbState, ReplaceCache, ReplaceCacheState};
+use crate::text::{blank_to_empty, compare_names};
 use crate::types::{ReplaceApplyResult, ReplacePreviewItem, ReplaceRule};
 use regex::Regex;
 use rusqlite::Connection;
@@ -264,6 +265,12 @@ pub fn apply_default_replace_rules(
     Ok(())
 }
 
+/// 치환한 글. 공백뿐인 결과는 빈 기록이다(`text::blank_to_empty`). 미리보기와 적용이 이 하나를 쓴다.
+fn replaced_content(content: &str, rules: &[ReplaceRule], cache: &mut ReplaceCache) -> String {
+    blank_to_empty(&apply_rules_cached(content, rules, cache)).to_string()
+}
+
+/// 치환 미리보기. 순서는 (활동 이름순, 학년, 반, 번호)다.
 pub fn preview_replace_impl(
     conn: &Connection,
     scope_type: &str,
@@ -277,7 +284,8 @@ pub fn preview_replace_impl(
     let records = get_records_for_scope(conn, scope_type, area_ids, key)?;
 
     let mut act_names: HashMap<i64, String> = HashMap::new();
-    let mut stu_names: HashMap<i64, String> = HashMap::new();
+    // 학생 id → (이름, 학년, 반, 번호)
+    let mut stu_names: HashMap<i64, (String, i64, i64, i64)> = HashMap::new();
     // 이름 조회 실패를 "활동#5" 같은 문자열로 덮어쓰지 않는다. 레코드는 외래키로
     // Activity·Student를 참조하므로 행이 없다는 것 자체가 무결성 문제이고,
     // 암호화가 켜져 있으면 그 placeholder가 maybe_decrypt로 넘어가 더 엉뚱한
@@ -294,25 +302,25 @@ pub fn preview_replace_impl(
             slot.insert(name);
         }
         if let Entry::Vacant(slot) = stu_names.entry(rec.student_id) {
-            let raw_name: String = conn
+            let (raw_name, grade, class_num, number): (String, i64, i64, i64) = conn
                 .query_row(
-                    "SELECT name FROM Student WHERE id=?1",
+                    "SELECT name, grade, class_num, number FROM Student WHERE id=?1",
                     rusqlite::params![rec.student_id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .map_err(|e| e.to_string())?;
-            slot.insert(maybe_decrypt(raw_name, key)?);
+            slot.insert((maybe_decrypt(raw_name, key)?, grade, class_num, number));
         }
     }
 
     let mut items = Vec::new();
     for rec in &records {
-        let result = apply_rules_cached(&rec.content, &rules, cache);
+        let result = replaced_content(&rec.content, &rules, cache);
         if result == rec.content {
             continue;
         }
         let activity_name = act_names.get(&rec.activity_id).cloned().unwrap_or_default();
-        let student_name = stu_names.get(&rec.student_id).cloned().unwrap_or_default();
+        let student_name = stu_names.get(&rec.student_id).map(|s| s.0.clone()).unwrap_or_default();
         items.push(ReplacePreviewItem {
             activity_id: rec.activity_id,
             student_id: rec.student_id,
@@ -322,6 +330,11 @@ pub fn preview_replace_impl(
             result,
         });
     }
+    let student_order = |id: i64| stu_names.get(&id).map(|s| (s.1, s.2, s.3)).unwrap_or_default();
+    items.sort_by(|a, b| {
+        compare_names((&a.activity_name, a.activity_id), (&b.activity_name, b.activity_id))
+            .then_with(|| student_order(a.student_id).cmp(&student_order(b.student_id)))
+    });
     Ok(items)
 }
 
@@ -341,7 +354,7 @@ pub fn apply_replace_impl(
     let changes: Vec<(i64, i64, String)> = records
         .iter()
         .filter_map(|rec| {
-            let result = apply_rules_cached(&rec.content, &rules, cache);
+            let result = replaced_content(&rec.content, &rules, cache);
             if result != rec.content {
                 Some((rec.activity_id, rec.student_id, result))
             } else {
