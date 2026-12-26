@@ -83,6 +83,8 @@ const diffViewMode = ref('raw')
 const pendingRecords = ref([])
 // 학번을 해석하지 못해 임포트에서 빠진 행 수. 0이 아니면 사용자에게 알린다.
 const skippedRowCount = ref(0)
+// 파일 안에서 같은 학생·같은 활동이 다시 나와 앞 행을 대신한 수. 0이 아니면 알린다.
+const duplicateRowCount = ref(0)
 
 // ── 나이스 엑셀 (#111) ───────────────────────────────────────
 // 인식한 양식. 있으면 Step 2·3을 채워 두고 건너뛴다(이전으로 오면 잠겨 있다).
@@ -397,11 +399,17 @@ async function loadPreview() {
   checkedKeys.value = new Set()
   pendingRecords.value = []
   skippedRowCount.value = 0
+  duplicateRowCount.value = 0
 
   try {
     const m = colMap.value
-    const existingActRecords = []
-    const newActRawItems = []
+    // 같은 학생·같은 활동은 하나만 남긴다(파일에서 뒤에 나온 행). 둘 다 보내면 미리보기 체크가
+    // 하나로 묶이고 저장에서 뒤 행이 앞 행을 조용히 덮는다 — 그 수를 화면에 알린다.
+    const byKey = new Map()
+    function pushRec(rec) {
+      if (byKey.has(rec.previewKey)) duplicateRowCount.value++
+      byKey.set(rec.previewKey, rec)
+    }
 
     function buildPending(row, identity, actName, activity_id, content) {
       const name = m.name !== null ? (String(row[m.name] ?? '').trim() || null) : null
@@ -432,9 +440,7 @@ async function loadPreview() {
         if (!actName || !content) continue
         const activity_id = activityMatchMap.value[actName]
         if (activity_id === undefined) continue
-        const rec = buildPending(row, identity, actName, activity_id, content)
-        if (activity_id > 0) existingActRecords.push(rec)
-        else newActRawItems.push(rec)
+        pushRec(buildPending(row, identity, actName, activity_id, content))
       }
     } else {
       for (const row of rawData.value) {
@@ -450,11 +456,16 @@ async function loadPreview() {
           if (!content && !detectedNeisForm.value) continue
           const activity_id = activityMatchMap.value[actName]
           if (activity_id === undefined) continue
-          const rec = buildPending(row, identity, actName, activity_id, content)
-          if (activity_id > 0) existingActRecords.push(rec)
-          else newActRawItems.push(rec)
+          pushRec(buildPending(row, identity, actName, activity_id, content))
         }
       }
+    }
+
+    const existingActRecords = []
+    const newActRawItems = []
+    for (const rec of byKey.values()) {
+      if (rec.activity_id > 0) existingActRecords.push(rec)
+      else newActRawItems.push(rec)
     }
 
     pendingRecords.value = [...existingActRecords, ...newActRawItems]
@@ -650,6 +661,7 @@ function resetAfterFileStep() {
   diffViewMode.value = 'raw'
   pendingRecords.value = []
   skippedRowCount.value = 0
+  duplicateRowCount.value = 0
   detectedNeisForm.value = null
   neisSkipped.value = []
 }
@@ -1034,6 +1046,13 @@ function resetAfterFileStep() {
                class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
             <AlertTriangle :size="16" class="shrink-0"/>
             <span>학년·반·번호를 읽을 수 없어 <strong>{{ skippedRowCount }}행</strong>이 제외되었습니다. 학번 형식과 열 지정을 확인해주세요.</span>
+          </div>
+
+          <!-- 같은 학생·같은 활동이 파일에 두 번 이상 나온 행 안내 -->
+          <div v-if="duplicateRowCount > 0"
+               class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
+            <AlertTriangle :size="16" class="shrink-0"/>
+            <span>같은 학생·같은 활동이 파일에 다시 나와 <strong>{{ duplicateRowCount }}행</strong>은 뒤에 나온 행으로 대신했습니다. 앞 행의 내용은 가져오지 않습니다.</span>
           </div>
 
           <!-- 변경 항목 없음 -->

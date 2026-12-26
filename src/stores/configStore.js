@@ -98,6 +98,8 @@ export const useConfigStore = defineStore('config', () => {
         // 파일을 바꿔 열 때 읽기가 실패해도 이전 파일의 값이 남지 않게, 읽기 전에 기본값으로 되돌린다.
         synonymLiveDisabledGroups.value = new Set()
         recordToolbar.synonymLive = RECORD_TOOLBAR_DEFAULTS.synonymLive
+        recordCellFontSize.value = DEFAULT_CELL_SIZE
+        exportCSeparatorKey.value = DEFAULT_SEPARATOR_KEY
         const stored = await invoke('get_configs', { keys: PREFERENCE_KEYS })
 
         const val = stored[RECORD_CELL_SIZE_KEY]

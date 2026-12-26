@@ -175,11 +175,15 @@ async function handleSaved({grade, classNum, number, name}) {
 }
 
 async function handleDeleted() {
+  if (saving.value) return
+  saving.value = true
   try {
     await studentStore.deleteStudent(selectedStudent.value.id)
     closeModal()
   } catch (e) {
     studentModalRef.value?.setServerError(String(e))
+  } finally {
+    saving.value = false
   }
 }
 </script>

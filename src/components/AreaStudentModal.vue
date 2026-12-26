@@ -19,6 +19,7 @@ const props = defineProps({
   area: {type: Object, required: true},
   allStudents: {type: Array, default: () => []},
   initialStudentIds: {type: Array, default: () => []},
+  submitting: {type: Boolean, default: false},
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -396,7 +397,7 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
             엑셀로 일괄배정
           </button>
           <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
-          <button type="button" class="btn-primary" @click="submit">저장</button>
+          <button type="button" class="btn-primary" :disabled="submitting" @click="submit">저장</button>
         </template>
         <template v-else>
           <button type="button" class="btn-secondary" :disabled="parsing" @click="backToList">

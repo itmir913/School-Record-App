@@ -30,6 +30,9 @@ export const useReplaceRuleStore = defineStore('replaceRule', () => {
         needsRuleUpdate.value = stored !== String(DEFAULT_REPLACE_RULES_VERSION)
       }
     } catch (e) {
+      // 이전 파일의 규칙이 남으면 그 id로 이 파일의 엉뚱한 행을 고칠 수 있다(synonymStore와 같은 처리).
+      rules.value = []
+      needsRuleUpdate.value = false
       error.value = e?.toString() ?? '규칙 목록을 불러오지 못했습니다.'
     } finally {
       loading.value = false

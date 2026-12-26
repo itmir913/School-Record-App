@@ -53,12 +53,28 @@ async function handleDefaultSaved(areas) {
   }
 }
 
+// 다른 섹션 소유 스토어(활동·학생) 읽기 실패. 이 화면의 모달이 그 목록을 쓰므로
+// 조용히 넘기지 않고 화면에 알린다. 학생 목록을 못 읽으면 배정 모달도 열지 않는다
+// (빈 목록으로 저장하면 기존 배정이 지워진다).
+const activityLoadError = ref('')
+const studentLoadError = ref('')
+
+async function loadStudents() {
+  studentLoadError.value = ''
+  try {
+    await studentStore.fetchStudents()
+  } catch (e) {
+    studentLoadError.value = `학생 목록을 불러오지 못했습니다: ${e}`
+  }
+}
+
 onMounted(() => {
-  // 자기 스토어의 실패는 화면에 렌더되지만, 교차 스토어(다른 섹션 소유)의 실패는
-  // 이 화면에 표시되지 않는다. 모달의 선택 목록이 비어 보일 수 있으므로 로그는 남긴다.
+  // 자기 스토어의 실패는 areaStore.error로 화면에 렌더된다.
   areaStore.fetchAreas().catch(() => {})
-  activityStore.fetchActivities().catch(e => console.error('activityStore.fetchActivities() 실패:', e))
-  studentStore.fetchStudents().catch(e => console.error('studentStore.fetchStudents() 실패:', e))
+  activityStore.fetchActivities().catch(e => {
+    activityLoadError.value = `활동 목록을 불러오지 못했습니다: ${e}`
+  })
+  loadStudents()
 })
 
 function openAddModal() {
@@ -99,17 +115,28 @@ async function handleSaved({name, byteLimit, activityIds}) {
 }
 
 async function handleDeleted() {
+  if (saving.value) return
+  saving.value = true
   try {
     await areaStore.deleteArea(selectedArea.value.id)
     closeModal()
   } catch (e) {
     areaModalRef.value?.setServerError(String(e))
+  } finally {
+    saving.value = false
   }
 }
 
 async function openStudentModal(area) {
   studentModalArea.value = area
   studentModalError.value = ''
+  if (studentLoadError.value) {
+    await loadStudents()
+    if (studentLoadError.value) {
+      studentModalError.value = studentLoadError.value
+      return
+    }
+  }
   try {
     studentModalInitialIds.value = await areaStore.getAreaStudents(area.id)
   } catch (e) {
@@ -126,11 +153,15 @@ function closeStudentModal() {
 }
 
 async function handleStudentSaved(studentIds) {
+  if (saving.value) return
+  saving.value = true
   try {
     await areaStore.setAreaStudents(studentModalArea.value.id, studentIds)
     closeStudentModal()
   } catch (e) {
     areaStudentModalRef.value?.setServerError(String(e))
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -160,6 +191,7 @@ async function handleStudentSaved(studentIds) {
       </div>
 
       <div class="page-body">
+        <div v-if="activityLoadError" role="alert" class="msg-error mb-3">{{ activityLoadError }}</div>
         <div v-if="studentModalError" role="alert" class="msg-error mb-3">{{ studentModalError }}</div>
 
         <!-- 로딩 -->
@@ -234,6 +266,7 @@ async function handleStudentSaved(studentIds) {
           :area="studentModalArea"
           :all-students="studentStore.students"
           :initial-student-ids="studentModalInitialIds"
+          :submitting="saving"
           @close="closeStudentModal"
           @saved="handleStudentSaved"
       />

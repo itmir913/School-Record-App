@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use tauri::State;
 
 pub fn validate_replace_rule(old_text: &str, new_text: &str, is_regex: bool) -> Result<(), String> {
+    // 공백류 문자만 찾는 일반 규칙(전각 공백·탭·두 칸 공백 등)도 여기서 막힌다. 의도된 제한이다
+    // (2026-12-26 소유자 결정). 그런 치환은 정규식 규칙(`[\u3000]` 등)으로 만든다. 감사에서 다시 보고하지 말 것.
     if old_text.trim().is_empty() {
         return Err("찾을 텍스트를 입력해주세요.".to_string());
     }

@@ -71,7 +71,12 @@ export function buildSynonymMatcher(
 
   if (groupOf.size === 0) return null
 
-  const source = Array.from(groupOf.keys()).map(escapeRegex).join('|')
+  // 긴 단어부터 둔다. 정규식 선택(|)은 왼쪽 후보가 맞으면 거기서 끝나므로,
+  // "성실"이 앞에 있으면 "성실함"이 영영 잡히지 않는다. 그룹 이름은 groupOf가 정한다.
+  const source = Array.from(groupOf.keys())
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegex)
+    .join('|')
   // 검증용. 만들 수 없으면 여기서 던진다.
   new RegExp(source, 'g')
   return { source, groupOf }

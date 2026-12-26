@@ -25,11 +25,16 @@ const isSubmitting = ref(false)
 const recordModalVisible = ref(false)
 const recordModalActivity = ref(null)
 
+// 다른 섹션 소유 스토어(영역) 읽기 실패. 활동 모달의 영역 선택 목록이 비어 보이므로
+// 조용히 넘기지 않고 화면에 알린다.
+const areaLoadError = ref('')
+
 onMounted(() => {
-  // 자기 스토어의 실패는 화면에 렌더되지만, 교차 스토어(다른 섹션 소유)의 실패는
-  // 이 화면에 표시되지 않는다. 모달의 선택 목록이 비어 보일 수 있으므로 로그는 남긴다.
+  // 자기 스토어의 실패는 activityStore.error로 화면에 렌더된다.
   activityStore.fetchActivities().catch(() => {})
-  areaStore.fetchAreas().catch(e => console.error('areaStore.fetchAreas() 실패:', e))
+  areaStore.fetchAreas().catch(e => {
+    areaLoadError.value = `영역 목록을 불러오지 못했습니다: ${e}`
+  })
 })
 
 function openAddModal() {
@@ -114,6 +119,8 @@ async function handleDeleted() {
       </div>
 
       <div class="page-body">
+        <div v-if="areaLoadError" role="alert" class="msg-error mb-3">{{ areaLoadError }}</div>
+
         <!-- 로딩 -->
         <div v-if="activityStore.loading" class="state-box">
           <p class="text-base text-ink-3 m-0">불러오는 중...</p>
