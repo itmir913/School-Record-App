@@ -22,7 +22,7 @@ fn test_create_activity_duplicate_name_error() {
 #[test]
 fn test_get_activities_empty_db() {
     let conn = setup_test_db();
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert!(acts.is_empty());
 }
 
@@ -37,7 +37,7 @@ fn test_get_activities_with_areas() {
     )
     .unwrap();
 
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts.len(), 1);
     assert_eq!(acts[0].areas.len(), 1);
     assert_eq!(acts[0].areas[0].name, "국어");
@@ -47,7 +47,7 @@ fn test_get_activities_with_areas() {
 fn test_get_activities_record_count_zero() {
     let conn = setup_test_db();
     insert_activity(&conn, "보고서");
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts[0].record_count, 0);
 }
 
@@ -60,7 +60,7 @@ fn test_get_activities_record_count_nonzero() {
     insert_record(&conn, act_id, stu1, "실험 내용");
     insert_record(&conn, act_id, stu2, "두 번째 내용");
 
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts[0].record_count, 2);
 }
 
@@ -70,7 +70,7 @@ fn test_update_activity_name() {
     let id = create_activity_impl(&conn, "발표").unwrap();
     update_activity_impl(&conn, id, "발표(개정)").unwrap();
 
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts[0].name, "발표(개정)");
 }
 
@@ -173,7 +173,7 @@ fn test_save_activity_add_creates_activity_with_areas() {
 
     let id = save_activity_impl(&conn, None, "봉사", &[ar1, ar2]).unwrap();
 
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts.len(), 1);
     assert_eq!(acts[0].id, id);
     assert_eq!(acts[0].name, "봉사");
@@ -190,7 +190,7 @@ fn test_save_activity_edit_updates_and_replaces_areas() {
     let returned = save_activity_impl(&conn, Some(id), "봉사(개정)", &[ar2]).unwrap();
 
     assert_eq!(returned, id);
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts[0].name, "봉사(개정)");
     assert_eq!(activity_links(&conn, id), vec![ar2]);
 }
@@ -227,7 +227,7 @@ fn test_save_activity_edit_rolls_back_all_when_link_fails() {
     let err = save_activity_impl(&conn, Some(id), "봉사(개정)", &[9999]);
     assert!(err.is_err());
 
-    let acts = get_activities_impl(&conn).unwrap();
+    let acts = get_activities_impl(&conn, None).unwrap();
     assert_eq!(acts[0].name, "봉사", "이름 변경도 되돌려야 한다");
     assert_eq!(activity_links(&conn, id), vec![ar1], "기존 연결 삭제도 되돌려야 한다");
 }
@@ -266,5 +266,5 @@ fn test_save_activity_missing_area_does_not_create_activity() {
     let conn = setup_test_db();
     let err = save_activity_impl(&conn, None, "봉사", &[9999]).unwrap_err();
     assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
-    assert!(get_activities_impl(&conn).unwrap().is_empty());
+    assert!(get_activities_impl(&conn, None).unwrap().is_empty());
 }

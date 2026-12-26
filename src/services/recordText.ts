@@ -19,9 +19,31 @@ export function byteLength(str: string | null | undefined): number {
   return encoder.encode(normalized).length
 }
 
-/** 칸 하나를 이어 붙일 때의 정리: 줄바꿈은 공백으로, 연속 공백은 하나로, 앞뒤 공백은 뺀다. */
+/**
+ * 공백뿐인 글인가(빈 글 포함). 공백뿐인 기록은 빈 기록으로 본다.
+ *
+ * JS의 `\s`·`trim()`은 U+0085(NEL)를 공백으로 보지 않는데 Rust의 `is_whitespace()`는 본다.
+ * Rust `text::is_blank`와 같은 집합이 되도록 U+0085를 더한다(`\s`에는 U+FEFF가 이미 들어 있다).
+ */
+export function isBlankText(str: string | null | undefined): boolean {
+  return /^[\s\u0085]*$/.test(str ?? '')
+}
+
+/**
+ * 칸 하나를 이어 붙일 때의 정리: 줄바꿈은 공백으로, 연속 공백은 하나로, 앞뒤 공백은 뺀다.
+ * 공백뿐인 글은 빈 글이 된다(`isBlankText`).
+ */
 export function normalizeForJoin(str: string | null | undefined): string {
+  if (isBlankText(str)) return ''
   return (str ?? '').replace(/[\r\n]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+}
+
+/**
+ * 칸 하나의 바이트 수. 기록 화면의 칸 배지·초과 표시가 쓴다.
+ * [복사]·합계·내보내기와 같은 정리한 글로 세야 배지와 실제로 붙여 넣는 글이 같다.
+ */
+export function cellByteLength(str: string | null | undefined): number {
+  return byteLength(normalizeForJoin(str))
 }
 
 /**
@@ -40,7 +62,7 @@ export function joinActivityTexts(contents: Array<string | null | undefined>, se
  * 걸러낸 뒤 4) 최대 5개를 잇는다. 따옴표가 없으면 첫 문장을 잘라 쓴다.
  */
 export function extractTopic(content: string | null | undefined): string {
-  if (!content?.trim()) return ''
+  if (content == null || isBlankText(content)) return ''
 
   // 첫 문장 추출
   // - s 플래그 제거: .이 줄바꿈을 넘지 않도록

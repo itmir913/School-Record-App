@@ -31,7 +31,6 @@ const emit = defineEmits(['close', 'imported'])
 
 const fileStore = useFileStore()
 
-const dragging = ref(false)
 const fileName = ref('')
 const parseError = ref('')
 // 미리보기 실패는 파일 오류와 따로 둔다 — 다음 미리보기가 시작되면 지운다.
@@ -125,30 +124,8 @@ async function downloadSample() {
   }
 }
 
-function onDragOver(e) {
-  e.preventDefault()
-  dragging.value = true
-}
-
-function onDragLeave() {
-  dragging.value = false
-}
-
-function onDrop(e) {
-  e.preventDefault()
-  dragging.value = false
-  const file = e.dataTransfer.files[0]
-  if (file) processFile(file)
-}
-
-function onFileChange(e) {
-  const file = e.target.files[0]
-  if (file) processFile(file)
-  e.target.value = ''
-}
-
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113).
-const {reading, readFile: processFile} = useSheetFile({
+const {reading, readFile: processFile, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
   onStart: (file) => {
     fileName.value = file.name
     parseError.value = ''

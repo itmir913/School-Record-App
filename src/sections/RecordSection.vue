@@ -5,7 +5,7 @@ import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Ca
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
-import {byteLength, joinActivityTexts, normalizeForJoin} from '../services/recordText'
+import {byteLength, cellByteLength, isBlankText, joinActivityTexts, normalizeForJoin} from '../services/recordText'
 import CellHistoryModal from '../components/CellHistoryModal.vue'
 import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
@@ -518,7 +518,7 @@ const byteLimit = computed(() => {
 function isOverLimit(activityId, studentId) {
   if (!byteLimit.value) return false
   const content = getCellContent(activityId, studentId)
-  return byteLength(content) > byteLimit.value
+  return cellByteLength(content) > byteLimit.value
 }
 
 // [복사]와 합계 바이트가 같은 글을 쓴다(joinActivityTexts 참고).
@@ -818,7 +818,7 @@ function studentPreviewSpans(studentId) {
   if (!recordStore.gridData) return []
   return recordStore.gridData.activities
     .map(act => ({ act, content: getCellContent(act.id, studentId) }))
-    .filter(s => s.content.trim() !== '')
+    .filter(s => !isBlankText(s.content))
 }
 
 async function togglePreview() {
@@ -1241,7 +1241,7 @@ function isNewGroup(students, index) {
                       :font-size="(configStore.recordCellFontSize + CELL_FS_OFFSET) + 'px'"
                       :activity-name="act.name"
                   />
-                  <span class="mr-1">{{ byteLength(getCellContent(act.id, student.id) || '') }} Bytes</span>
+                  <span class="mr-1">{{ cellByteLength(getCellContent(act.id, student.id)) }} Bytes</span>
                   <button type="button"
                       class="btn-ghost-sm"
                       :title="copiedCells.has(cellKey(act.id, student.id)) ? '복사됨' : '복사'"

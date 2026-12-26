@@ -2,11 +2,13 @@ use crate::commands::student::replace_area_activities;
 use crate::commands::column_width::delete_area_column_widths;
 use crate::db::with_transaction;
 use crate::state::{DbState, constraint_err};
+use crate::text::sort_by_name;
 use crate::types::{ActivityItem, AreaItem, DefaultAreaInput};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use tauri::State;
 
+/// 영역 목록. 영역과 각 영역의 활동은 이름순(`text::compare_names`)이다 — 기록 그리드·활동 목록과 같은 순서.
 pub fn get_areas_impl(conn: &Connection) -> Result<Vec<AreaItem>, String> {
     let mut stmt = conn
         .prepare(
@@ -15,8 +17,8 @@ pub fn get_areas_impl(conn: &Connection) -> Result<Vec<AreaItem>, String> {
              FROM Area a
              LEFT JOIN AreaActivity aa ON a.id = aa.area_id
              LEFT JOIN Activity act ON aa.activity_id = act.id
-             -- 활동 순서는 기록 그리드(record.rs)와 같은 이름순. 순서 컬럼은 두지 않는다.
-             ORDER BY a.name ASC, act.name ASC, act.id ASC",
+             -- 순서는 묶은 뒤 Rust가 정한다(text::sort_by_name). 순서 컬럼은 두지 않는다.
+             ORDER BY a.id, act.id",
         )
         .map_err(|e| e.to_string())?;
 
@@ -58,6 +60,10 @@ pub fn get_areas_impl(conn: &Connection) -> Result<Vec<AreaItem>, String> {
         }
     }
 
+    sort_by_name(&mut areas, |a| (a.name.as_str(), a.id));
+    for area in &mut areas {
+        sort_by_name(&mut area.activities, |a| (a.name.as_str(), a.id));
+    }
     Ok(areas)
 }
 

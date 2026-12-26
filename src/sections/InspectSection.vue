@@ -19,6 +19,8 @@ import {useSynonymStore} from '../stores/synonymStore'
 import {useAreaStore} from '../stores/area'
 import {useFileStore} from '../stores/file'
 import {performInspection} from '../services/synonymService'
+import {bufferToBase64} from '../services/spreadsheet'
+import {splitPath} from '../utils/pathLabel'
 import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
@@ -43,7 +45,7 @@ async function exportGroups() {
   groupExportMsg.value = null
   try {
     const path = await exportSynonyms(store.groups, fileStore.writeBytesFile)
-    if (path) groupExportMsg.value = {ok: true, text: `유의어 그룹 ${store.groups.length}개를 내보냈습니다 — ${path.split(/[\\/]/).pop()}`}
+    if (path) groupExportMsg.value = {ok: true, text: `유의어 그룹 ${store.groups.length}개를 내보냈습니다 — ${splitPath(path).name}`}
   } catch (e) {
     groupExportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
   }
@@ -308,16 +310,6 @@ function backToGroups() {
 
 // ── Excel 내보내기 ─────────────────────────────────────────────
 
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 const exporting = ref(false)
 // Step 4 전용. store.error는 Step 1에서만 렌더되므로 거기 담으면 실패가 보이지 않는다.
 const exportError = ref('')
@@ -382,7 +374,7 @@ async function exportToExcel() {
     const data = bufferToBase64(buffer)
     await fileStore.writeBytesFile(filePath, data)
     exportResult.value = {
-      fileName: filePath.split(/[\\/]/).pop(),
+      fileName: splitPath(filePath).name,
       filePath,
       rowCount: inspectResults.value.length,
     }

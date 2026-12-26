@@ -13,9 +13,6 @@ const areaStore = useAreaStore()
 const activityStore = useActivityStore()
 const studentStore = useStudentStore()
 
-const sortedAreas = computed(() =>
-    [...areaStore.areas].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-)
 
 // 영역 편집 모달 상태
 const modalVisible = ref(false)
@@ -221,7 +218,7 @@ async function handleStudentSaved(studentIds) {
         <!-- 카드 그리드 -->
         <div v-else class="grid grid-trio-card gap-4">
           <AreaCard
-              v-for="area in sortedAreas"
+              v-for="area in areaStore.areas"
               :key="area.id"
               :area="area"
               @edit="openEditModal"

@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, ref} from 'vue'
+import {onMounted, ref} from 'vue'
 import {BookOpen, Plus} from '@lucide/vue'
 import {useActivityStore} from '../stores/activity'
 import {useAreaStore} from '../stores/area'
@@ -10,9 +10,6 @@ import ActivityRecordModal from '../components/ActivityRecordModal.vue'
 const activityStore = useActivityStore()
 const areaStore = useAreaStore()
 
-const sortedActivities = computed(() =>
-    [...activityStore.activities].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-)
 
 // 편집 모달 상태
 const modalVisible = ref(false)
@@ -148,7 +145,7 @@ async function handleDeleted() {
         <!-- 카드 그리드 -->
         <div v-else class="grid grid-quad-card gap-4">
           <ActivityCard
-              v-for="activity in sortedActivities"
+              v-for="activity in activityStore.activities"
               :key="activity.id"
               :activity="activity"
               @edit="openEditModal"

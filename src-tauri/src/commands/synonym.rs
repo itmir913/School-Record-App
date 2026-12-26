@@ -2,6 +2,7 @@ use crate::commands::crypto::resolve_data_key;
 use crate::crypto::maybe_decrypt;
 use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
+use crate::text::{is_blank, name_key, sort_by_name};
 use crate::types::{InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
@@ -149,13 +150,21 @@ pub fn apply_default_synonyms_impl(
     })
 }
 
+/// 유의어 점검 대상 기록.
+///
+/// 순서: (첫 영역 이름순, 활동 이름순, 학년, 반, 번호). 영역·활동 순서는 `text::sort_by_name`과 같다.
+/// - `all`: 한 기록이 여러 영역에 속하면 영역 이름을 이름순으로 `,`로 잇는다. 영역 없는 기록이 맨 앞이다.
+/// - `areas`: 고른 영역 중 이름순 첫 영역 하나로 한 번만 넣는다.
+///
+/// 공백뿐인 기록은 빈 기록이라 넣지 않는다. 암호문은 SQL로 거를 수 없어 복호화한 뒤 거른다.
 pub fn get_all_records_for_inspect_impl(
     conn: &Connection,
     scope_type: &str,
     area_ids: Vec<i64>,
     key: Option<[u8; 32]>,
 ) -> Result<Vec<InspectRecord>, String> {
-    type RawRow = (i64, String, String, String, i64, i64, i64, String);
+    // 기록 id, 활동 id, 활동 이름, 학생 이름, 영역 id, 영역 이름, 학년, 반, 번호, 내용
+    type RawRow = (i64, i64, String, String, Option<i64>, Option<String>, i64, i64, i64, String);
     let map_row = |row: &rusqlite::Row| -> rusqlite::Result<RawRow> {
         Ok((
             row.get(0)?,
@@ -166,32 +175,70 @@ pub fn get_all_records_for_inspect_impl(
             row.get(5)?,
             row.get(6)?,
             row.get(7)?,
+            row.get(8)?,
+            row.get(9)?,
         ))
     };
 
-    let raw: Vec<RawRow> = match scope_type {
+    /// 한 기록과 그 기록이 속한 영역들(영역 이름순).
+    struct Grouped {
+        row: RawRow,
+        areas: Vec<(String, i64)>,
+    }
+
+    // 학생 순서로 읽고, 기록 하나당 한 항목으로 모은다(영역은 항목 안에 모은다).
+    let read_grouped = |sql: &str, params: &[i64]| -> Result<Vec<Grouped>, String> {
+        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params.iter()), map_row)
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut out: Vec<Grouped> = Vec::new();
+        let mut index: HashMap<i64, usize> = HashMap::new();
+        for row in rows {
+            let area = match (row.4, row.5.clone()) {
+                (Some(id), Some(name)) => Some((name, id)),
+                _ => None,
+            };
+            let i = *index.entry(row.0).or_insert_with(|| {
+                out.push(Grouped { row: row.clone(), areas: Vec::new() });
+                out.len() - 1
+            });
+            if let Some(a) = area {
+                if !out[i].areas.contains(&a) {
+                    out[i].areas.push(a);
+                }
+            }
+        }
+        for g in &mut out {
+            sort_by_name(&mut g.areas, |a| (a.0.as_str(), a.1));
+        }
+        // 안정 정렬이라 같은 (영역, 활동) 안에서는 학생 순서가 남는다. 영역 없는 항목(None)이 맨 앞.
+        out.sort_by_cached_key(|g| {
+            (
+                g.areas.first().map(|a| name_key(&a.0, a.1)),
+                name_key(&g.row.2, g.row.1),
+            )
+        });
+        Ok(out)
+    };
+
+    let grouped: Vec<Grouped> = match scope_type {
         "all" => {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT ar.id, act.name, s.name,
-                            COALESCE(GROUP_CONCAT(DISTINCT a.name), '') AS area_name,
-                            s.grade, s.class_num, s.number, ar.content
-                     FROM ActivityRecord ar
-                     JOIN Activity act ON ar.activity_id = act.id
-                     JOIN Student s ON ar.student_id = s.id
-                     LEFT JOIN AreaActivity aa ON act.id = aa.activity_id
-                     LEFT JOIN Area a ON aa.area_id = a.id
-                     WHERE ar.content != ''
-                     GROUP BY ar.id
-                     ORDER BY MIN(a.id), act.id, s.grade, s.class_num, s.number",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], map_row)
-                .map_err(|e| e.to_string())?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| e.to_string())?;
-            rows
+            let grouped = read_grouped(
+                "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
+                        s.grade, s.class_num, s.number, ar.content
+                 FROM ActivityRecord ar
+                 JOIN Activity act ON ar.activity_id = act.id
+                 JOIN Student s ON ar.student_id = s.id
+                 LEFT JOIN AreaActivity aa ON act.id = aa.activity_id
+                 LEFT JOIN Area a ON aa.area_id = a.id
+                 WHERE ar.content != ''
+                 ORDER BY s.grade, s.class_num, s.number",
+                &[],
+            )?;
+            grouped
         }
         "areas" => {
             if area_ids.is_empty() {
@@ -199,7 +246,7 @@ pub fn get_all_records_for_inspect_impl(
             }
             let placeholders = area_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
             let sql = format!(
-                "SELECT ar.id, act.name, s.name, a.name AS area_name,
+                "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
                         s.grade, s.class_num, s.number, ar.content
                  FROM AreaActivity aa
                  JOIN Area a ON a.id = aa.area_id
@@ -208,31 +255,34 @@ pub fn get_all_records_for_inspect_impl(
                  JOIN Student s ON s.id = ar.student_id
                  JOIN AreaStudent ast ON ast.student_id = ar.student_id AND ast.area_id = aa.area_id
                  WHERE ar.content != '' AND aa.area_id IN ({placeholders})
-                 GROUP BY ar.id
-                 ORDER BY a.id, act.id, s.grade, s.class_num, s.number"
+                 ORDER BY s.grade, s.class_num, s.number"
             );
-            let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map(rusqlite::params_from_iter(area_ids.iter()), map_row)
-                .map_err(|e| e.to_string())?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| e.to_string())?;
-            rows
+            let mut grouped = read_grouped(&sql, &area_ids)?;
+            // 이름순 첫 영역 하나로만 넣는다.
+            for g in &mut grouped {
+                g.areas.truncate(1);
+            }
+            grouped
         }
         _ => return Err(format!("알 수 없는 scope_type: {scope_type}")),
     };
 
-    let mut result = Vec::with_capacity(raw.len());
-    for (id, activity_name, student_name, area_name, grade, class_num, number, content) in raw {
+    let mut result = Vec::with_capacity(grouped.len());
+    for Grouped { row, areas } in grouped {
+        let (id, _activity_id, activity_name, student_name, _, _, grade, class_num, number, content) = row;
+        let content = maybe_decrypt(content, key)?;
+        if is_blank(&content) {
+            continue;
+        }
         result.push(InspectRecord {
             id,
             activity_name,
             student_name: maybe_decrypt(student_name, key)?,
-            area_name,
+            area_name: areas.iter().map(|a| a.0.as_str()).collect::<Vec<_>>().join(","),
             grade,
             class_num,
             number,
-            content: maybe_decrypt(content, key)?,
+            content,
         });
     }
     Ok(result)

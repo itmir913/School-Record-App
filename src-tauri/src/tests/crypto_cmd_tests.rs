@@ -2149,16 +2149,25 @@ fn test_student_long_name_encrypt_decrypt_roundtrip() {
     assert_eq!(students[0].name, long_name, "500자 이름이 복호화되어야 한다");
 }
 
-// ── 공백만 있는 content → maybe_encrypt 통과 ────────────────────
+// ── 공백만 있는 content ────────────────────────────────────────
+// 암호화 원시 함수는 공백뿐인 글도 암호화한다(빈 글만 건너뛴다). 기록 저장은 그 전에 공백뿐인
+// 내용을 빈 기록으로 바꾼다(2026-12-27 소유자 결정, text::blank_to_empty).
 
 #[test]
-fn test_record_content_spaces_only_gets_encrypted() {
+fn test_maybe_encrypt_spaces_only_gets_encrypted() {
+    let key = test_key();
+    let raw = crate::crypto::maybe_encrypt("     ", Some(key)).unwrap();
+    assert_ne!(raw, "     ", "공백만 있는 글도 암호화되어야 한다");
+    assert_eq!(crate::crypto::decrypt(&raw, &key).unwrap(), "     ");
+}
+
+#[test]
+fn test_record_content_spaces_only_saved_as_empty() {
     let conn = setup_test_db();
     let key = test_key();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    let content = "     "; // 공백만 (is_empty() = false)
-    upsert_record_impl(&conn, act_id, stu_id, content, Some(key)).unwrap();
+    upsert_record_impl(&conn, act_id, stu_id, "     ", Some(key)).unwrap();
     let raw: String = conn
         .query_row(
             "SELECT content FROM ActivityRecord WHERE activity_id=?1 AND student_id=?2",
@@ -2166,9 +2175,7 @@ fn test_record_content_spaces_only_gets_encrypted() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_ne!(raw, content, "공백만 있는 content도 암호화되어야 한다");
-    let decrypted = crate::crypto::decrypt(&raw, &key).unwrap();
-    assert_eq!(decrypted, content);
+    assert_eq!(raw, "", "공백뿐인 기록은 빈 기록으로 저장된다");
 }
 
 // ── APP_CONFIGS 항목 생성 / 삭제 검증 ────────────────────────────

@@ -4,9 +4,11 @@ import {save} from '@tauri-apps/plugin-dialog'
 import {useAreaStore} from '../stores/area.js'
 import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
-import {extractTopic} from '../services/recordText'
+import {extractTopic, isBlankText} from '../services/recordText'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
+import {bufferToBase64} from '../services/spreadsheet'
+import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
@@ -121,7 +123,8 @@ async function loadSelection() {
         // 같은 활동이 여러 영역에 속하면 학생의 기록은 하나다 — 처음 나온 영역에 한 번만 적는다.
         if (entry.seen.has(activity.id)) continue
         entry.seen.add(activity.id)
-        const content = recordOf.get(`${student.id}:${activity.id}`)?.content?.trim() ?? ''
+        const raw = recordOf.get(`${student.id}:${activity.id}`)?.content ?? ''
+        const content = isBlankText(raw) ? '' : raw.trim()
         entry.rows.push({
           studentId: student.id,
           grade: student.grade,
@@ -296,12 +299,7 @@ async function doExport() {
     }
 
     const buffer = await workbook.xlsx.writeBuffer()
-    const bytes = new Uint8Array(buffer)
-    let binary = ''
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i])
-    }
-    const data = btoa(binary)
+    const data = bufferToBase64(buffer)
 
     const areas = selectedAreas.value
     const areaName = areas.length > 1 ? `${areas[0].name} 외 ${areas.length - 1}개` : (areas[0]?.name ?? '체크리스트')
@@ -318,7 +316,7 @@ async function doExport() {
     await fileStore.writeBytesFile(filePath, data)
 
     exportResult.value = {
-      fileName: filePath.split(/[\\/]/).pop(),
+      fileName: splitPath(filePath).name,
       filePath,
       pageCount: studentList.length,
     }

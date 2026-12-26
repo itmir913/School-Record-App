@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { byteLength, extractTopic, joinActivityTexts } from './recordText'
+import { byteLength, cellByteLength, extractTopic, isBlankText, joinActivityTexts, normalizeForJoin } from './recordText'
 
 describe('byteLength', () => {
   it('빈 값은 0', () => {
@@ -52,6 +52,7 @@ describe('extractTopic', () => {
     expect(extractTopic('')).toBe('')
     expect(extractTopic(null)).toBe('')
     expect(extractTopic('   ')).toBe('')
+    expect(extractTopic(' \u0085\n')).toBe('')
   })
 
   it('따옴표가 없으면 첫 문장을 반환', () => {
@@ -113,5 +114,63 @@ describe('joinActivityTexts', () => {
 
   it('칸 안 줄바꿈과 연속 공백은 공백 하나로 정리한다', () => {
     expect(joinActivityTexts([' 첫 줄\n둘째  줄 ', null, '끝'], '\n')).toBe('첫 줄 둘째 줄\n끝')
+  })
+
+  it('내보내기 C타입: CRLF·단독 CR이 남지 않고, U+0085뿐인 칸도 빈 칸으로 빠진다', () => {
+    expect(joinActivityTexts(['가\r\n나', '\u0085', ' \u0085\n', '다\r라'], ' / ')).toBe('가 나 / 다 라')
+  })
+})
+
+// Rust text::is_blank와 같은 입력으로 맞춘다(같은 집합이어야 화면과 DB 판정이 같다).
+describe('isBlankText', () => {
+  it('빈 글·공백·줄바꿈·탭·전각/비분리 공백·U+FEFF·U+0085는 비어 있다', () => {
+    for (const s of ['', null, undefined, ' ', '\n', '\r\n', '\t', '\u3000', '\u00a0', '\ufeff', '\u0085', ' \u0085\n', '\u2028\u205f']) {
+      expect(isBlankText(s)).toBe(true)
+    }
+  })
+
+  it('글이 하나라도 있으면 비어 있지 않다', () => {
+    expect(isBlankText(' a ')).toBe(false)
+    expect(isBlankText('\u0085가')).toBe(false)
+    expect(isBlankText('\u200b')).toBe(false) // 폭 없는 공백은 Rust도 공백으로 보지 않는다
+  })
+})
+
+describe('normalizeForJoin', () => {
+  it('CRLF·단독 CR·LF는 공백 하나로, 연속 공백은 하나로, 앞뒤 공백은 뺀다', () => {
+    expect(normalizeForJoin('가\r\n나')).toBe('가 나')
+    expect(normalizeForJoin('가\r나')).toBe('가 나')
+    expect(normalizeForJoin('가\n\n나')).toBe('가 나')
+    expect(normalizeForJoin('  가   나  ')).toBe('가 나')
+  })
+
+  it('공백뿐인 칸(U+0085 포함)은 빈 칸으로 내보낸다', () => {
+    expect(normalizeForJoin('   ')).toBe('')
+    expect(normalizeForJoin('\u0085')).toBe('')
+    expect(normalizeForJoin(' \u0085\n')).toBe('')
+  })
+})
+
+describe('cellByteLength', () => {
+  it('정리한 글로 센다 — [복사]한 글의 바이트와 같다', () => {
+    expect(cellByteLength('가\n\n나')).toBe(7)
+    expect(cellByteLength('가\r\n나')).toBe(7)
+    expect(cellByteLength('가\r나')).toBe(7)
+    expect(cellByteLength('a  b')).toBe(3)
+    expect(cellByteLength('  a  ')).toBe(1)
+  })
+
+  it('공백뿐이면 0', () => {
+    expect(cellByteLength('')).toBe(0)
+    expect(cellByteLength(null)).toBe(0)
+    expect(cellByteLength(' \n\t ')).toBe(0)
+    expect(cellByteLength('\u0085')).toBe(0)
+    expect(cellByteLength(' \u0085\n')).toBe(0)
+  })
+
+  it('칸이 하나면 합계(joinActivityTexts)와 같다', () => {
+    for (const x of ['가\n나', ' a  b ', '\u0085', '가\r\n\r\n나  다', '']) {
+      expect(cellByteLength(x)).toBe(byteLength(joinActivityTexts([x], ' / ')))
+    }
   })
 })

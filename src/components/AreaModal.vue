@@ -1,8 +1,9 @@
 <script setup>
-import {computed, ref, watch} from 'vue'
+import {ref, watch} from 'vue'
 import {AlertTriangle, Trash2} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
 import UiCheck from './ui/UiCheck.vue'
+import {DEFAULT_BYTE_LIMIT} from '../data/defaultAreas'
 
 const props = defineProps({
   mode: {type: String, default: 'add'}, // 'add' | 'edit'
@@ -14,13 +15,10 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'deleted'])
 
 const name = ref('')
-const byteLimit = ref(1500)
+const byteLimit = ref(DEFAULT_BYTE_LIMIT)
 const error = ref('')
 const confirmDelete = ref(false)
 const selectedIds = ref(new Set())
-const sortedActivities = computed(() =>
-    [...props.allActivities].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-)
 
 watch(
     () => props.area,
@@ -31,7 +29,7 @@ watch(
         selectedIds.value = new Set(a.activities.map(x => x.id))
       } else {
         name.value = ''
-        byteLimit.value = 1500
+        byteLimit.value = DEFAULT_BYTE_LIMIT
         selectedIds.value = new Set()
       }
       error.value = ''
@@ -121,7 +119,7 @@ function handleDelete() {
                 type="number"
                 min="1"
                 class="ui-input flex-1 placeholder:text-ink-5"
-                placeholder="1500"
+                :placeholder="String(DEFAULT_BYTE_LIMIT)"
                 @keydown.enter="submit"
             />
             <span class="text-base text-ink-5 whitespace-nowrap">Bytes</span>
@@ -168,7 +166,7 @@ function handleDelete() {
         <div class="card p-0 flex-1 min-h-0 overflow-y-auto divide-y divide-line">
           <!-- 한 줄 전체에 hover를 준다. 어느 활동을 켜고 끄는 중인지 보이게 하려는 것이라
                체크 글자만이 아니라 줄 전체가 밝아져야 한다. -->
-          <div v-for="act in sortedActivities" :key="act.id"
+          <div v-for="act in props.allActivities" :key="act.id"
                class="px-4 py-2 transition-colors hover:bg-glass-hover">
             <UiCheck
                 :model-value="selectedIds.has(act.id)"

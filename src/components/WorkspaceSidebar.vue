@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
+import {splitPath} from '../utils/pathLabel'
 import {
   BookOpen,
   BookMarked,
@@ -77,7 +78,7 @@ onBeforeUnmount(() => clearTimeout(quickTimer))
 
 const fileName = computed(() => {
   if (!props.filePath) return ''
-  return props.filePath.replace(/\\/g, '/').split('/').pop()
+  return splitPath(props.filePath).name
 })
 
 function select(section) {

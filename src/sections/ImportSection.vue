@@ -17,6 +17,8 @@ import {
   studentIdPreview,
 } from '../services/roster'
 import {useSheetFile} from '../composables/useSheetFile'
+import {activityNameKey, matchActivity} from '../services/notation'
+import {bufferToBase64} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFormList from '../components/NeisFormList.vue'
 import DiffView from '../components/DiffView.vue'
@@ -44,7 +46,6 @@ const FIELD_LABELS_A = {
 const step = ref(0)
 const previewCollapsed = ref(false)
 const idMode = ref('fields') // 'fields' | 'studentId'
-const dragging = ref(false)
 const fileName = ref('')
 const parseError = ref('')
 const fileInputRef = ref(null)
@@ -98,6 +99,8 @@ const neisExcluded = ref([])
 // 같은 학생·같은 활동의 내용이 다른 행, 이름 있는 행(변환 결과)
 const neisConflicts = ref([])
 const neisNames = ref([])
+// 통일 표기 활동 이름 → 파일의 원문 표기들. 기존 활동 매칭에서 '글자까지 같음'을 원문으로 본다.
+const neisSpellings = ref({})
 
 // ── Computed ──────────────────────────────────────────────────
 
@@ -148,8 +151,9 @@ const importedActivityNames = computed(() =>
     extractedActivities.value.filter(n => activityMatchMap.value[n] !== SKIP_ACTIVITY))
 const skippedActivityCount = computed(() =>
     extractedActivities.value.length - importedActivityNames.value.length)
-const newActivityCount = computed(() =>
-    importedActivityNames.value.filter(n => activityMatchMap.value[n] === 0).length)
+// 표기만 다른 새 활동('자율·자치'·'자율ㆍ자치')은 하나로 만들어지므로 정규화한 이름으로 센다.
+const newActivityCount = computed(() => new Set(
+    importedActivityNames.value.filter(n => activityMatchMap.value[n] === 0).map(activityNameKey)).size)
 
 const activityColIndices = computed(() => {
   if (fileType.value !== 'B') return []
@@ -178,41 +182,9 @@ const studentIdPreviewRows = computed(() =>
 
 // ── 파일 처리 ─────────────────────────────────────────────────
 
-function onDragOver(e) {
-  e.preventDefault()
-  dragging.value = true
-}
-
-function onDragLeave() {
-  dragging.value = false
-}
-
-function onDrop(e) {
-  e.preventDefault()
-  dragging.value = false
-  const file = e.dataTransfer.files[0]
-  if (file) processFile(file)
-}
-
-function onFileChange(e) {
-  const file = e.target.files[0]
-  if (file) processFile(file)
-  e.target.value = ''
-}
-
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113). 다음 단계로 가는 중이나
 // 가져오는 중에 파일이 바뀌면 진행 중인 단계가 엉뚱한 표를 읽으므로 그때도 받지 않는다.
-const {reading, readFile: processFile} = useSheetFile({
+const {reading, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
   isBusy: () => isNavigating.value || importing.value,
   onStart: (file) => {
     fileName.value = file.name
@@ -232,6 +204,7 @@ const {reading, readFile: processFile} = useSheetFile({
       neisExcluded.value = r.neisExcluded
       neisConflicts.value = r.neisConflicts
       neisNames.value = r.neisNames
+      neisSpellings.value = r.neisSpellings
       if (!r.table) return // 가져올 행 없음 배너만 보인다('다음' 꺼짐)
       rawHeaders.value = r.table.headers
       rawData.value = r.table.rows
@@ -311,8 +284,9 @@ function initActivityMatchMap() {
       map[actName] = chosen
       continue
     }
-    const match = dbActivities.value.find(a => a.name === actName)
-    map[actName] = match ? match.id : 0
+    // 글자까지 같은 활동 → 없으면 표기만 다른 활동이 하나일 때 → 아니면 '새로 만들기'(notation.ts).
+    const spellings = detectedNeisForm.value ? (neisSpellings.value[actName] ?? [actName]) : [actName]
+    map[actName] = matchActivity(spellings, dbActivities.value) ?? 0
   }
   activityMatchMap.value = map
 }

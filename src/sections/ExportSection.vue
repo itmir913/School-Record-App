@@ -7,6 +7,9 @@ import {useFileStore} from '../stores/file.js'
 import {useConfigStore} from '../stores/configStore.js'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
+import {bufferToBase64} from '../services/spreadsheet'
+import {splitPath} from '../utils/pathLabel'
+import {joinActivityTexts, normalizeForJoin} from '../services/recordText'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import {Loader2, Upload} from '@lucide/vue'
@@ -108,26 +111,7 @@ function resetWizard() {
   isNavigating.value = false
 }
 
-// ── 유틸 ──────────────────────────────────────────────────────
-
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 // ── 내보내기 실행 ─────────────────────────────────────────────
-
-function normalizeContent(text) {
-  return text
-      .replace(/\n+/g, ' ')
-      .replace(/ {2,}/g, ' ')
-      .trim()
-}
 
 async function doExport() {
   if (!gridData.value) return
@@ -138,7 +122,9 @@ async function doExport() {
     const {activities, students, records} = gridData.value
     // 머리글과 행을 배열로 만든다. 활동 이름을 객체 키로 쓰면 숫자뿐인 이름('2025')이 맨 앞으로
     // 가고, '학년'·'이름' 같은 이름은 고정 열을 덮어쓴다.
-    const content = (s, a) => normalizeContent(records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? '')
+    // 줄바꿈·이중 공백 정리는 치환 규칙과 무관하게 항상 한다(CLAUDE.md 의도된 설계). [복사]·합계와 같은 함수다.
+    const rawContent = (s, a) => records.find(r => r.student_id === s.id && r.activity_id === a.id)?.content ?? ''
+    const content = (s, a) => normalizeForJoin(rawContent(s, a))
     const ident = s => [s.grade, s.class_num, s.number, s.name]
     const IDENT_HEADERS = ['학년', '반', '번호', '이름']
     let headers
@@ -154,7 +140,7 @@ async function doExport() {
       headers = [...IDENT_HEADERS, selectedArea.value?.name ?? '영역']
       rows = students.map(s => [
         ...ident(s),
-        activities.map(a => content(s, a)).filter(c => c !== '').join(configStore.exportCSeparator),
+        joinActivityTexts(activities.map(a => rawContent(s, a)), configStore.exportCSeparator),
       ])
     }
 
@@ -200,7 +186,7 @@ async function doExport() {
     await fileStore.writeBytesFile(filePath, data)
 
     exportResult.value = {
-      fileName: filePath.split(/[\\/]/).pop(),
+      fileName: splitPath(filePath).name,
       filePath,
       rowCount: rows.length,
     }

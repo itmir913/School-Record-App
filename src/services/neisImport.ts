@@ -10,15 +10,8 @@
 
 import {isBlankRow, normalizeHeader} from './spreadsheet'
 import {isValidIdentityPart} from './studentId'
+import {unifyNotation} from './notation'
 import {NEIS_EXCEL_FORMS, type CellSource, type NeisExcelForm, type NeisFormScreen} from '../data/neisExcelForms'
-
-/** 가운데점으로 쓰이는 다른 문자들. 손으로 옮겨 적거나 다른 프로그램을 거치면 섞인다. */
-const MIDDLE_DOT_VARIANTS = /[∙ㆍ・]/g
-
-/** 표기만 맞춘다(NFC, 가운데점 → U+00B7). 글자는 바꾸지 않는다. */
-export function unifyNotation(s: string): string {
-  return s.normalize('NFC').replace(MIDDLE_DOT_VARIANTS, '·')
-}
 
 /** 머리글 비교 키: 표기 통일 + 공백·줄바꿈 제거 + 소문자. */
 export function headerKey(h: unknown): string {
@@ -91,6 +84,8 @@ export interface TypeBTable {
   skipped: SkippedRow[]
   conflicts: TypeBConflict[]
   names: TypeBName[]
+  /** 통일 표기의 활동 이름 → 파일에 적힌 원문 표기들(나온 순서). 기존 활동 매칭의 '글자까지 같음'을 판정한다. */
+  spellings: Record<string, string[]>
 }
 
 export const TYPE_B_IDENTITY_HEADERS = ['학년', '반', '번호', '이름'] as const
@@ -185,6 +180,7 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
   const parsed: Parsed[] = []
   const skipped: SkippedRow[] = []
   const names: TypeBName[] = []
+  const spellings: Record<string, string[]> = {}
   const nameCol = col(form.student.nameHeader)
   const activityCol = col(fields.activityNameHeader)
   const contentCol = col(fields.contentHeader)
@@ -200,11 +196,14 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
     const name = String(row[nameCol] ?? '').trim()
     // 활동 이름이 빈 행도 학생은 읽을 수 있으므로 이름은 판정에 넣는다.
     if (name) names.push({grade, classNum, number, name, row: rowNo})
-    const activity = unifyNotation(String(row[activityCol] ?? '').trim())
+    const rawActivity = String(row[activityCol] ?? '').trim()
+    const activity = unifyNotation(rawActivity)
     if (activity === '') {
       skipped.push({row: rowNo, reason: 'activityNameEmpty'})
       return
     }
+    const seen = spellings[activity] ??= []
+    if (!seen.includes(rawActivity)) seen.push(rawActivity)
     parsed.push({
       rowNo,
       studentKey: `${grade}-${classNum}-${number}`,
@@ -257,5 +256,5 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
     [], [], [], [],
     ...activities.map(a => s.cells.get(a)?.rows ?? []),
   ])
-  return {headers: [...TYPE_B_IDENTITY_HEADERS, ...activities], rows, cellRows, skipped, conflicts, names}
+  return {headers: [...TYPE_B_IDENTITY_HEADERS, ...activities], rows, cellRows, skipped, conflicts, names, spellings}
 }

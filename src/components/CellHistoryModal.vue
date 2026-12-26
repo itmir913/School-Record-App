@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
 import { Check, Copy, Pin } from '@lucide/vue'
+import {formatDate} from '../utils/formatDate'
 import DiffView from './DiffView.vue'
 import UiSegmented from './ui/UiSegmented.vue'
 import UiInlineEdit from './ui/UiInlineEdit.vue'
@@ -139,14 +140,6 @@ async function copyEntry(entry) {
 }
 
 onBeforeUnmount(() => clearTimeout(copyTimer))
-
-function formatDate(str) {
-  const d = new Date(str.replace(' ', 'T') + 'Z')
-  return d.toLocaleString('ko-KR', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit',
-  })
-}
 
 async function saveManualSnapshot() {
   if (saving.value) return

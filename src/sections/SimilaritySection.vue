@@ -5,6 +5,7 @@
  */
 import {computed, nextTick, onActivated, onBeforeUnmount, ref, watch} from 'vue'
 import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
+import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import {useAreaStore} from '../stores/area.js'
@@ -59,8 +60,7 @@ function activityDesc(act) {
 // 영역 단위와 활동 단위는 같은 목록·같은 도구줄(이름 검색, 모두 선택/해제)을 쓴다. 고르는 대상만 다르다.
 const items = computed(() => unit.value === 'area'
     ? areaStore.areas.map(a => ({id: a.id, name: a.name, desc: '활동 ' + a.activities.length + '개', selectable: true}))
-    : [...activityStore.activities].sort((x, y) => x.name.localeCompare(y.name, 'ko'))
-        .map(a => ({id: a.id, name: a.name, desc: activityDesc(a), selectable: hasRecords(a)})))
+    : activityStore.activities.map(a => ({id: a.id, name: a.name, desc: activityDesc(a), selectable: hasRecords(a)})))
 const selectedIds = computed({
   get: () => unit.value === 'area' ? selectedAreaIds.value : selectedActivityIds.value,
   set: v => { if (unit.value === 'area') selectedAreaIds.value = v; else selectedActivityIds.value = v },
@@ -312,7 +312,7 @@ async function exportExcel() {
       members: g.members.map(m => withPlace(s.scope, m)),
     })))
     const path = await exportSimilarity(list, '유사도 검증.xlsx', fileStore.writeBytesFile)
-    if (path) exportNotice.value = `저장했습니다: ${path.split(/[\\/]/).pop()}`
+    if (path) exportNotice.value = `저장했습니다: ${splitPath(path).name}`
   } catch (e) {
     exportError.value = '엑셀로 내보내지 못했습니다: ' + String(e)
   } finally {

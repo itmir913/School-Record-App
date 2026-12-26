@@ -495,6 +495,47 @@ describe('collectImportRecords', () => {
     expect(r.conflicts).toEqual([])
   })
 
+  it('한 파일의 표기만 다른 두 새 활동 이름은 새 활동 하나가 된다(이름은 처음 나온 표기)', () => {
+    const r = collectImportRecords(base([
+      ['1', '1', '1', '가', '자율·자치', 'a'],
+      ['1', '1', '2', '나', '자율ㆍ자치', 'b'],
+    ], {matchMap: {'자율·자치': 0, '자율ㆍ자치': 0}}))
+    expect(r.records.map(x => x.activity_name)).toEqual(['자율·자치', '자율·자치'])
+    expect(r.records.map(x => x.previewKey)).toEqual(['1-1-1|new:자율·자치', '1-1-2|new:자율·자치'])
+  })
+
+  it('같은 학생의 표기만 다른 새 활동 내용이 다르면 충돌', () => {
+    const nfd = '봉사'.normalize('NFD')
+    const r = collectImportRecords(base([
+      ['1', '1', '1', '가', '봉사', 'a'],
+      ['1', '1', '1', '가', nfd, 'b'],
+    ], {matchMap: {봉사: 0, [nfd]: 0}}))
+    expect(r.records).toEqual([])
+    expect(r.conflicts.map(c => [c.label, c.fileRows])).toEqual([['1학년 1반 1번 · 봉사', [2, 3]]])
+  })
+
+  it('공백뿐인 칸(U+0085 포함)은 A·B타입에서 건너뛴다', () => {
+    const a = collectImportRecords(base([
+      ['1', '1', '1', '가', '봉사', '\u0085'],
+      ['1', '1', '2', '나', '봉사', ' \u0085\n'],
+    ], {matchMap: {봉사: 7}}))
+    expect(a.records).toEqual([])
+    const b = collectImportRecords(base([['1', '1', '1', '가', '\u0085', '내용']], {
+      fileType: 'B', cols: {...FIELDS, activityName: null, activityContent: null},
+      activityCols: [{name: '봉사', index: 4}, {name: '독서', index: 5}],
+      matchMap: {봉사: 7, 독서: 8},
+    }))
+    expect(b.records.map(x => x.activity_name)).toEqual(['독서'])
+  })
+
+  it('나이스: 공백뿐인 칸은 빈 기록(\'\')으로 넣는다', () => {
+    const r = collectImportRecords(base([['1', '1', '1', '가', '\u0085 ']], {
+      fileType: 'B', cols: {...FIELDS, activityName: null, activityContent: null},
+      activityCols: [{name: '봉사', index: 4}], matchMap: {봉사: 7}, keepEmptyContent: true,
+    }))
+    expect(r.records.map(x => x.content)).toEqual([''])
+  })
+
   it('B타입: 빈 칸은 건너뛰고, 나이스면 빈 칸도 넣는다', () => {
     const params = base([['1', '1', '1', '가', '내용', '']], {
       fileType: 'B', cols: {...FIELDS, activityName: null, activityContent: null},

@@ -63,6 +63,48 @@ describe('useSheetFile', () => {
     expect(s.reading.value).toBe(false)
   })
 
+  it('dragover·dragleave가 강조 상태를 바꾸고 dragover는 기본 동작을 막는다', () => {
+    const {s} = setup()
+    let prevented = 0
+    s.onDragOver({preventDefault: () => { prevented++ }})
+    expect(s.dragging.value).toBe(true)
+    expect(prevented).toBe(1)
+    s.onDragLeave()
+    expect(s.dragging.value).toBe(false)
+  })
+
+  it('drop은 첫 파일을 읽고 강조를 끈다. 파일이 없으면 읽지 않는다', () => {
+    const {s, log} = setup()
+    let prevented = 0
+    const drop = files => ({preventDefault: () => { prevented++ }, dataTransfer: {files}})
+    s.dragging.value = true
+    s.onDrop(drop([]))
+    expect(s.dragging.value).toBe(false)
+    expect(log.starts).toBe(0)
+    s.onDrop(drop([csvFile('a.csv', 'a\n1')]))
+    expect(log.starts).toBe(1)
+    expect(prevented).toBe(2)
+  })
+
+  it('change는 첫 파일을 읽고 입력 값을 비운다(같은 파일 다시 고르기)', () => {
+    const {s, log} = setup()
+    const empty = {target: {files: [], value: 'x'}}
+    s.onFileChange(empty)
+    expect(empty.target.value).toBe('')
+    expect(log.starts).toBe(0)
+    const picked = {target: {files: [csvFile('a.csv', 'a\n1')], value: 'x'}}
+    s.onFileChange(picked)
+    expect(picked.target.value).toBe('')
+    expect(log.starts).toBe(1)
+  })
+
+  it('호출부가 바쁘면 drop도 무시한다', () => {
+    const {s, log} = setup({isBusy: () => true})
+    s.onDrop({preventDefault: () => {}, dataTransfer: {files: [csvFile('a.csv', 'a\n1')]}})
+    expect(log.starts).toBe(0)
+    expect(readers).toHaveLength(0)
+  })
+
   it('2행 미만·읽기 실패·처리 예외 모두 오류를 알리고 읽기 표시를 끈다', async () => {
     const {s, log} = setup()
     s.readFile(csvFile('a.csv', 'only'))

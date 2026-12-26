@@ -66,5 +66,30 @@ export function useSheetFile({onTable, onError, onStart, isBusy}) {
     return true
   }
 
-  return {reading, readFile}
+  // 드롭존과 파일 입력의 처리기. 읽는 중 거부는 모두 readFile 안에서 한다.
+  const dragging = ref(false)
+
+  function onDragOver(e) {
+    e.preventDefault()
+    dragging.value = true
+  }
+
+  function onDragLeave() {
+    dragging.value = false
+  }
+
+  function onDrop(e) {
+    e.preventDefault()
+    dragging.value = false
+    const file = e.dataTransfer.files[0]
+    if (file) readFile(file)
+  }
+
+  function onFileChange(e) {
+    const file = e.target.files[0]
+    if (file) readFile(file)
+    e.target.value = ''
+  }
+
+  return {reading, readFile, dragging, onDragOver, onDragLeave, onDrop, onFileChange}
 }
