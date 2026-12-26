@@ -251,7 +251,7 @@ pub struct InspectRecord {
 }
 
 // ── 치환 규칙·유의어 일괄 추가(#76) ─────────────────────────────
-// 계획: docs/plans/issue-76-rule-import.md §2. 기존 ReplaceRule(snake_case)·ReplacePreviewItem과
+// 기존 ReplaceRule(snake_case)·ReplacePreviewItem과
 // 이름을 겹치지 않게 RuleImport*/SynonymImport*로 시작한다.
 
 /// 파일 한 행. `row`는 파일 행 번호(머리글 = 1), 나머지는 원문 문자열(매핑 안 한 열은 빈 문자열).

@@ -125,7 +125,7 @@ RULES
 - keep DB access in Rust only
 
 VALIDATION
-- cargo check passes
+- `npm run ci` passes
 
 OUTPUT
 - summary only

@@ -18,8 +18,8 @@ pub fn write_bytes_file(path: String, data: String) -> Result<(), String> {
     write_new_file(std::path::Path::new(&path), &bytes)
 }
 
-/// 홈 화면 최근 파일 목록이 한 번에 묻는 경로의 상한. 목록은 최대 10개라
-/// 넉넉히 잡되, 프론트엔드가 무엇을 보내든 파일 시스템을 끝없이 훑지 않게 한다.
+/// 홈 화면 최근 파일 목록이 한 번에 묻는 경로의 상한. 목록 상한(`src/stores/recentStore.js`의
+/// `RECENT_MAX`)보다 넉넉히 잡되, 프론트엔드가 무엇을 보내든 파일 시스템을 끝없이 훑지 않게 한다.
 pub(crate) const PATHS_EXIST_MAX: usize = 50;
 
 /// 경로마다 그 자리에 일반 파일이 있는지 같은 순서로 돌려준다.

@@ -20,7 +20,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # 그룹이 5개이므로 한도도 함께 올린다. 낮으면 일부 그룹이 아예 안 올라온다.
+    # 한도는 아래 그룹 수 이상으로 둔다. 그룹을 늘리면 이 값도 함께 올린다. 낮으면 일부 그룹이 아예 안 올라온다.
     open-pull-requests-limit: 5
     groups:
       # 사용자 업로드 엑셀 파일을 파싱하는 것들. 따로 보고 싶은 묶음이라 먼저 잡는다.
@@ -67,7 +67,7 @@ updates:
     directory: /src-tauri
     schedule:
       interval: weekly
-    # 그룹이 4개이므로 한도도 함께 올린다. 낮으면 일부 그룹이 아예 안 올라온다.
+    # 한도는 아래 그룹 수 이상으로 둔다. 그룹을 늘리면 이 값도 함께 올린다. 낮으면 일부 그룹이 아예 안 올라온다.
     open-pull-requests-limit: 4
     groups:
       # 암호화. 학생 개인정보를 지키는 코드라 crypto_vector_tests.rs(고정 벡터)로

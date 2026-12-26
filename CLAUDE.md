@@ -97,8 +97,10 @@
 확인 방법을 대신 적는다.
 
 ## 실행 가능한 명령은 넷뿐이다 — `dev` / `build` / `ci` / `release`
-로컬·IntelliJ 실행 구성(`.idea/runConfigurations/`)·GitHub Actions가 **모두 이 네
-이름만** 부른다. `package.json`의 나머지는 이 넷이 부르는 내부 단계다.
+로컬·IntelliJ 실행 구성(`.idea/runConfigurations/`)은 **이 네 이름만** 부른다.
+GitHub Actions의 관문(`gate.yml`)만은 `ci`가 잇는 조각(`test:rust`, `test:ts`)을 잡으로 나눠 부른다 —
+나눈 것은 실행뿐이고 검사의 정의는 `ci` 하나다(2026-10-22, 784d540). 조각을 더하거나 빼면 `ci`와
+`gate.yml`을 함께 고친다. `package.json`의 나머지는 이 넷이 부르는 내부 단계다.
 
 ```
 dev        tauri dev            ← 진입점
