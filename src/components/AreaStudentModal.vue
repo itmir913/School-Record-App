@@ -8,12 +8,10 @@ import UiCheck from './ui/UiCheck.vue'
 import {useFileStore} from '../stores/file.js'
 import {useStudentStore} from '../stores/student.js'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
-import {STUDENT_COL_ALIASES} from '../data/columnAliases'
-import {isValidIdentityPart} from '../services/studentId'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {detectColumns, parseCsv} from '../services/spreadsheet'
+import {parseCsv} from '../services/spreadsheet'
 import {useSheetFile} from '../composables/useSheetFile'
-import {detectNeisForm, toRosterTable} from '../services/neisImport'
+import {areaParseRoster} from '../services/roster'
 
 const props = defineProps({
   area: {type: Object, required: true},
@@ -112,10 +110,6 @@ const dragging = ref(false)
 const excelError = ref('')
 const excelStatus = ref(null) // { selected, summary, skipped } | null
 
-// 중앙 별칭표를 그대로 쓴다. 여기에 재선언해 두면 별칭을 중앙에 추가해도
-// 이 경로에서만 조용히 인식되지 않는다(columnAliases.ts의 주석 참고).
-const COL_ALIASES = STUDENT_COL_ALIASES
-
 function openExcelView() {
   excelError.value = ''
   excelStatus.value = null
@@ -170,54 +164,19 @@ async function downloadSample() {
   }
 }
 
-function autoDetectColMap(headers) {
-  return detectColumns(headers, COL_ALIASES)
-}
-
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113). 이 모달은 처리하면서 바로
 // DB에 저장하므로, 읽는 중 두 번째 파일을 받으면 두 명단이 섞여 저장된다 — 받지 않는다.
 const {reading: parsing, readFile: processFile} = useSheetFile({
   onStart: () => { excelError.value = '' },
   onError: (message) => { excelError.value = message },
   onTable: async ({rows: fileRows, firstRow}) => {
-    // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
-    // 아래의 기존 길(검증·저장·선택)에 그대로 넘긴다.
-    const form = detectNeisForm(fileRows[0], 'studentRoster')
-    const roster = form ? toRosterTable(form, fileRows[0], fileRows.slice(1), firstRow) : null
-    const rows = roster ? [roster.headers, ...roster.rows] : fileRows
-    const headers = rows[0].map(h => String(h ?? '').trim())
-    const colMap = roster ? {grade: 0, classNum: 1, number: 2, name: 3} : autoDetectColMap(headers)
-
-    const missing = Object.entries(colMap)
-        .filter(([, v]) => v === null)
-        .map(([k]) => ({grade: '학년', classNum: '반', number: '번호', name: '이름'}[k]))
-
-    if (missing.length > 0) {
-      excelError.value = `열 자동 감지 실패: [${missing.join(', ')}] 열을 찾을 수 없습니다. 샘플 파일 양식을 확인해 주세요.`
+    // 해석(나이스 양식 판별·열 인식·검증)은 roster.ts가 맡는다. 오류면 아무것도 저장하지 않는다.
+    const parsed = areaParseRoster(fileRows, firstRow)
+    if (parsed.error) {
+      excelError.value = parsed.error
       return
     }
-
-    const {grade: gi, classNum: ci, number: ni, name: nmi} = colMap
-    // 네 칸이 모두 빈 행은 셀 서식만 남은 행이므로 제외 안내에서도 뺀다.
-    const isBlank = (v) => v == null || String(v).trim() === ''
-    const dataRows = rows.slice(1)
-        .filter(row => ![gi, ci, ni, nmi].every(i => isBlank(row[i])))
-    const parsedRows = dataRows
-        .map(row => ({
-          grade: Number(row[gi]),
-          classNum: Number(row[ci]),
-          number: Number(row[ni]),
-          name: String(row[nmi] ?? '').trim(),
-        }))
-        .filter(r => isValidIdentityPart(r.grade) && isValidIdentityPart(r.classNum)
-            && isValidIdentityPart(r.number) && r.name)
-    // 버린 행을 알리지 않으면 명단 일부가 빠진 줄 모른 채 배정을 저장한다.
-    const skipped = dataRows.length - parsedRows.length
-
-    if (parsedRows.length === 0) {
-      excelError.value = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
-      return
-    }
+    const {rows: parsedRows, skipped} = parsed
 
     try {
       // 학생 일괄 upsert. 학생 일괄 추가와 같은 명령이라, 이미 있는 학년·반·번호는

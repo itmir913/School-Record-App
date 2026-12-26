@@ -5,16 +5,12 @@ import BaseModal from './BaseModal.vue'
 import {Workbook} from 'exceljs'
 import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
-import {STUDENT_COL_ALIASES} from '../data/columnAliases'
-import {isValidIdentityPart} from '../services/studentId'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {detectColumns, isBlankRow, parseCsv} from '../services/spreadsheet'
+import {isBlankRow, parseCsv} from '../services/spreadsheet'
 import {useSheetFile} from '../composables/useSheetFile'
-import {detectNeisForm, toRosterTable} from '../services/neisImport'
+import {studentBulkParseRows, studentBulkReadTable} from '../services/roster'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
-
-const COL_ALIASES = STUDENT_COL_ALIASES
 
 const emit = defineEmits(['close', 'imported'])
 
@@ -48,32 +44,7 @@ const neisRowNumbers = ref(null)
 const rowNo = (i) => neisRowNumbers.value ? neisRowNumbers.value[i] : dataFirstRow.value + i
 
 // 전체 파싱 결과 (allMapped일 때만 계산)
-const parsedRows = computed(() => {
-  if (!allMapped.value || rawData.value.length === 0) return []
-  const {grade: gi, classNum: ci, number: ni, name: nmi} = colMap.value
-  const result = []
-  rawData.value.forEach((row, i) => {
-    const grade = Number(row[gi])
-    const classNum = Number(row[ci])
-    const number = Number(row[ni])
-    const name = String(row[nmi] ?? '').trim()
-    const isEmpty = (v) => v == null || String(v).trim() === ''
-    if (isEmpty(row[gi]) && isEmpty(row[ci]) && isEmpty(row[ni]) && !name) return
-    const errs = []
-    // 정수 판정까지 공용 규칙으로 통일한다. 예전에는 >= 1만 봐서 1.5 같은 값이
-    // 프론트를 통과한 뒤 백엔드 i64 역직렬화에서 영문 오류로 배치 전체가 실패했다.
-    if (!isValidIdentityPart(grade)) errs.push('학년 오류')
-    if (!isValidIdentityPart(classNum)) errs.push('반 오류')
-    if (!isValidIdentityPart(number)) errs.push('번호 오류')
-    if (!name) errs.push('이름 없음')
-    result.push({
-      grade, classNum, number, name,
-      _row: rowNo(i),
-      _error: errs.length > 0 ? errs.join(', ') : null,
-    })
-  })
-  return result
-})
+const parsedRows = computed(() => studentBulkParseRows(rawData.value, colMap.value, rowNo))
 
 const validRows = computed(() => parsedRows.value.filter(r => !r._error))
 const errorRows = computed(() => parsedRows.value.filter(r => r._error))
@@ -162,27 +133,19 @@ const {reading, readFile: processFile} = useSheetFile({
   },
   onError: (message) => { parseError.value = message },
   onTable: ({rows, firstRow}) => {
-    // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
-    // 넘긴다. 검증·미리보기·저장은 일반 파일과 같은 길이다.
-    const form = detectNeisForm(rows[0], 'studentRoster')
-    if (form) {
-      const t = toRosterTable(form, rows[0], rows.slice(1), firstRow)
-      detectedNeisForm.value = form
-      if (t.rows.length === 0) {
-        // 비어 있는 화면만 남기지 않는다(영역 일괄배정과 같은 문구).
-        parseError.value = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
-        return
-      }
-      neisRowNumbers.value = t.rowNumbers
-      rawHeaders.value = t.headers
-      rawData.value = t.rows
-      colMap.value = {grade: 0, classNum: 1, number: 2, name: 3}
+    // 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표, 아니면 파일 표와 자동 인식한 열.
+    // 검증·미리보기·저장은 두 경우 같은 길이다.
+    const r = studentBulkReadTable(rows, firstRow)
+    detectedNeisForm.value = r.neisForm
+    if (r.error) {
+      parseError.value = r.error
       return
     }
-    rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-    rawData.value = rows.slice(1)
-    dataFirstRow.value = firstRow + 1
-    autoDetectColumns()
+    neisRowNumbers.value = r.table.rowNumbers
+    rawHeaders.value = r.table.headers
+    rawData.value = r.table.data
+    if (r.table.dataFirstRow !== null) dataFirstRow.value = r.table.dataFirstRow
+    colMap.value = r.table.colMap
   },
 })
 
@@ -195,10 +158,6 @@ function resetFile() {
   neisRowNumbers.value = null
   parseError.value = ''
   importResult.value = null
-}
-
-function autoDetectColumns() {
-  colMap.value = detectColumns(rawHeaders.value, COL_ALIASES)
 }
 
 async function doImport() {

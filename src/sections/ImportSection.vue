@@ -5,9 +5,12 @@ import {useActivityStore} from '../stores/activity.js'
 import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
 import {AlertTriangle, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
-import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
-import {isValidIdentityPart, parseStudentId} from '../services/studentId'
-import {detectColumns, isBlankRow} from '../services/spreadsheet'
+import {
+  formatNeisSkipLines,
+  importCollectRecords,
+  importReadTable,
+  importStudentIdPreview,
+} from '../services/roster'
 import {useSheetFile} from '../composables/useSheetFile'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFormList from '../components/NeisFormList.vue'
@@ -17,23 +20,13 @@ import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 import {Workbook} from 'exceljs'
 import {SAMPLE_A_ROWS, SAMPLE_B_COLS, SAMPLE_B_ROWS} from '../data/sampleImportData'
-import {detectNeisForm, toTypeB} from '../services/neisImport'
 import {classifyPreviewItem, isAlwaysIncluded} from '../services/importPreview'
-
-const NEIS_SKIP_LABELS = {
-  identityUnreadable: '학년·반·번호를 읽을 수 없는 행',
-  activityNameEmpty: '활동 이름 칸이 빈 행',
-  duplicateStudentActivity: '같은 학생·같은 활동이 두 번 이상 나온 행',
-}
-const SKIP_ROWS_SHOWN = 5
 
 // ── 스토어 ────────────────────────────────────────────────────
 
 const activityStore = useActivityStore()
 const recordStore = useRecordStore()
 const fileStore = useFileStore()
-
-const COL_ALIASES = {...STUDENT_COL_ALIASES, ...RECORD_COL_ALIASES}
 
 const FIELD_LABELS_A = {
   grade: '학년', classNum: '반', number: '번호',
@@ -187,18 +180,7 @@ const newPreviewItemsCount = computed(() => previewItems.value.filter(item => is
 const unchangedCount = computed(() => previewItems.value.filter(item => kindOf(item) === 'same').length)
 
 /** 뺀 행을 이유별 한 줄로: '라벨: 4행, 9행 … 외 N행' */
-const neisSkipLines = computed(() => {
-  const byReason = new Map()
-  for (const s of neisSkipped.value) {
-    if (!byReason.has(s.reason)) byReason.set(s.reason, [])
-    byReason.get(s.reason).push(s.row)
-  }
-  return [...byReason].map(([reason, rows]) => {
-    const shown = rows.slice(0, SKIP_ROWS_SHOWN).map(r => `${r}행`).join(', ')
-    const more = rows.length > SKIP_ROWS_SHOWN ? ` 외 ${rows.length - SKIP_ROWS_SHOWN}행` : ''
-    return `${NEIS_SKIP_LABELS[reason] ?? reason}: ${shown}${more}`
-  })
-})
+const neisSkipLines = computed(() => formatNeisSkipLines(neisSkipped.value))
 const checkedChangedCount = computed(() =>
     changedPreviewItems.value.filter(item => checkedKeys.value.has(item.key)).length
 )
@@ -208,40 +190,8 @@ const allChangedChecked = computed(() =>
 )
 
 
-const studentIdPreviewRows = computed(() => {
-  const col = colMap.value.studentId
-  if (col === null) return []
-  return rawData.value.slice(0, 5).map(row => {
-    const raw = row[col]
-    const p = parseStudentId(raw)
-    if (!p) return {raw, grade: '?', classNum: '?', number: '?', error: true}
-    // 파싱은 됐지만 0이 섞인 경우('0101' → 학년 0)도 임포트에서 빠지므로 오류로 표시한다.
-    const ok = [p.grade, p.classNum, p.number].every(isValidIdentityPart)
-    return {raw, ...p, error: !ok}
-  })
-})
-
-// ── 공통 헬퍼 ────────────────────────────────────────────────
-
-function resolveIdentity(row) {
-  const m = colMap.value
-  let identity
-  if (idMode.value === 'studentId') {
-    const p = parseStudentId(row[m.studentId])
-    if (!p) return null
-    identity = {grade: p.grade, class_num: p.classNum, number: p.number}
-  } else {
-    identity = {
-      grade: Number(row[m.grade]),
-      class_num: Number(row[m.classNum]),
-      number: Number(row[m.number]),
-    }
-  }
-  // 두 경로 모두 1 이상의 정수만 허용한다. 학번 '0101'처럼 0이 나오는 경우,
-  // 음수(백엔드 CHECK 제약), 소수(i64 역직렬화 실패)가 모두 여기서 걸린다.
-  if (!Object.values(identity).every(isValidIdentityPart)) return null
-  return identity
-}
+const studentIdPreviewRows = computed(() =>
+    importStudentIdPreview(rawData.value.slice(0, 5), colMap.value.studentId))
 
 // ── 파일 처리 ─────────────────────────────────────────────────
 
@@ -291,40 +241,18 @@ const {reading, readFile: processFile} = useSheetFile({
   },
   onError: (message) => { parseError.value = message },
   onTable: ({rows, firstRow}) => {
-      // 1행을 한 번 들여다본다. 나이스 양식이면 B타입으로 바꿔 넣고, 아니면 기존 길.
-      const form = detectNeisForm(rows[0], 'recordImport')
-      if (form) {
-        const t = toTypeB(form, rows[0], rows.slice(1), firstRow)
-        detectedNeisForm.value = form
-        neisSkipped.value = t.skipped
-        if (t.rows.length === 0) return // 가져올 행 없음 배너만 보인다('다음' 꺼짐)
-        rawHeaders.value = t.headers
-        rawData.value = t.rows
-        fileType.value = 'B'
-        idMode.value = 'fields'
-        colMap.value = {
-          grade: 0, classNum: 1, number: 2, name: 3,
-          activityName: null, activityContent: null, studentId: null,
-        }
-        return
-      }
-      rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-      // 빈 행은 건너뛴다. 남기면 "학년·반·번호를 읽을 수 없는 행"으로 세어진다.
-      rawData.value = rows.slice(1).filter(r => !isBlankRow(r))
-      autoDetectColumns()
+      // 나이스 양식이면 B타입으로 바꾼 표, 아니면 빈 행을 뺀 표와 자동 인식한 열.
+      const r = importReadTable(rows, firstRow)
+      detectedNeisForm.value = r.neisForm
+      neisSkipped.value = r.neisSkipped
+      if (!r.table) return // 가져올 행 없음 배너만 보인다('다음' 꺼짐)
+      rawHeaders.value = r.table.headers
+      rawData.value = r.table.data
+      if (r.neisForm) fileType.value = 'B'
+      idMode.value = r.table.idMode
+      colMap.value = r.table.colMap
   },
 })
-
-
-function autoDetectColumns() {
-  const map = detectColumns(rawHeaders.value, COL_ALIASES)
-  colMap.value = map
-  if (map.studentId !== null && map.grade === null && map.classNum === null && map.number === null) {
-    idMode.value = 'studentId'
-  } else {
-    idMode.value = 'fields'
-  }
-}
 
 // ── 네비게이션 ────────────────────────────────────────────────
 
@@ -429,68 +357,22 @@ async function loadPreview() {
   duplicateRowCount.value = 0
 
   try {
-    const m = colMap.value
-    // 같은 학생·같은 활동은 하나만 남긴다(파일에서 뒤에 나온 행). 둘 다 보내면 미리보기 체크가
-    // 하나로 묶이고 저장에서 뒤 행이 앞 행을 조용히 덮는다 — 그 수를 화면에 알린다.
-    const byKey = new Map()
-    function pushRec(rec) {
-      if (byKey.has(rec.previewKey)) duplicateRowCount.value++
-      byKey.set(rec.previewKey, rec)
-    }
-
-    function buildPending(row, identity, actName, activity_id, content) {
-      const name = m.name !== null ? (String(row[m.name] ?? '').trim() || null) : null
-      const previewKey = activity_id > 0
-          ? `${activity_id}-${identity.grade}-${identity.class_num}-${identity.number}`
-          : `new-${actName}-${identity.grade}-${identity.class_num}-${identity.number}`
-      return {
-        grade: identity.grade,
-        class_num: identity.class_num,
-        number: identity.number,
-        name,
-        activity_id,
-        activity_name: actName,
-        content,
-        previewKey
-      }
-    }
-
-    if (fileType.value === 'A') {
-      for (const row of rawData.value) {
-        const identity = resolveIdentity(row)
-        if (!identity) {
-          skippedRowCount.value++
-          continue
-        }
-        const actName = String(row[m.activityName] ?? '').trim()
-        const content = String(row[m.activityContent] ?? '').trim()
-        if (!actName || !content) continue
-        const activity_id = activityMatchMap.value[actName]
-        if (activity_id === undefined || activity_id === SKIP_ACTIVITY) continue
-        pushRec(buildPending(row, identity, actName, activity_id, content))
-      }
-    } else {
-      for (const row of rawData.value) {
-        const identity = resolveIdentity(row)
-        if (!identity) {
-          skippedRowCount.value++
-          continue
-        }
-        for (const {name: actName, index} of activityColIndices.value) {
-          const content = String(row[index] ?? '').trim()
-          // A·B타입 파일의 빈 칸은 "적지 않음"이라 건너뛴다. 나이스 엑셀의 빈 칸은 나이스의
-          // 현재 상태라 그대로 넣는다(기존 내용이 지워진다 — Step 5에서 '삭제됨'으로 보인다).
-          if (!content && !detectedNeisForm.value) continue
-          const activity_id = activityMatchMap.value[actName]
-          if (activity_id === undefined || activity_id === SKIP_ACTIVITY) continue
-          pushRec(buildPending(row, identity, actName, activity_id, content))
-        }
-      }
-    }
+    const collected = importCollectRecords({
+      fileType: fileType.value,
+      rows: rawData.value,
+      colMap: colMap.value,
+      idMode: idMode.value,
+      activityCols: activityColIndices.value,
+      matchMap: activityMatchMap.value,
+      skipActivity: SKIP_ACTIVITY,
+      keepEmptyContent: !!detectedNeisForm.value,
+    })
+    skippedRowCount.value = collected.skippedRowCount
+    duplicateRowCount.value = collected.duplicateRowCount
 
     const existingActRecords = []
     const newActRawItems = []
-    for (const rec of byKey.values()) {
+    for (const rec of collected.records) {
       if (rec.activity_id > 0) existingActRecords.push(rec)
       else newActRawItems.push(rec)
     }
