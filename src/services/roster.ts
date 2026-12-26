@@ -1,110 +1,441 @@
 /**
- * 학생 명단(학년·반·번호·이름) 해석.
+ * 학생 명단(학년·반·번호·이름) 해석. 모든 가져오기 화면이 같은 규칙을 쓴다
+ * (docs/plans/roster-service.md "결정됨").
  *
- * 지금은 세 화면(기록 가져오기·학생 일괄 추가·영역 일괄 배정)의 해석을 **각 화면 그대로**
- * 옮겨 둔 단계다(docs/plans/roster-service.md 커밋 1). 화면마다 빈 행·빈 이름·중복을 다르게
- * 다루는 것도 현행 그대로이고, `roster.test.ts`가 그 동작을 고정한다. 통일 규칙은 다음 단계에서
- * 이 함수들을 공용 함수로 합치며 적용한다.
+ * - 빈 행 = 모든 칸이 빈 행뿐이다. 값이 일부라도 있는데 학생을 읽을 수 없는 행은 사유와 함께 제외한다.
+ * - 학번 한 열도 읽는다. 학년·반·번호 열이 하나라도 있으면 그쪽이 우선이다.
+ * - 같은 대상(명단 = 학생, 기록 = 학생+활동)이 여러 행이면 쓰는 값이 같을 때 하나로 치고,
+ *   다르면 행 번호와 함께 충돌로 돌려준다(받는 화면이 막는다).
+ * - 이름은 학생 단위로 파일 전체를 보고 정한다. 이름이 빈 행은 같은 학생의 이름 있는 행에 흡수된다.
+ *   등록 화면은 끝내 이름이 없는 학생을 제외한다. 기록 가져오기는 새 학생인지를 DB가 알아야 하므로
+ *   그 판정을 Rust(`preview_import_records`)가 한다.
  *
- * DB·Store를 읽거나 쓰지 않는 순수 함수만 둔다.
+ * 화면마다 다른 것은 "한 행이 무엇을 쓰는가"뿐이다. DB·Store를 읽거나 쓰지 않는 순수 함수만 둔다.
  */
 
 import {RECORD_COL_ALIASES, STUDENT_COL_ALIASES} from '../data/columnAliases'
 import type {NeisExcelForm} from '../data/neisExcelForms'
 import {isValidIdentityPart, parseStudentId} from './studentId'
 import {detectColumns, isBlankRow} from './spreadsheet'
-import {detectNeisForm, toRosterTable, toTypeB, type SkippedRow} from './neisImport'
+import {detectNeisForm, toRosterTable, toTypeB, type SkippedRow, type TypeBConflict, type TypeBName} from './neisImport'
 
 type Row = readonly unknown[]
-type ColMap = Record<string, number | null>
 
-// ── 기록 가져오기 (ImportSection) ──────────────────────────────
+// ── 공용 형태 ─────────────────────────────────────────────────
 
-export type ImportIdMode = 'fields' | 'studentId'
+export type RosterIssue = 'gradeInvalid' | 'classInvalid' | 'numberInvalid' | 'nameEmpty'
+  | 'studentIdUnreadable' | 'identityUnreadable' | 'activityNameEmpty' | 'newStudentNameEmpty'
 
-export interface ImportColMap {
+export const ROSTER_ISSUE_LABELS: Record<RosterIssue, string> = {
+  gradeInvalid: '학년 오류',
+  classInvalid: '반 오류',
+  numberInvalid: '번호 오류',
+  nameEmpty: '이름 없음',
+  studentIdUnreadable: '학번을 읽을 수 없음',
+  // 나이스 양식 변환(`toTypeB`)은 어느 칸이 틀렸는지 나누지 않는다.
+  identityUnreadable: '학년·반·번호를 읽을 수 없음',
+  activityNameEmpty: '활동 이름 칸이 빔',
+  newStudentNameEmpty: '새 학생인데 이름이 없음',
+}
+
+export interface RosterColumns {
   grade: number | null
   classNum: number | null
   number: number | null
   name: number | null
-  activityName: number | null
-  activityContent: number | null
   studentId: number | null
 }
 
-const IMPORT_COL_ALIASES = {...STUDENT_COL_ALIASES, ...RECORD_COL_ALIASES}
+export interface RosterRow {
+  grade: number
+  classNum: number
+  number: number
+  /** 앞뒤 공백을 지운 이름. 비어 있을 수 있다. */
+  name: string
+  fileRow: number
+  cells: readonly unknown[]
+}
 
-/** 열 자동 인식. 학번 열만 있고 학년·반·번호 열이 하나도 없으면 학번 방식으로 바꾼다. */
-export function importDetectColumns(headers: readonly unknown[]): {colMap: ImportColMap; idMode: ImportIdMode} {
-  const map = detectColumns(headers, IMPORT_COL_ALIASES) as unknown as ImportColMap
-  if (map.studentId !== null && map.grade === null && map.classNum === null && map.number === null) {
-    return {colMap: map, idMode: 'studentId'}
+export interface RosterExcluded {
+  fileRow: number
+  issues: RosterIssue[]
+}
+
+export interface RosterDuplicate {
+  key: string
+  label: string
+  fileRows: number[]
+}
+
+export type RosterIdMode = 'fields' | 'studentId'
+
+const FIELD_LABELS: Record<string, string> = {
+  grade: '학년', classNum: '반', number: '번호', name: '이름', studentId: '학번',
+  activityName: '활동명', activityContent: '활동내용',
+}
+
+export const NO_VALID_STUDENTS = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
+
+const EXCLUDED_ROWS_SHOWN = 5
+
+export const studentKey = (r: {grade: number; classNum: number; number: number}) =>
+    `${r.grade}-${r.classNum}-${r.number}`
+
+export const identityLabel = (r: {grade: number; classNum: number; number: number}) =>
+    `${r.grade}학년 ${r.classNum}반 ${r.number}번`
+
+// ── 열 ───────────────────────────────────────────────────────
+
+/** 학생 식별 열 자동 인식(학번 포함). 모든 화면이 같은 별칭표를 쓴다. */
+export function detectRosterColumns(headers: readonly unknown[]): RosterColumns {
+  return detectColumns(headers, STUDENT_COL_ALIASES) as unknown as RosterColumns
+}
+
+/** 학번 열이 있고 학년·반·번호 열이 하나도 없을 때만 학번 방식이다(규칙 6). */
+export function rosterIdMode(cols: RosterColumns): RosterIdMode {
+  return cols.studentId !== null && cols.grade === null && cols.classNum === null && cols.number === null
+      ? 'studentId' : 'fields'
+}
+
+/** 지정된 열 중 같은 열을 두 필드 이상에 쓴 필드의 한국어 라벨(규칙 8). */
+function reusedLabels(fields: Record<string, number | null>): string[] {
+  const byCol = new Map<number, string[]>()
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === null) continue
+    if (!byCol.has(v)) byCol.set(v, [])
+    byCol.get(v)!.push(k)
   }
-  return {colMap: map, idMode: 'fields'}
+  return [...byCol.values()].filter(ks => ks.length > 1).flat().map(k => FIELD_LABELS[k] ?? k)
+}
+
+function identityFields(cols: RosterColumns): Record<string, number | null> {
+  return rosterIdMode(cols) === 'studentId'
+      ? {studentId: cols.studentId, name: cols.name}
+      : {grade: cols.grade, classNum: cols.classNum, number: cols.number, name: cols.name}
+}
+
+/**
+ * 열 지정의 문제(규칙 6·7·8). `missing`은 빠진 필수 열, `reused`는 같은 열을 함께 쓴 필드다.
+ * 학년·반·번호·이름 또는 학번·이름이 모두 있으면 완전하다.
+ */
+export function rosterColumnProblems(cols: RosterColumns): {missing: string[]; reused: string[]} {
+  const fields = identityFields(cols)
+  return {
+    missing: Object.entries(fields).filter(([, v]) => v === null).map(([k]) => FIELD_LABELS[k]),
+    reused: reusedLabels(fields),
+  }
+}
+
+/** 필수 열이 모두 지정됐는지. 화면이 따로 같은 식을 두지 않도록 여기 하나만 둔다. */
+export function isAllMapped(cols: RosterColumns): boolean {
+  return rosterColumnProblems(cols).missing.length === 0
+}
+
+// ── 행 ───────────────────────────────────────────────────────
+
+/**
+ * 표의 행을 학생 행과 제외 행으로 나눈다. 모든 칸이 빈 행은 조용히 건너뛴다.
+ * 이름이 빈 행은 제외하지 않고 `name: ''`로 돌려준다(이름 판정은 학생 단위로 따로 한다).
+ * `table.rowNumbers[i]`는 `table.rows[i]`의 파일 행 번호다.
+ */
+export function parseRoster(table: {rows: readonly Row[]; rowNumbers: readonly number[]}, cols: RosterColumns)
+    : {rows: RosterRow[]; excluded: RosterExcluded[]} {
+  const mode = rosterIdMode(cols)
+  const missing = rosterColumnProblems(cols).missing.filter(l => l !== FIELD_LABELS.name)
+  if (missing.length > 0) throw new Error(`학생 식별 열이 지정되지 않았습니다: ${missing.join(', ')}`)
+
+  const rows: RosterRow[] = []
+  const excluded: RosterExcluded[] = []
+  table.rows.forEach((row, i) => {
+    if (isBlankRow(row)) return
+    const fileRow = table.rowNumbers[i]
+    const issues: RosterIssue[] = []
+    let grade: number, classNum: number, number: number
+    if (mode === 'studentId') {
+      const p = parseStudentId(row[cols.studentId as number])
+      if (!p) {
+        excluded.push({fileRow, issues: ['studentIdUnreadable']})
+        return
+      }
+      grade = p.grade
+      classNum = p.classNum
+      number = p.number
+    } else {
+      grade = Number(row[cols.grade as number])
+      classNum = Number(row[cols.classNum as number])
+      number = Number(row[cols.number as number])
+    }
+    // 1 이상의 정수만. 0(학번 '0101'), 음수(DB CHECK), 소수(i64 역직렬화 실패)가 여기서 걸린다.
+    if (!isValidIdentityPart(grade)) issues.push('gradeInvalid')
+    if (!isValidIdentityPart(classNum)) issues.push('classInvalid')
+    if (!isValidIdentityPart(number)) issues.push('numberInvalid')
+    if (issues.length > 0) {
+      excluded.push({fileRow, issues})
+      return
+    }
+    const name = cols.name !== null ? String(row[cols.name] ?? '').trim() : ''
+    rows.push({grade, classNum, number, name, fileRow, cells: row})
+  })
+  return {rows, excluded}
+}
+
+/**
+ * 판정 순서 ①. 같은 학생의 이름 있는 행이 한 이름뿐이면 그 학생의 빈 이름 행에 채운다(행 순서 무관).
+ * 서로 다른 이름이 있으면 그대로 둔다 — 다음 단계(`mergeRows`)가 충돌로 알린다.
+ */
+export function resolveNames<T extends RosterRow>(rows: readonly T[]): T[] {
+  const named = new Map<string, Set<string>>()
+  for (const r of rows) {
+    if (!r.name) continue
+    const k = studentKey(r)
+    if (!named.has(k)) named.set(k, new Set())
+    named.get(k)!.add(r.name)
+  }
+  return rows.map(r => {
+    if (r.name) return r
+    const names = named.get(studentKey(r))
+    return names && names.size === 1 ? {...r, name: [...names][0]} : r
+  })
+}
+
+/**
+ * 규칙 2. `target`이 같은 행끼리 `written`이 모두 같으면 첫 행 하나로 합치고 행 번호를 모두 남긴다.
+ * 하나라도 다르면 그 대상은 결과에서 빼고 `conflicts`로 돌려준다. 결과 순서는 대상이 처음 나온 순서다.
+ */
+export function mergeRows<T extends {fileRow: number; fileRows?: readonly number[]}>(
+    rows: readonly T[],
+    target: (r: T) => string,
+    written: (r: T) => string,
+    label: (r: T) => string = target,
+): {rows: (T & {fileRows: number[]})[]; conflicts: RosterDuplicate[]} {
+  const groups = new Map<string, T[]>()
+  for (const r of rows) {
+    const k = target(r)
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k)!.push(r)
+  }
+  const rowsOf = (rs: T[]) =>
+      [...new Set(rs.flatMap(r => r.fileRows ?? [r.fileRow]))].sort((a, b) => a - b)
+  const out: (T & {fileRows: number[]})[] = []
+  const conflicts: RosterDuplicate[] = []
+  for (const [key, rs] of groups) {
+    if (new Set(rs.map(written)).size > 1) conflicts.push({key, label: label(rs[0]), fileRows: rowsOf(rs)})
+    else out.push({...rs[0], fileRows: rowsOf(rs)})
+  }
+  return {rows: out, conflicts}
+}
+
+/**
+ * 판정 순서 ③(등록 화면). 이름이 끝내 없는 학생을 빼고, 그 학생의 모든 행 번호를 제외로 돌려준다.
+ * 등록 화면에서는 모든 학생이 새 학생 후보라 이름 없는 학생은 곧 오류다.
+ */
+export function requireNames<T extends RosterRow & {fileRows: number[]}>(rows: readonly T[])
+    : {rows: T[]; excluded: RosterExcluded[]} {
+  const kept: T[] = []
+  const excluded: RosterExcluded[] = []
+  for (const r of rows) {
+    if (r.name) kept.push(r)
+    else for (const fileRow of r.fileRows) excluded.push({fileRow, issues: ['nameEmpty']})
+  }
+  return {rows: kept, excluded}
+}
+
+const byFileRow = (a: RosterExcluded, b: RosterExcluded) => a.fileRow - b.fileRow
+
+/** 등록 화면의 명단: 해석 → 이름 결정 → 중복 합치기 → 이름 확인. */
+export function buildRoster(table: {rows: readonly Row[]; rowNumbers: readonly number[]}, cols: RosterColumns) {
+  const parsed = parseRoster(table, cols)
+  const merged = mergeRows(resolveNames(parsed.rows), studentKey, r => r.name, identityLabel)
+  const required = requireNames(merged.rows)
+  return {
+    students: required.rows,
+    excluded: [...parsed.excluded, ...required.excluded].sort(byFileRow),
+    conflicts: merged.conflicts,
+  }
+}
+
+// ── 안내 문구 ──────────────────────────────────────────────────
+
+/** 규칙 5: '3행(학년 오류), 7행(이름 없음) 외 N행'. 제외가 없으면 ''. */
+export function formatExcluded(excluded: readonly RosterExcluded[]): string {
+  const sorted = [...excluded].sort(byFileRow)
+  const shown = sorted.slice(0, EXCLUDED_ROWS_SHOWN)
+      .map(e => `${e.fileRow}행(${e.issues.map(i => ROSTER_ISSUE_LABELS[i]).join(', ')})`)
+      .join(', ')
+  const more = sorted.length > EXCLUDED_ROWS_SHOWN ? ` 외 ${sorted.length - EXCLUDED_ROWS_SHOWN}행` : ''
+  return shown + more
+}
+
+const DUPLICATE_LEADS = {
+  roster: '파일 안에 같은 학번인데 이름이 서로 다른 행이 있습니다',
+  record: '파일 안에 같은 학생·같은 활동의 내용이 서로 다른 행이 있습니다',
+} as const
+
+/** 충돌 오류 문구. Rust(`student.rs`·`record.rs`)의 거부 문구와 같은 꼴이다. */
+export function formatDuplicates(conflicts: readonly RosterDuplicate[], kind: keyof typeof DUPLICATE_LEADS): string {
+  const list = conflicts
+      .map(c => `${c.label}(${c.fileRows.map(r => `${r}행`).join(', ')})`)
+      .join(', ')
+  return `${DUPLICATE_LEADS[kind]}: ${list}. 한 줄만 남기고 다시 시도해주세요.`
+}
+
+// ── 명단 파일 (학생 일괄 추가·영역 일괄 배정) ─────────────────────
+
+const NEIS_ROSTER_COLS: RosterColumns = {grade: 0, classNum: 1, number: 2, name: 3, studentId: null}
+
+export interface RosterTable {
+  headers: string[]
+  rows: unknown[][]
+  /** rows[i]의 파일 행 번호 */
+  rowNumbers: number[]
+  neisForm: NeisExcelForm | null
+  /** 자동 인식한 열(나이스 양식이면 고정 열) */
+  cols: RosterColumns
+}
+
+/**
+ * 파일 표(1행 = 머리글)를 명단 표로 읽는다. 나이스 양식이면 학년·반·번호·이름만 뽑은 4열 표다.
+ * 빈 행도 남긴다 — 걸러 내는 것은 `parseRoster`가 한다(행 번호가 파일과 맞는다).
+ */
+export function readRosterTable(fileRows: unknown[][], firstRow: number): RosterTable {
+  const form = detectNeisForm(fileRows[0], 'studentRoster')
+  if (form) {
+    const t = toRosterTable(form, fileRows[0], fileRows.slice(1), firstRow)
+    return {headers: t.headers, rows: t.rows, rowNumbers: t.rowNumbers, neisForm: form, cols: {...NEIS_ROSTER_COLS}}
+  }
+  const headers = fileRows[0].map(h => String(h ?? '').trim())
+  const rows = fileRows.slice(1)
+  return {
+    headers, rows, rowNumbers: rows.map((_, i) => firstRow + 1 + i), neisForm: null,
+    cols: detectRosterColumns(headers),
+  }
+}
+
+export type RosterFileResult =
+    | {error: string}
+    | {error: null; students: (RosterRow & {fileRows: number[]})[]; excluded: RosterExcluded[]}
+
+/**
+ * 열을 손으로 고를 수 없는 화면(영역 일괄 배정)용: 파일을 읽어 자동 인식한 열로 명단을 만든다.
+ * 열을 못 찾았거나, 충돌이 있거나, 남는 학생이 없으면 오류다(아무것도 저장하지 않게).
+ */
+export function rosterFromFile(fileRows: unknown[][], firstRow: number): RosterFileResult {
+  const t = readRosterTable(fileRows, firstRow)
+  const problems = rosterColumnProblems(t.cols)
+  if (problems.missing.length > 0) {
+    return {error: `열 자동 감지 실패: [${problems.missing.join(', ')}] 열을 찾을 수 없습니다. 샘플 파일 양식을 확인해 주세요.`}
+  }
+  if (problems.reused.length > 0) {
+    return {error: `같은 열이 여러 필드로 인식되었습니다: [${problems.reused.join(', ')}]. 머리글을 확인해 주세요.`}
+  }
+  const r = buildRoster(t, t.cols)
+  if (r.conflicts.length > 0) return {error: formatDuplicates(r.conflicts, 'roster')}
+  if (r.students.length === 0) {
+    const why = formatExcluded(r.excluded)
+    return {error: why ? `${NO_VALID_STUDENTS} 제외한 행: ${why}` : NO_VALID_STUDENTS}
+  }
+  return {error: null, students: r.students, excluded: r.excluded}
+}
+
+// ── 기록 가져오기 (ImportSection) ──────────────────────────────
+
+export interface ImportColumns extends RosterColumns {
+  activityName: number | null
+  activityContent: number | null
+}
+
+/** 기록 가져오기의 열 자동 인식: 학생 열(학번 포함)과 기록 열. */
+export function detectImportColumns(headers: readonly unknown[]): {cols: ImportColumns; idMode: RosterIdMode} {
+  const cols = {
+    ...detectRosterColumns(headers),
+    ...(detectColumns(headers, RECORD_COL_ALIASES) as unknown as Pick<ImportColumns, 'activityName' | 'activityContent'>),
+  }
+  return {cols, idMode: rosterIdMode(cols)}
+}
+
+/** 화면에서 고른 식별 방식에 맞춰 쓰지 않는 식별 열을 지운다. */
+export function importIdentityColumns(cols: ImportColumns, idMode: RosterIdMode): RosterColumns {
+  return idMode === 'studentId'
+      ? {grade: null, classNum: null, number: null, name: cols.name, studentId: cols.studentId}
+      : {grade: cols.grade, classNum: cols.classNum, number: cols.number, name: cols.name, studentId: null}
+}
+
+/** 기록 가져오기의 열 문제. 이름 열은 선택이고, A타입은 활동명·활동내용 열이 필수다. */
+export function importColumnProblems(cols: ImportColumns, idMode: RosterIdMode, fileType: 'A' | 'B' | null)
+    : {missing: string[]; reused: string[]} {
+  // 식별 방식은 화면에서 고른 값이다(열에서 다시 추정하지 않는다).
+  const fields: Record<string, number | null> = idMode === 'studentId'
+      ? {studentId: cols.studentId, name: cols.name}
+      : {grade: cols.grade, classNum: cols.classNum, number: cols.number, name: cols.name}
+  if (fileType === 'A') {
+    fields.activityName = cols.activityName
+    fields.activityContent = cols.activityContent
+  }
+  return {
+    missing: Object.entries(fields).filter(([k, v]) => v === null && k !== 'name').map(([k]) => FIELD_LABELS[k]),
+    reused: reusedLabels(fields),
+  }
+}
+
+export interface ImportTable {
+  headers: string[]
+  rows: unknown[][]
+  rowNumbers: number[]
+  /** 나이스 양식일 때만: rows[i][j]가 온 파일 행 번호들 */
+  cellRows: number[][][] | null
+  idMode: RosterIdMode
+  cols: ImportColumns
 }
 
 export interface ImportTableResult {
   neisForm: NeisExcelForm | null
-  neisSkipped: SkippedRow[]
+  /** 나이스 양식 변환에서 뺀 행 */
+  neisExcluded: RosterExcluded[]
+  /** 나이스 양식에서 같은 학생·같은 활동의 내용이 다른 행. 가져오지 않는 활동의 것은 무시한다. */
+  neisConflicts: TypeBConflict[]
+  /** 나이스 양식의 이름 있는 행 전부(이름 판정용) */
+  neisNames: TypeBName[]
   /** null이면 나이스 양식인데 가져올 행이 없다(가져올 행 없음 배너만 보인다). */
-  table: null | {
-    headers: string[]
-    data: unknown[][]
-    idMode: ImportIdMode
-    colMap: ImportColMap
-  }
+  table: ImportTable | null
+}
+
+function neisSkippedToExcluded(skipped: readonly SkippedRow[]): RosterExcluded[] {
+  return skipped.map(s => ({fileRow: s.row, issues: [s.reason]}))
 }
 
 /** 파일 표(1행 = 머리글)를 가져오기 화면의 표로 바꾼다. 나이스 양식이면 B타입으로 바꾼다. */
-export function importReadTable(rows: unknown[][], firstRow: number): ImportTableResult {
-  // 1행을 한 번 들여다본다. 나이스 양식이면 B타입으로 바꿔 넣고, 아니면 기존 길.
+export function readImportTable(rows: unknown[][], firstRow: number): ImportTableResult {
   const form = detectNeisForm(rows[0], 'recordImport')
   if (form) {
     const t = toTypeB(form, rows[0], rows.slice(1), firstRow)
-    if (t.rows.length === 0) return {neisForm: form, neisSkipped: t.skipped, table: null}
+    const base = {neisForm: form, neisExcluded: neisSkippedToExcluded(t.skipped), neisConflicts: t.conflicts, neisNames: t.names}
+    if (t.rows.length === 0) return {...base, table: null}
     return {
-      neisForm: form,
-      neisSkipped: t.skipped,
+      ...base,
       table: {
         headers: t.headers,
-        data: t.rows,
+        rows: t.rows,
+        // 학생 한 줄의 대표 행 번호(가장 앞 행). 식별 값은 변환에서 이미 검사했다.
+        rowNumbers: t.cellRows.map(cr => Math.min(...cr.flat())),
+        cellRows: t.cellRows,
         idMode: 'fields',
-        colMap: {
-          grade: 0, classNum: 1, number: 2, name: 3,
-          activityName: null, activityContent: null, studentId: null,
-        },
+        cols: {...NEIS_ROSTER_COLS, activityName: null, activityContent: null},
       },
     }
   }
   const headers = rows[0].map(h => String(h ?? '').trim())
-  // 빈 행은 건너뛴다. 남기면 "학년·반·번호를 읽을 수 없는 행"으로 세어진다.
-  const data = rows.slice(1).filter(r => !isBlankRow(r))
-  return {neisForm: null, neisSkipped: [], table: {headers, data, ...importDetectColumns(headers)}}
-}
-
-export interface ImportIdentity {
-  grade: number
-  class_num: number
-  number: number
-}
-
-export function importResolveIdentity(row: Row, m: ImportColMap, idMode: ImportIdMode): ImportIdentity | null {
-  let identity: ImportIdentity
-  if (idMode === 'studentId') {
-    const p = parseStudentId(row[m.studentId as number])
-    if (!p) return null
-    identity = {grade: p.grade, class_num: p.classNum, number: p.number}
-  } else {
-    identity = {
-      grade: Number(row[m.grade as number]),
-      class_num: Number(row[m.classNum as number]),
-      number: Number(row[m.number as number]),
-    }
+  // 모든 칸이 빈 행은 건너뛰되 파일 행 번호는 함께 둔다.
+  const data: unknown[][] = []
+  const rowNumbers: number[] = []
+  rows.slice(1).forEach((r, i) => {
+    if (isBlankRow(r)) return
+    data.push(r)
+    rowNumbers.push(firstRow + 1 + i)
+  })
+  return {
+    neisForm: null, neisExcluded: [], neisConflicts: [], neisNames: [],
+    table: {headers, rows: data, rowNumbers, cellRows: null, ...detectImportColumns(headers)},
   }
-  // 두 경로 모두 1 이상의 정수만 허용한다. 학번 '0101'처럼 0이 나오는 경우,
-  // 음수(백엔드 CHECK 제약), 소수(i64 역직렬화 실패)가 모두 여기서 걸린다.
-  if (!Object.values(identity).every(isValidIdentityPart)) return null
-  return identity
 }
 
 export interface StudentIdPreviewRow {
@@ -116,13 +447,13 @@ export interface StudentIdPreviewRow {
 }
 
 /** Step 3의 학번 해석 미리보기. */
-export function importStudentIdPreview(rows: readonly Row[], col: number | null): StudentIdPreviewRow[] {
+export function studentIdPreview(rows: readonly Row[], col: number | null): StudentIdPreviewRow[] {
   if (col === null) return []
   return rows.map(row => {
     const raw = row[col]
     const p = parseStudentId(raw)
     if (!p) return {raw, grade: '?', classNum: '?', number: '?', error: true}
-    // 파싱은 됐지만 0이 섞인 경우('0101' → 학년 0)도 임포트에서 빠지므로 오류로 표시한다.
+    // 파싱은 됐지만 0이 섞인 경우('0101' → 학년 0)도 가져오기에서 빠지므로 오류로 표시한다.
     const ok = [p.grade, p.classNum, p.number].every(isValidIdentityPart)
     return {raw, ...p, error: !ok}
   })
@@ -132,18 +463,31 @@ export interface ImportPendingRecord {
   grade: number
   class_num: number
   number: number
+  /** 이 기록의 첫 행의 이름. 비어 있으면 null(이름 판정은 names와 함께 Rust가 한다). */
   name: string | null
+  /** 기존 활동 id, 또는 0(새로 만들 활동) */
   activity_id: number
   activity_name: string
   content: string
+  /** 이 기록이 온 파일 행 번호들 */
+  rows: number[]
   previewKey: string
+}
+
+/** Rust `ImportStudentName`과 같은 꼴. */
+export interface ImportStudentName {
+  grade: number
+  class_num: number
+  number: number
+  name: string
+  row: number
 }
 
 export interface ImportCollectParams {
   fileType: 'A' | 'B' | null
-  rows: readonly Row[]
-  colMap: ImportColMap
-  idMode: ImportIdMode
+  table: Pick<ImportTable, 'rows' | 'rowNumbers' | 'cellRows'>
+  cols: ImportColumns
+  idMode: RosterIdMode
   /** B타입의 활동 열(식별 열을 뺀 머리글) */
   activityCols: readonly {name: string; index: number}[]
   /** 활동 이름 → 기존 활동 id, 0(새로 만들기), skipActivity(가져오지 않음) */
@@ -151,245 +495,98 @@ export interface ImportCollectParams {
   skipActivity: number
   /** 나이스 엑셀이면 true. 빈 칸도 기록으로 넣는다. */
   keepEmptyContent: boolean
+  /** 나이스 양식이면 변환이 모은 이름 행. 없으면 표의 이름 칸에서 모은다. */
+  neisNames?: readonly TypeBName[] | null
 }
 
 export interface ImportCollectResult {
   records: ImportPendingRecord[]
-  /** 학번을 해석하지 못해 빠진 행 수 */
-  skippedRowCount: number
-  /** 같은 학생·같은 활동이 다시 나와 앞 행을 대신한 수 */
-  duplicateRowCount: number
+  /** 학생을 읽을 수 없거나 활동 이름이 빈 행 */
+  excluded: RosterExcluded[]
+  /** 같은 학생·같은 활동인데 내용이 다른 행. 하나라도 있으면 가져오지 않는다. */
+  conflicts: RosterDuplicate[]
+  /** 읽을 수 있는 모든 행의 비지 않은 이름(기록이 되지 않는 행 포함) */
+  names: ImportStudentName[]
 }
 
-/** 파일 행을 가져올 기록으로 모은다(미리보기 전 단계). */
-export function importCollectRecords(p: ImportCollectParams): ImportCollectResult {
-  const m = p.colMap
-  let skippedRowCount = 0
-  let duplicateRowCount = 0
-  // 같은 학생·같은 활동은 하나만 남긴다(파일에서 뒤에 나온 행). 둘 다 보내면 미리보기 체크가
-  // 하나로 묶이고 저장에서 뒤 행이 앞 행을 조용히 덮는다 — 그 수를 화면에 알린다.
-  const byKey = new Map<string, ImportPendingRecord>()
-  function pushRec(rec: ImportPendingRecord) {
-    if (byKey.has(rec.previewKey)) duplicateRowCount++
-    byKey.set(rec.previewKey, rec)
+/**
+ * 파일 행을 가져올 기록으로 모은다(미리보기 전 단계). 중복 키는 학생 + 해석된 활동
+ * (기존 활동 id, 또는 새 활동 이름)이고, 가져오지 않는 활동은 빼고 본다.
+ */
+export function collectImportRecords(p: ImportCollectParams): ImportCollectResult {
+  const m = p.cols
+  const parsed = parseRoster(p.table, importIdentityColumns(m, p.idMode))
+  const excluded = [...parsed.excluded]
+  const indexOf = new Map(p.table.rows.map((row, i) => [row as readonly unknown[], i]))
+
+  const names: ImportStudentName[] = p.neisNames
+      ? p.neisNames.map(n => ({grade: n.grade, class_num: n.classNum, number: n.number, name: n.name, row: n.row}))
+      : parsed.rows.filter(r => r.name).map(r => ({grade: r.grade, class_num: r.classNum, number: r.number, name: r.name, row: r.fileRow}))
+
+  interface Candidate extends RosterRow {
+    actName: string
+    activity_id: number
+    content: string
+    fileRows: number[]
+  }
+  const candidates: Candidate[] = []
+  const add = (r: RosterRow, actName: string, content: string, fileRows: number[]) => {
+    const activity_id = p.matchMap[actName]
+    if (activity_id === undefined || activity_id === p.skipActivity) return
+    candidates.push({...r, actName, activity_id, content, fileRow: fileRows[0], fileRows})
   }
 
-  function buildPending(row: Row, identity: ImportIdentity, actName: string, activity_id: number, content: string): ImportPendingRecord {
-    const name = m.name !== null ? (String(row[m.name] ?? '').trim() || null) : null
-    const previewKey = activity_id > 0
-        ? `${activity_id}-${identity.grade}-${identity.class_num}-${identity.number}`
-        : `new-${actName}-${identity.grade}-${identity.class_num}-${identity.number}`
-    return {
-      grade: identity.grade,
-      class_num: identity.class_num,
-      number: identity.number,
-      name,
-      activity_id,
-      activity_name: actName,
-      content,
-      previewKey
-    }
-  }
-
-  if (p.fileType === 'A') {
-    for (const row of p.rows) {
-      const identity = importResolveIdentity(row, m, p.idMode)
-      if (!identity) {
-        skippedRowCount++
+  for (const r of parsed.rows) {
+    if (p.fileType === 'A') {
+      const actName = String(r.cells[m.activityName as number] ?? '').trim()
+      const content = String(r.cells[m.activityContent as number] ?? '').trim()
+      if (!content) continue // 적을 내용이 없는 행(이름은 names에 들어갔다)
+      if (!actName) {
+        excluded.push({fileRow: r.fileRow, issues: ['activityNameEmpty']})
         continue
       }
-      const actName = String(row[m.activityName as number] ?? '').trim()
-      const content = String(row[m.activityContent as number] ?? '').trim()
-      if (!actName || !content) continue
-      const activity_id = p.matchMap[actName]
-      if (activity_id === undefined || activity_id === p.skipActivity) continue
-      pushRec(buildPending(row, identity, actName, activity_id, content))
-    }
-  } else {
-    for (const row of p.rows) {
-      const identity = importResolveIdentity(row, m, p.idMode)
-      if (!identity) {
-        skippedRowCount++
-        continue
-      }
+      add(r, actName, content, [r.fileRow])
+    } else {
+      const cellRows = p.table.cellRows?.[indexOf.get(r.cells) as number] ?? null
       for (const {name: actName, index} of p.activityCols) {
-        const content = String(row[index] ?? '').trim()
+        const content = String(r.cells[index] ?? '').trim()
         // A·B타입 파일의 빈 칸은 "적지 않음"이라 건너뛴다. 나이스 엑셀의 빈 칸은 나이스의
         // 현재 상태라 그대로 넣는다(기존 내용이 지워진다 — Step 5에서 '삭제됨'으로 보인다).
         if (!content && !p.keepEmptyContent) continue
-        const activity_id = p.matchMap[actName]
-        if (activity_id === undefined || activity_id === p.skipActivity) continue
-        pushRec(buildPending(row, identity, actName, activity_id, content))
+        const fileRows = cellRows ? cellRows[index] : [r.fileRow]
+        // 나이스 표에서 그 학생의 행이 없던 칸이다. 파일에 없는 기록은 만들지 않는다.
+        if (fileRows.length === 0) continue
+        add(r, actName, content, fileRows)
       }
     }
   }
 
-  return {records: [...byKey.values()], skippedRowCount, duplicateRowCount}
+  const recordKey = (c: Candidate) =>
+      `${studentKey(c)}|${c.activity_id > 0 ? `id:${c.activity_id}` : `new:${c.actName}`}`
+  const merged = mergeRows(candidates, recordKey, c => c.content, c => `${identityLabel(c)} · ${c.actName}`)
+  const records = merged.rows.map(c => ({
+    grade: c.grade,
+    class_num: c.classNum,
+    number: c.number,
+    name: c.name || null,
+    activity_id: c.activity_id,
+    activity_name: c.actName,
+    content: c.content,
+    rows: c.fileRows,
+    // 합친 뒤에는 대상마다 하나뿐이라 미리보기 항목의 key로 쓴다.
+    previewKey: recordKey(c),
+  }))
+  return {records, excluded: excluded.sort(byFileRow), conflicts: merged.conflicts, names}
 }
 
-const NEIS_SKIP_LABELS: Record<string, string> = {
-  identityUnreadable: '학년·반·번호를 읽을 수 없는 행',
-  activityNameEmpty: '활동 이름 칸이 빈 행',
-  duplicateStudentActivity: '같은 학생·같은 활동이 두 번 이상 나온 행',
-}
-const SKIP_ROWS_SHOWN = 5
-
-/** 나이스 양식에서 뺀 행을 이유별 한 줄로: '라벨: 4행, 9행 … 외 N행' */
-export function formatNeisSkipLines(skipped: readonly SkippedRow[]): string[] {
-  const byReason = new Map<string, number[]>()
-  for (const s of skipped) {
-    if (!byReason.has(s.reason)) byReason.set(s.reason, [])
-    byReason.get(s.reason)!.push(s.row)
-  }
-  return [...byReason].map(([reason, rows]) => {
-    const shown = rows.slice(0, SKIP_ROWS_SHOWN).map(r => `${r}행`).join(', ')
-    const more = rows.length > SKIP_ROWS_SHOWN ? ` 외 ${rows.length - SKIP_ROWS_SHOWN}행` : ''
-    return `${NEIS_SKIP_LABELS[reason] ?? reason}: ${shown}${more}`
-  })
+/** 나이스 변환 충돌 중 가져오는 활동의 것만(가져오지 않음으로 고른 활동은 빼고 본다). */
+export function activeNeisConflicts(conflicts: readonly TypeBConflict[], matchMap: Readonly<Record<string, number>>, skipActivity: number): RosterDuplicate[] {
+  return conflicts
+      .filter(c => matchMap[c.activity] !== undefined && matchMap[c.activity] !== skipActivity)
+      .map(({key, label, fileRows}) => ({key, label, fileRows}))
 }
 
-// ── 학생 일괄 추가 (StudentBulkImportModal) ─────────────────────
-
-const NO_VALID_STUDENTS = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
-
-export interface StudentBulkTableResult {
-  neisForm: NeisExcelForm | null
-  /** 있으면 화면에 오류로 보이고 표는 없다. */
-  error: string | null
-  table: null | {
-    headers: string[]
-    data: unknown[][]
-    /** 나이스 양식일 때만. data[i]의 파일 행 번호 */
-    rowNumbers: number[] | null
-    /** 일반 파일일 때만. 데이터 첫 행의 파일 행 번호 */
-    dataFirstRow: number | null
-    colMap: ColMap
-  }
-}
-
-export function studentBulkReadTable(rows: unknown[][], firstRow: number): StudentBulkTableResult {
-  // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
-  // 넘긴다. 검증·미리보기·저장은 일반 파일과 같은 길이다.
-  const form = detectNeisForm(rows[0], 'studentRoster')
-  if (form) {
-    const t = toRosterTable(form, rows[0], rows.slice(1), firstRow)
-    if (t.rows.length === 0) {
-      // 비어 있는 화면만 남기지 않는다(영역 일괄배정과 같은 문구).
-      return {neisForm: form, error: NO_VALID_STUDENTS, table: null}
-    }
-    return {
-      neisForm: form,
-      error: null,
-      table: {
-        headers: t.headers,
-        data: t.rows,
-        rowNumbers: t.rowNumbers,
-        dataFirstRow: null,
-        colMap: {grade: 0, classNum: 1, number: 2, name: 3},
-      },
-    }
-  }
-  const headers = rows[0].map(h => String(h ?? '').trim())
-  return {
-    neisForm: null,
-    error: null,
-    table: {
-      headers,
-      data: rows.slice(1),
-      rowNumbers: null,
-      dataFirstRow: firstRow + 1,
-      colMap: detectColumns(headers, STUDENT_COL_ALIASES),
-    },
-  }
-}
-
-export interface StudentBulkParsedRow {
-  grade: number
-  classNum: number
-  number: number
-  name: string
-  _row: number
-  _error: string | null
-}
-
-/** 전체 파싱 결과. 네 열이 모두 지정됐을 때만 계산한다. `rowNo(i)`는 data[i]의 파일 행 번호. */
-export function studentBulkParseRows(data: readonly Row[], colMap: ColMap, rowNo: (i: number) => number): StudentBulkParsedRow[] {
-  const allMapped = Object.values(colMap).every(v => v !== null)
-  if (!allMapped || data.length === 0) return []
-  const {grade: gi, classNum: ci, number: ni, name: nmi} = colMap as Record<string, number>
-  const result: StudentBulkParsedRow[] = []
-  data.forEach((row, i) => {
-    const grade = Number(row[gi])
-    const classNum = Number(row[ci])
-    const number = Number(row[ni])
-    const name = String(row[nmi] ?? '').trim()
-    const isEmpty = (v: unknown) => v == null || String(v).trim() === ''
-    if (isEmpty(row[gi]) && isEmpty(row[ci]) && isEmpty(row[ni]) && !name) return
-    const errs: string[] = []
-    // 정수 판정까지 공용 규칙으로 통일한다. 예전에는 >= 1만 봐서 1.5 같은 값이
-    // 프론트를 통과한 뒤 백엔드 i64 역직렬화에서 영문 오류로 배치 전체가 실패했다.
-    if (!isValidIdentityPart(grade)) errs.push('학년 오류')
-    if (!isValidIdentityPart(classNum)) errs.push('반 오류')
-    if (!isValidIdentityPart(number)) errs.push('번호 오류')
-    if (!name) errs.push('이름 없음')
-    result.push({
-      grade, classNum, number, name,
-      _row: rowNo(i),
-      _error: errs.length > 0 ? errs.join(', ') : null,
-    })
-  })
-  return result
-}
-
-// ── 영역 일괄 배정 (AreaStudentModal) ──────────────────────────
-
-export interface AreaRosterStudent {
-  grade: number
-  classNum: number
-  number: number
-  name: string
-}
-
-export type AreaRosterResult =
-    | {error: string}
-    | {error: null; rows: AreaRosterStudent[]; skipped: number}
-
-/** 파일 표(1행 = 머리글)에서 배정할 학생을 뽑는다. 못 읽은 행은 개수만 센다. */
-export function areaParseRoster(fileRows: unknown[][], firstRow: number): AreaRosterResult {
-  // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
-  // 아래의 기존 길(검증·저장·선택)에 그대로 넘긴다.
-  const form = detectNeisForm(fileRows[0], 'studentRoster')
-  const roster = form ? toRosterTable(form, fileRows[0], fileRows.slice(1), firstRow) : null
-  const rows: unknown[][] = roster ? [roster.headers, ...roster.rows] : fileRows
-  const headers = rows[0].map(h => String(h ?? '').trim())
-  const colMap: ColMap = roster ? {grade: 0, classNum: 1, number: 2, name: 3} : detectColumns(headers, STUDENT_COL_ALIASES)
-
-  const labels: Record<string, string> = {grade: '학년', classNum: '반', number: '번호', name: '이름'}
-  const missing = Object.entries(colMap)
-      .filter(([, v]) => v === null)
-      .map(([k]) => labels[k])
-
-  if (missing.length > 0) {
-    return {error: `열 자동 감지 실패: [${missing.join(', ')}] 열을 찾을 수 없습니다. 샘플 파일 양식을 확인해 주세요.`}
-  }
-
-  const {grade: gi, classNum: ci, number: ni, name: nmi} = colMap as Record<string, number>
-  // 네 칸이 모두 빈 행은 셀 서식만 남은 행이므로 제외 안내에서도 뺀다.
-  const isBlank = (v: unknown) => v == null || String(v).trim() === ''
-  const dataRows = rows.slice(1)
-      .filter(row => ![gi, ci, ni, nmi].every(i => isBlank(row[i])))
-  const parsedRows = dataRows
-      .map(row => ({
-        grade: Number(row[gi]),
-        classNum: Number(row[ci]),
-        number: Number(row[ni]),
-        name: String(row[nmi] ?? '').trim(),
-      }))
-      .filter(r => isValidIdentityPart(r.grade) && isValidIdentityPart(r.classNum)
-          && isValidIdentityPart(r.number) && r.name)
-  // 버린 행을 알리지 않으면 명단 일부가 빠진 줄 모른 채 배정을 저장한다.
-  const skipped = dataRows.length - parsedRows.length
-
-  if (parsedRows.length === 0) return {error: NO_VALID_STUDENTS}
-  return {error: null, rows: parsedRows, skipped}
+/** Rust 미리보기가 제외한 학생(새 학생인데 이름 없음)을 행 단위 제외 안내로 바꾼다. */
+export function studentExclusionsToRows(excluded: readonly {rows: number[]; reason: string}[]): RosterExcluded[] {
+  return excluded.flatMap(e => e.rows.map(fileRow => ({fileRow, issues: [e.reason as RosterIssue]})))
 }

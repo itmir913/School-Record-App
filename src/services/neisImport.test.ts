@@ -90,15 +90,36 @@ describe('toTypeB', () => {
     expect(t.rows).toHaveLength(2)
   })
 
-  it('같은 학생·같은 활동이 두 번 나오면 두 행 모두 뺀다(동아리)', () => {
+  // 규칙 B(docs/plans/roster-service.md): 같은 내용은 하나, 다른 내용은 행 번호가 든 충돌.
+  const clubRow = (dept: string, content = `내용-${dept}`) =>
+      ['동아리활동_특기사항', '2026', '3', '', '1', '6', dept, FAKE_ID, '학생1', content]
+
+  it('같은 학생·같은 활동의 내용이 다르면 행 번호가 든 충돌로 돌려준다(동아리)', () => {
     const f = form('club')
-    const row = (dept: string) =>
-        ['동아리활동_특기사항', '2026', '3', '', '1', '6', dept, FAKE_ID, '학생1', `내용-${dept}`]
-    const t = toTypeB(f, f.expectedHeaderRow, [row('부서A'), row('부서B')], 1)
-    expect(t.rows).toEqual([])
-    expect(t.skipped).toEqual([
-      {row: 2, reason: 'duplicateStudentActivity'},
-      {row: 3, reason: 'duplicateStudentActivity'},
+    const t = toTypeB(f, f.expectedHeaderRow, [clubRow('부서A'), clubRow('부서B')], 1)
+    expect(t.skipped).toEqual([])
+    expect(t.conflicts).toEqual([{
+      key: '3-1-6|동아리활동_특기사항', label: '3학년 1반 6번 · 동아리활동_특기사항',
+      fileRows: [2, 3], activity: '동아리활동_특기사항',
+    }])
+  })
+
+  it('같은 학생·같은 활동의 내용이 같으면(앞뒤 공백 무시) 하나로 치고 행 번호를 모두 남긴다', () => {
+    const f = form('club')
+    const t = toTypeB(f, f.expectedHeaderRow, [clubRow('부서A', '같은 내용'), clubRow('부서B', ' 같은 내용 ')], 1)
+    expect(t.conflicts).toEqual([])
+    expect(t.rows).toEqual([['3', '1', '6', '학생1', '같은 내용']])
+    expect(t.cellRows).toEqual([[[], [], [], [], [2, 3]]])
+  })
+
+  it('이름이 있는 행을 모두 names로 돌려준다(활동 이름이 빈 행 포함)', () => {
+    const f = form('autonomy')
+    const noAct = autonomyRow(1)
+    noAct[0] = ''
+    const t = toTypeB(f, f.expectedHeaderRow, [autonomyRow(1), noAct, [...autonomyRow(2).slice(0, 6), '', '내용']], 1)
+    expect(t.names).toEqual([
+      {grade: 3, classNum: 6, number: 1, name: '학생1', row: 2},
+      {grade: 3, classNum: 6, number: 1, name: '학생1', row: 3},
     ])
   })
 

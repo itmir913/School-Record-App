@@ -108,20 +108,26 @@ export const useRecordStore = defineStore('record', () => {
         return stored
     }
 
-    async function previewImportRecords(records) {
+    /**
+     * 가져오기 미리보기. `records[i]`: {grade, class_num, number, name, activity_id, activity_name, content, rows},
+     * `names`: 파일의 이름 있는 행 [{grade, class_num, number, name, row}].
+     * 결과 {items: [...{input_index}], excluded: [{grade, class_num, number, rows, reason}]}.
+     */
+    async function previewImportRecords(records, names) {
         try {
-            return await invoke('preview_import_records', {records})
+            return await invoke('preview_import_records', {records, names})
         } catch (e) {
             error.value = String(e)
             throw e
         }
     }
 
-    async function bulkImportRecords(records) {
+    /** 가져오기 적용. 인자는 미리보기와 같다(새 활동은 먼저 만들어 id를 넣는다). */
+    async function bulkImportRecords(records, names) {
         loading.value = true
         error.value = ''
         try {
-            return await invoke('bulk_import_records', {records})
+            return await invoke('bulk_import_records', {records, names})
         } catch (e) {
             error.value = String(e)
             throw e

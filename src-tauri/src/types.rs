@@ -135,18 +135,48 @@ pub struct ImportRecordInput {
     pub class_num: i64,
     pub number: i64,
     pub name: Option<String>,
+    /// 기존 활동 id. 미리보기에서는 0이면 새로 만들 활동이고 `activity_name`이 그 이름이다.
     pub activity_id: i64,
     pub content: String,
+    /// 이 기록이 온 파일 행 번호들(안내용)
+    pub rows: Vec<i64>,
+    pub activity_name: Option<String>,
 }
 
-#[derive(Serialize)]
+/// 파일의 이름 있는 행 하나. 기록이 되지 않는 행의 이름도 새 학생 이름 판정에 쓴다.
+#[derive(Deserialize)]
+pub struct ImportStudentName {
+    pub grade: i64,
+    pub class_num: i64,
+    pub number: i64,
+    pub name: String,
+    pub row: i64,
+}
+
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportExcludeReason {
+    NewStudentNameEmpty,
+}
+
+/// 미리보기가 제외한 학생. 제외는 학생 단위이며 `rows`는 그 학생의 기록 행 번호를 모두 모은 것이다.
+#[derive(Serialize, Debug)]
+pub struct ImportExcludedStudent {
+    pub grade: i64,
+    pub class_num: i64,
+    pub number: i64,
+    pub rows: Vec<i64>,
+    pub reason: ImportExcludeReason,
+}
+
+#[derive(Serialize, Debug)]
 pub struct BulkImportResult {
     pub students_created: i64,
     pub students_updated: i64,
     pub records_saved: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct PreviewImportItem {
     pub grade: i64,
     pub class_num: i64,
@@ -156,6 +186,14 @@ pub struct PreviewImportItem {
     pub activity_name: String,
     pub new_content: String,
     pub existing_content: String,
+    /// 보낸 기록의 위치. 프론트가 자기 쪽 key를 이 항목에 붙이는 데 쓴다.
+    pub input_index: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct PreviewImportResult {
+    pub items: Vec<PreviewImportItem>,
+    pub excluded: Vec<ImportExcludedStudent>,
 }
 
 // ── 활동 기록 명단 관련 ──────────────────────────────────────

@@ -3,7 +3,8 @@ use crate::commands::record::{
     get_student_overview_impl, preview_import_records_impl, save_snapshot_internal, update_history_note_impl,
     upsert_record_impl,
 };
-use crate::types::ImportRecordInput;
+use crate::types::{ImportExcludeReason, ImportRecordInput, ImportStudentName};
+use rusqlite::OptionalExtension;
 use super::{insert_activity, insert_area, insert_record, insert_student, setup_test_db};
 
 // ── upsert_record ──────────────────────────────────────────────
@@ -339,6 +340,8 @@ fn make_import(grade: i64, class_num: i64, number: i64, name: Option<&str>, acti
         name: name.map(|s| s.to_string()),
         activity_id,
         content: content.to_string(),
+        rows: vec![],
+        activity_name: None,
     }
 }
 
@@ -347,7 +350,7 @@ fn test_bulk_import_creates_new_student() {
     let conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], &[], None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM Student", [], |row| row.get(0))
@@ -361,7 +364,7 @@ fn test_bulk_import_updates_name_when_existing_is_blank() {
     let act_id = insert_activity(&conn, "발표");
     insert_student(&conn, 1, 1, 1, "");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], &[], None).unwrap();
 
     let name: String = conn
         .query_row(
@@ -379,7 +382,7 @@ fn test_bulk_import_skips_name_update_when_existing_nonempty() {
     let act_id = insert_activity(&conn, "발표");
     insert_student(&conn, 1, 1, 1, "기존이름");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("새이름"), act_id, "내용")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("새이름"), act_id, "내용")], &[], None).unwrap();
 
     let name: String = conn
         .query_row(
@@ -396,8 +399,8 @@ fn test_bulk_import_upserts_record() {
     let conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "처음")], None).unwrap();
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "갱신")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "처음")], &[], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "갱신")], &[], None).unwrap();
 
     let content: String = conn
         .query_row(
@@ -419,7 +422,7 @@ fn test_bulk_import_creates_history_for_nonempty_content() {
     let conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "내용")], &[], None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |row| row.get(0))
@@ -432,7 +435,7 @@ fn test_bulk_import_no_history_for_empty_content() {
     let conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "")], None).unwrap();
+    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("홍길동"), act_id, "")], &[], None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |row| row.get(0))
@@ -452,6 +455,7 @@ fn test_bulk_import_student_cache_deduplication() {
             make_import(1, 1, 1, Some("홍길동"), act_id1, "내용1"),
             make_import(1, 1, 1, Some("홍길동"), act_id2, "내용2"),
         ],
+        &[],
         None,
     )
     .unwrap();
@@ -475,6 +479,7 @@ fn test_bulk_import_result_counts() {
             make_import(1, 1, 2, Some("신규2"), act_id, "내용B"),
             make_import(2, 1, 1, Some("이름채움"), act_id, "내용C"),
         ],
+        &[],
         None,
     )
     .unwrap();
@@ -484,21 +489,264 @@ fn test_bulk_import_result_counts() {
     assert_eq!(result.records_saved, 3);
 }
 
+// 예전에는 이름 없는 새 학생을 "이름 없음"으로 만들었다. 이름 없이 새 학생을 만들지 않는다
+// (docs/plans/roster-service.md 규칙 1) — 적용은 거부하고 아무것도 쓰지 않는다.
 #[test]
-fn test_bulk_import_uses_default_name_when_none() {
+fn test_bulk_import_rejects_new_student_without_name() {
     let conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
 
-    bulk_import_records_impl(&conn, &[make_import(1, 1, 1, None, act_id, "내용")], None).unwrap();
+    let mut rec = make_import(1, 1, 1, None, act_id, "내용");
+    rec.rows = vec![3, 7];
+    let err = bulk_import_records_impl(&conn, &[rec], &[], None).err().expect("오류여야 한다");
+    assert!(err.contains("이름이 없는 새 학생"), "에러 메시지: {err}");
+    assert!(err.contains("1학년 1반 1번(3행, 7행)"), "에러 메시지: {err}");
 
-    let name: String = conn
-        .query_row(
-            "SELECT name FROM Student WHERE grade=1 AND class_num=1 AND number=1",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(name, "이름 없음");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM Student", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0, "\"이름 없음\" 학생이 생기면 안 된다");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM ActivityRecord", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+// ── 가져오기 통일 규칙 (docs/plans/roster-service.md) ───────────
+
+fn rec(number: i64, name: Option<&str>, activity_id: i64, content: &str, rows: &[i64]) -> ImportRecordInput {
+    let mut r = make_import(1, 1, number, name, activity_id, content);
+    r.rows = rows.to_vec();
+    r
+}
+
+fn new_act(number: i64, name: Option<&str>, activity_name: &str, content: &str, rows: &[i64]) -> ImportRecordInput {
+    let mut r = rec(number, name, 0, content, rows);
+    r.activity_name = Some(activity_name.to_string());
+    r
+}
+
+fn name_row(number: i64, name: &str, row: i64) -> ImportStudentName {
+    ImportStudentName { grade: 1, class_num: 1, number, name: name.to_string(), row }
+}
+
+fn student_name(conn: &rusqlite::Connection, number: i64) -> Option<String> {
+    conn.query_row(
+        "SELECT name FROM Student WHERE grade=1 AND class_num=1 AND number=?1",
+        [number],
+        |r| r.get(0),
+    )
+    .optional()
+    .unwrap()
+}
+
+#[test]
+fn test_preview_excludes_new_student_without_name_with_all_rows() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let act2 = insert_activity(&conn, "독서");
+
+    let res = preview_import_records_impl(
+        &conn,
+        &[
+            rec(1, None, act_id, "내용", &[3]),
+            rec(2, Some("나"), act_id, "내용", &[4]),
+            rec(1, Some("  "), act2, "내용", &[5, 8]),
+        ],
+        &[],
+        None,
+    )
+    .unwrap();
+
+    // 공백만 있는 이름도 이름 없음이다. 제외는 학생 단위이고 그 학생의 행 번호를 모두 담는다.
+    assert_eq!(res.excluded.len(), 1);
+    let e = &res.excluded[0];
+    assert_eq!((e.grade, e.class_num, e.number), (1, 1, 1));
+    assert_eq!(e.rows, vec![3, 5, 8]);
+    assert_eq!(e.reason, ImportExcludeReason::NewStudentNameEmpty);
+    assert_eq!(serde_json::to_value(e.reason).unwrap(), "newStudentNameEmpty");
+    // items는 제외되지 않은 기록만, input_index는 보낸 위치
+    assert_eq!(res.items.len(), 1);
+    assert_eq!(res.items[0].input_index, 1);
+}
+
+#[test]
+fn test_import_name_from_later_row_creates_student() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let act2 = insert_activity(&conn, "독서");
+
+    let records = [rec(1, None, act_id, "내용", &[2]), rec(1, Some(" 가 "), act2, "내용2", &[3])];
+    let res = preview_import_records_impl(&conn, &records, &[], None).unwrap();
+    assert!(res.excluded.is_empty());
+    assert!(res.items.iter().all(|i| i.student_name == "가"));
+
+    bulk_import_records_impl(&conn, &records, &[], None).unwrap();
+    assert_eq!(student_name(&conn, 1).as_deref(), Some("가"));
+}
+
+#[test]
+fn test_import_name_only_in_names_creates_student() {
+    // 이름이 기록이 되지 않는 행(내용이 빈 행·가져오지 않는 활동)에만 있어도 그 이름을 쓴다.
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let records = [rec(1, None, act_id, "내용", &[2])];
+    let names = [name_row(1, "가", 5)];
+
+    let res = preview_import_records_impl(&conn, &records, &names, None).unwrap();
+    assert!(res.excluded.is_empty());
+    assert_eq!(res.items[0].student_name, "가");
+
+    let r = bulk_import_records_impl(&conn, &records, &names, None).unwrap();
+    assert_eq!(r.students_created, 1);
+    assert_eq!(student_name(&conn, 1).as_deref(), Some("가"));
+}
+
+#[test]
+fn test_import_new_student_different_names_is_error_with_rows() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let records = [rec(1, Some("가"), act_id, "내용", &[3])];
+    let names = [name_row(1, "나", 7)];
+
+    for err in [
+        preview_import_records_impl(&conn, &records, &names, None).err().expect("미리보기 오류"),
+        bulk_import_records_impl(&conn, &records, &names, None).err().expect("적용 오류"),
+    ] {
+        assert!(err.contains("이름이 서로 다른 행"), "에러 메시지: {err}");
+        assert!(err.contains("1학년 1반 1번(3행, 7행)"), "에러 메시지: {err}");
+    }
+    assert_eq!(student_name(&conn, 1), None);
+}
+
+#[test]
+fn test_import_existing_blank_name_student_different_names_is_error() {
+    // 저장된 이름이 빈 기존 학생은 파일의 이름을 저장하게 되므로 새 학생과 같은 규칙이다.
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    insert_student(&conn, 1, 1, 1, "");
+    let records = [rec(1, Some("가"), act_id, "내용", &[3]), rec(1, Some("나"), act_id, "내용", &[4])];
+
+    let err = bulk_import_records_impl(&conn, &records, &[], None).err().expect("오류여야 한다");
+    assert!(err.contains("1학년 1반 1번(3행, 4행)"), "에러 메시지: {err}");
+    assert_eq!(student_name(&conn, 1).as_deref(), Some(""));
+}
+
+#[test]
+fn test_import_existing_named_student_ignores_file_names() {
+    // 저장된 이름이 있으면 파일의 이름을 쓰지 않는다. 파일 안에서 이름이 달라도 오류가 아니다.
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let act2 = insert_activity(&conn, "독서");
+    insert_student(&conn, 1, 1, 1, "기존");
+    let records = [rec(1, Some("가"), act_id, "내용", &[3]), rec(1, None, act2, "내용", &[4])];
+    let names = [name_row(1, "나", 9)];
+
+    let res = preview_import_records_impl(&conn, &records, &names, None).unwrap();
+    assert!(res.items.iter().all(|i| i.student_name == "기존"));
+    bulk_import_records_impl(&conn, &records, &names, None).unwrap();
+    assert_eq!(student_name(&conn, 1).as_deref(), Some("기존"));
+}
+
+#[test]
+fn test_import_same_student_activity_same_content_saved_once() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let records = [rec(1, Some("가"), act_id, "같은 내용", &[2]), rec(1, Some("가"), act_id, " 같은 내용 ", &[5])];
+
+    let res = preview_import_records_impl(&conn, &records, &[], None).unwrap();
+    assert_eq!(res.items.len(), 2, "미리보기는 합치지 않는다(프론트가 합쳐 보낸다)");
+
+    let r = bulk_import_records_impl(&conn, &records, &[], None).unwrap();
+    assert_eq!(r.records_saved, 1);
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM ActivityRecord", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn test_import_same_student_activity_different_content_is_error_and_writes_nothing() {
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    let records = [
+        rec(1, Some("가"), act_id, "앞", &[3]),
+        rec(2, Some("나"), act_id, "다른 학생", &[4]),
+        rec(1, Some("가"), act_id, "뒤", &[7]),
+    ];
+
+    for err in [
+        preview_import_records_impl(&conn, &records, &[], None).err().expect("미리보기 오류"),
+        bulk_import_records_impl(&conn, &records, &[], None).err().expect("적용 오류"),
+    ] {
+        assert_eq!(
+            err,
+            "파일 안에 같은 학생·같은 활동의 내용이 서로 다른 행이 있습니다: 1학년 1반 1번 · 발표(3행, 7행). 한 줄만 남기고 다시 시도해주세요."
+        );
+    }
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM Student", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM ActivityRecord", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn test_preview_new_activity_items() {
+    let conn = setup_test_db();
+    insert_student(&conn, 1, 1, 1, "가");
+    // 같은 학생 + 서로 다른 새 활동 둘은 id가 모두 0이어도 충돌이 아니다.
+    let records = [new_act(1, None, " 새활동1 ", "내용1", &[2]), new_act(1, None, "새활동2", "내용2", &[2])];
+
+    let res = preview_import_records_impl(&conn, &records, &[], None).unwrap();
+    assert_eq!(res.items.len(), 2);
+    assert_eq!(res.items[0].activity_id, 0);
+    assert_eq!(res.items[0].activity_name, "새활동1");
+    assert_eq!(res.items[0].existing_content, "");
+    assert_eq!(res.items[0].student_name, "가");
+    assert_eq!(res.items[1].input_index, 1);
+}
+
+#[test]
+fn test_preview_new_activity_same_name_different_content_is_conflict() {
+    let conn = setup_test_db();
+    let records = [new_act(1, Some("가"), "새활동", "a", &[2]), new_act(1, Some("가"), "새활동 ", "b", &[3])];
+    let err = preview_import_records_impl(&conn, &records, &[], None).err().expect("오류여야 한다");
+    assert!(err.contains("1학년 1반 1번 · 새활동(2행, 3행)"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_preview_new_student_without_name_on_new_activity_is_excluded() {
+    let conn = setup_test_db();
+    let res = preview_import_records_impl(&conn, &[new_act(1, None, "새활동", "내용", &[4])], &[], None).unwrap();
+    assert!(res.items.is_empty());
+    assert_eq!(res.excluded[0].rows, vec![4]);
+}
+
+#[test]
+fn test_preview_new_activity_without_name_is_error() {
+    let conn = setup_test_db();
+    for name in [None, Some("   ")] {
+        let mut r = rec(1, Some("가"), 0, "내용", &[2]);
+        r.activity_name = name.map(str::to_string);
+        let err = preview_import_records_impl(&conn, &[r], &[], None).err().expect("오류여야 한다");
+        assert!(err.contains("새로 만들 활동의 이름이 비어 있습니다"), "에러 메시지: {err}");
+    }
+}
+
+#[test]
+fn test_bulk_import_rejects_uncreated_activity() {
+    let conn = setup_test_db();
+    let err = bulk_import_records_impl(&conn, &[new_act(1, Some("가"), "새활동", "내용", &[2])], &[], None)
+        .err()
+        .expect("오류여야 한다");
+    assert!(err.contains("활동이 정해지지 않은 기록"), "에러 메시지: {err}");
+}
+
+#[test]
+fn test_import_existing_student_blank_name_keeps_existing_name() {
+    // 있는 학생 + 파일의 이름도 비어 있으면 기존 이름을 그대로 둔다(제외 아님).
+    let conn = setup_test_db();
+    let act_id = insert_activity(&conn, "발표");
+    insert_student(&conn, 1, 1, 1, "기존");
+    let res = preview_import_records_impl(&conn, &[rec(1, None, act_id, "내용", &[2])], &[], None).unwrap();
+    assert!(res.excluded.is_empty());
+    let r = bulk_import_records_impl(&conn, &[rec(1, None, act_id, "내용", &[2])], &[], None).unwrap();
+    assert_eq!((r.students_created, r.students_updated), (0, 0));
+    assert_eq!(student_name(&conn, 1).as_deref(), Some("기존"));
 }
 
 // ── preview_import_records ─────────────────────────────────────
@@ -513,9 +761,11 @@ fn test_preview_existing_student_shows_existing_content() {
     let items = preview_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "새 내용")],
+        &[],
         None,
     )
-    .unwrap();
+    .unwrap()
+    .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].existing_content, "기존 내용");
@@ -530,9 +780,11 @@ fn test_preview_new_student_shows_empty_existing_content() {
     let items = preview_import_records_impl(
         &conn,
         &[make_import(1, 1, 99, Some("신규학생"), act_id, "새 내용")],
+        &[],
         None,
     )
-    .unwrap();
+    .unwrap()
+    .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].existing_content, "");
@@ -548,6 +800,7 @@ fn test_preview_missing_activity_is_error() {
     let err = preview_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), fake_act_id, "내용")],
+        &[],
         None,
     )
     .err().expect("오류여야 한다");
@@ -562,6 +815,7 @@ fn test_bulk_import_missing_activity_is_korean_error() {
     let err = bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), 9999, "내용")],
+        &[],
         None,
     )
     .err().expect("오류여야 한다");
@@ -574,7 +828,7 @@ fn test_bulk_import_missing_activity_is_korean_error() {
 fn test_bulk_import_empty_input_returns_zeros() {
     let conn = setup_test_db();
 
-    let result = bulk_import_records_impl(&conn, &[], None).unwrap();
+    let result = bulk_import_records_impl(&conn, &[], &[], None).unwrap();
 
     assert_eq!(result.students_created, 0);
     assert_eq!(result.students_updated, 0);
@@ -585,7 +839,7 @@ fn test_bulk_import_empty_input_returns_zeros() {
 fn test_preview_import_empty_input_returns_empty() {
     let conn = setup_test_db();
 
-    let items = preview_import_records_impl(&conn, &[], None).unwrap();
+    let items = preview_import_records_impl(&conn, &[], &[], None).unwrap().items;
 
     assert!(items.is_empty());
 }
@@ -604,7 +858,7 @@ fn test_bulk_import_rollback_on_fk_violation() {
     ];
 
     conn.execute_batch("BEGIN").unwrap();
-    let result = bulk_import_records_impl(&conn, &records, None);
+    let result = bulk_import_records_impl(&conn, &records, &[], None);
     match result {
         Ok(_) => { conn.execute_batch("COMMIT").unwrap(); }
         Err(_) => { let _ = conn.execute_batch("ROLLBACK"); }
@@ -635,6 +889,7 @@ fn test_bulk_import_same_student_multiple_activities_records_saved() {
             make_import(1, 1, 1, Some("홍길동"), act_id1, "독서 내용"),
             make_import(1, 1, 1, Some("홍길동"), act_id2, "발표 내용"),
         ],
+        &[],
         None,
     )
     .unwrap();
@@ -689,6 +944,7 @@ fn test_bulk_import_preserves_overwritten_content_in_history() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "엑셀에서 가져온 내용")],
+        &[],
         None,
     )
     .unwrap();
@@ -726,6 +982,7 @@ fn test_bulk_import_new_record_creates_no_pre_image() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("신규"), act_id, "처음 가져온 내용")],
+        &[],
         None,
     )
     .unwrap();
@@ -762,11 +1019,11 @@ fn test_encrypted_reimport_same_content_adds_no_history() {
     let act_id = insert_activity(&conn, "발표");
     let rows = [make_import(1, 1, 1, Some("홍길동"), act_id, "같은 내용")];
 
-    bulk_import_records_impl(&conn, &rows, key).unwrap();
+    bulk_import_records_impl(&conn, &rows, &[], key).unwrap();
     let after_first = history_count(&conn);
     assert_eq!(after_first, 1, "첫 가져오기는 import 행 하나를 남긴다");
 
-    bulk_import_records_impl(&conn, &rows, key).unwrap();
+    bulk_import_records_impl(&conn, &rows, &[], key).unwrap();
     assert_eq!(
         history_count(&conn),
         after_first,
@@ -966,7 +1223,7 @@ fn test_bulk_import_existing_named_student_not_counted_as_updated() {
     insert_student(&conn, 1, 1, 1, "홍길동");
 
     let result =
-        bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("다른이름"), act_id, "내용")], None)
+        bulk_import_records_impl(&conn, &[make_import(1, 1, 1, Some("다른이름"), act_id, "내용")], &[], None)
             .unwrap();
 
     assert_eq!(result.students_created, 0);

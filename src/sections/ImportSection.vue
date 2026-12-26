@@ -6,10 +6,14 @@ import {useRecordStore} from '../stores/record.js'
 import {useFileStore} from '../stores/file.js'
 import {AlertTriangle, Download, FileSpreadsheet, Loader2} from '@lucide/vue'
 import {
-  formatNeisSkipLines,
-  importCollectRecords,
-  importReadTable,
-  importStudentIdPreview,
+  activeNeisConflicts,
+  collectImportRecords,
+  formatDuplicates,
+  formatExcluded,
+  importColumnProblems,
+  readImportTable,
+  studentExclusionsToRows,
+  studentIdPreview,
 } from '../services/roster'
 import {useSheetFile} from '../composables/useSheetFile'
 import WizardLayout from '../components/WizardLayout.vue'
@@ -32,11 +36,6 @@ const FIELD_LABELS_A = {
   grade: '학년', classNum: '반', number: '번호',
   name: '이름 (선택)', activityName: '활동명', activityContent: '활동내용',
 }
-const FIELD_LABELS_B = {
-  grade: '학년', classNum: '반', number: '번호', name: '이름 (선택)',
-}
-const REQUIRED_A = ['grade', 'classNum', 'number', 'activityName', 'activityContent']
-const REQUIRED_B = ['grade', 'classNum', 'number']
 
 // ── 상태 ──────────────────────────────────────────────────────
 
@@ -51,6 +50,9 @@ const fileInputRef = ref(null)
 
 const rawHeaders = ref([])
 const rawData = ref([])
+// rawData[i]의 파일 행 번호. 나이스 양식이면 칸마다 원본 행 번호 목록도 둔다.
+const rawRowNumbers = ref([])
+const neisCellRows = ref(null)
 
 const fileType = ref(null)
 
@@ -81,54 +83,42 @@ const previewItems = ref([])
 const checkedKeys = ref(new Set())
 const diffViewMode = ref('raw')
 const pendingRecords = ref([])
-// 학번을 해석하지 못해 임포트에서 빠진 행 수. 0이 아니면 사용자에게 알린다.
-const skippedRowCount = ref(0)
-// 파일 안에서 같은 학생·같은 활동이 다시 나와 앞 행을 대신한 수. 0이 아니면 알린다.
-const duplicateRowCount = ref(0)
+// 이름 판정에 쓰는 파일의 이름 있는 행. 미리보기와 적용에 같은 값을 보낸다.
+const pendingNames = ref([])
+// 가져오지 않는 행 {fileRow, issues}: 학생을 읽을 수 없는 행, 활동 이름이 빈 행, 새 학생인데 이름이 없는 학생의 행.
+// 조용히 사라지면 안 되므로 Step 5와 완료 화면에 남긴다.
+const excludedRows = ref([])
 
 // ── 나이스 엑셀 (#111) ───────────────────────────────────────
 // 인식한 양식. 있으면 Step 2·3을 채워 두고 건너뛴다(이전으로 오면 잠겨 있다).
 const detectedNeisForm = ref(null)
-// 변환에서 뺀 행 {row, reason}. 행 내용은 담지 않는다.
-const neisSkipped = ref([])
+// 변환에서 뺀 행 {fileRow, issues}. 행 내용은 담지 않는다.
+const neisExcluded = ref([])
+// 같은 학생·같은 활동의 내용이 다른 행, 이름 있는 행(변환 결과)
+const neisConflicts = ref([])
+const neisNames = ref([])
 
 // ── Computed ──────────────────────────────────────────────────
 
 const previewRows = computed(() => rawData.value.slice(0, 5))
 
-const hasDuplicateCols = computed(() => {
-  const targetKeys = {
-    fields: ['grade', 'classNum', 'number', 'name', 'activityName', 'activityContent'],
-    studentId: ['studentId', 'name', 'activityName', 'activityContent']
-  }
-  const currentKeys = targetKeys[idMode.value] || []
-  const vals = currentKeys
-      .map(key => colMap.value[key])
-      .filter(v => v !== null && v !== undefined && v !== '')
-  return vals.length !== new Set(vals).size
-})
+// 열 지정의 문제(빠진 필수 열, 같은 열을 두 필드에 지정). 규칙은 roster.ts 하나가 정한다.
+const columnProblems = computed(() => importColumnProblems(colMap.value, idMode.value, fileType.value))
+const hasDuplicateCols = computed(() => columnProblems.value.reused.length > 0)
 
 const canGoNext = computed(() => {
   if (step.value === 0) return true
   if (step.value === 1) return rawHeaders.value.length > 0
   if (step.value === 2) return fileType.value !== null
-  if (step.value === 3) {
-    if (hasDuplicateCols.value) return false
-    const m = colMap.value
-    if (idMode.value === 'studentId') {
-      if (m.studentId === null) return false
-      if (fileType.value === 'A') return m.activityName !== null && m.activityContent !== null
-      return true
-    }
-    const required = fileType.value === 'A' ? REQUIRED_A : REQUIRED_B
-    return required.every(f => m[f] !== null)
-  }
+  if (step.value === 3) return columnProblems.value.missing.length === 0 && !hasDuplicateCols.value
   if (step.value === 4) {
     // 이름 없는 열에 '새로 만들기'(0)가 남아 있으면 넘어가지 않는다(옵션은 막혀 있지만 방어).
     if (activityMatchMap.value[''] === 0) return false
     return importedActivityNames.value.length > 0
   }
-  if (step.value === 5) return !previewLoading.value
+  // 미리보기가 실패하면 가져올 수 없다. 그대로 넣으면 제외할 행이 빠지지 않아 적용이 거부되고,
+  // 그 전에 만든 새 활동이 빈 채로 남는다.
+  if (step.value === 5) return !previewLoading.value && !previewError.value
   return false
 })
 
@@ -149,7 +139,7 @@ const extractedActivities = computed(() => {
         : [m.grade, m.classNum, m.number, m.name]
     const mapped = new Set(identityCols.filter(v => v !== null))
     // 매칭은 이름 단위다. 같은 이름의 머리글은 한 줄에서 함께 정한다(열 인덱스는
-    // activityColIndices가 모두 가진다). 중복 행은 loadPreview의 duplicateRowCount가 알린다.
+    // activityColIndices가 모두 가진다). 내용이 다른 중복은 loadPreview가 막는다.
     return [...new Set(rawHeaders.value.filter((_, i) => !mapped.has(i)))]
   }
 })
@@ -179,8 +169,9 @@ const changedPreviewItems = computed(() => previewItems.value.filter(item => kin
 const newPreviewItemsCount = computed(() => previewItems.value.filter(item => isAlwaysIncluded(kindOf(item))).length)
 const unchangedCount = computed(() => previewItems.value.filter(item => kindOf(item) === 'same').length)
 
-/** 뺀 행을 이유별 한 줄로: '라벨: 4행, 9행 … 외 N행' */
-const neisSkipLines = computed(() => formatNeisSkipLines(neisSkipped.value))
+/** 제외 안내: '3행(학년 오류), 7행(이름 없음) 외 N행' */
+const neisExcludedText = computed(() => formatExcluded(neisExcluded.value))
+const excludedText = computed(() => formatExcluded(excludedRows.value))
 const checkedChangedCount = computed(() =>
     changedPreviewItems.value.filter(item => checkedKeys.value.has(item.key)).length
 )
@@ -191,7 +182,7 @@ const allChangedChecked = computed(() =>
 
 
 const studentIdPreviewRows = computed(() =>
-    importStudentIdPreview(rawData.value.slice(0, 5), colMap.value.studentId))
+    studentIdPreview(rawData.value.slice(0, 5), colMap.value.studentId))
 
 // ── 파일 처리 ─────────────────────────────────────────────────
 
@@ -236,21 +227,27 @@ const {reading, readFile: processFile} = useSheetFile({
     parseError.value = ''
     rawHeaders.value = []
     rawData.value = []
+    rawRowNumbers.value = []
+    neisCellRows.value = null
     // 새 파일이면 Step 2 이후에 고른 것은 모두 앞 파일 기준이라 버린다.
     resetAfterFileStep()
   },
   onError: (message) => { parseError.value = message },
   onTable: ({rows, firstRow}) => {
       // 나이스 양식이면 B타입으로 바꾼 표, 아니면 빈 행을 뺀 표와 자동 인식한 열.
-      const r = importReadTable(rows, firstRow)
+      const r = readImportTable(rows, firstRow)
       detectedNeisForm.value = r.neisForm
-      neisSkipped.value = r.neisSkipped
+      neisExcluded.value = r.neisExcluded
+      neisConflicts.value = r.neisConflicts
+      neisNames.value = r.neisNames
       if (!r.table) return // 가져올 행 없음 배너만 보인다('다음' 꺼짐)
       rawHeaders.value = r.table.headers
-      rawData.value = r.table.data
+      rawData.value = r.table.rows
+      rawRowNumbers.value = r.table.rowNumbers
+      neisCellRows.value = r.table.cellRows
       if (r.neisForm) fileType.value = 'B'
       idMode.value = r.table.idMode
-      colMap.value = r.table.colMap
+      colMap.value = r.table.cols
   },
 })
 
@@ -353,66 +350,54 @@ async function loadPreview() {
   previewItems.value = []
   checkedKeys.value = new Set()
   pendingRecords.value = []
-  skippedRowCount.value = 0
-  duplicateRowCount.value = 0
+  pendingNames.value = []
+  excludedRows.value = []
 
   try {
-    const collected = importCollectRecords({
+    const collected = collectImportRecords({
       fileType: fileType.value,
-      rows: rawData.value,
-      colMap: colMap.value,
+      table: {rows: rawData.value, rowNumbers: rawRowNumbers.value, cellRows: neisCellRows.value},
+      cols: colMap.value,
       idMode: idMode.value,
       activityCols: activityColIndices.value,
       matchMap: activityMatchMap.value,
       skipActivity: SKIP_ACTIVITY,
       keepEmptyContent: !!detectedNeisForm.value,
+      neisNames: detectedNeisForm.value ? neisNames.value : null,
     })
-    skippedRowCount.value = collected.skippedRowCount
-    duplicateRowCount.value = collected.duplicateRowCount
 
-    const existingActRecords = []
-    const newActRawItems = []
-    for (const rec of collected.records) {
-      if (rec.activity_id > 0) existingActRecords.push(rec)
-      else newActRawItems.push(rec)
-    }
-
-    pendingRecords.value = [...existingActRecords, ...newActRawItems]
-
-    let backendItems = []
-    if (existingActRecords.length > 0) {
-      backendItems = await recordStore.previewImportRecords(
-          existingActRecords.map(r => ({
-            grade: r.grade, class_num: r.class_num, number: r.number,
-            name: r.name, activity_id: r.activity_id, content: r.content,
-          }))
-      )
-    }
-
-    const allItems = [
-      ...backendItems.map(item => ({
-        key: `${item.activity_id}-${item.grade}-${item.class_num}-${item.number}`,
-        grade: item.grade,
-        class_num: item.class_num,
-        number: item.number,
-        student_name: item.student_name,
-        activity_id: item.activity_id,
-        activity_name: item.activity_name,
-        new_content: item.new_content,
-        existing_content: item.existing_content,
-      })),
-      ...newActRawItems.map(r => ({
-        key: r.previewKey,
-        grade: r.grade,
-        class_num: r.class_num,
-        number: r.number,
-        student_name: r.name || `${r.grade}학년 ${r.class_num}반 ${r.number}번`,
-        activity_id: r.activity_id,
-        activity_name: r.activity_name,
-        new_content: r.content,
-        existing_content: '',
-      })),
+    // 같은 학생·같은 활동의 내용이 다르면 어느 쪽이 정본인지 알 수 없다. 활동을 만들기 전에 막는다.
+    const conflicts = [
+      ...activeNeisConflicts(neisConflicts.value, activityMatchMap.value, SKIP_ACTIVITY),
+      ...collected.conflicts,
     ]
+    if (conflicts.length > 0) {
+      previewError.value = formatDuplicates(conflicts, 'record')
+      return
+    }
+
+    const toInput = r => ({
+      grade: r.grade, class_num: r.class_num, number: r.number, name: r.name,
+      activity_id: r.activity_id, activity_name: r.activity_name, content: r.content, rows: r.rows,
+    })
+    const result = await recordStore.previewImportRecords(collected.records.map(toInput), collected.names)
+
+    // 새 학생인데 파일 어디에도 이름이 없는 학생은 그 학생의 기록을 모두 뺀다(학생 단위).
+    const excludedStudents = new Set(result.excluded.map(e => `${e.grade}-${e.class_num}-${e.number}`))
+    pendingRecords.value = collected.records
+        .filter(r => !excludedStudents.has(`${r.grade}-${r.class_num}-${r.number}`))
+    pendingNames.value = collected.names
+    excludedRows.value = [
+      ...neisExcluded.value,
+      ...collected.excluded,
+      ...studentExclusionsToRows(result.excluded),
+    ]
+
+    // Rust 항목은 보낸 순서 그대로, 제외되지 않은 기록 하나당 하나다. 보낸 기록의 key를 붙인다.
+    const allItems = result.items.map(item => ({
+      ...item,
+      key: collected.records[item.input_index].previewKey,
+    }))
 
     previewItems.value = allItems
 
@@ -437,51 +422,52 @@ async function doImport() {
   importResult.value = null
 
   try {
-    const finalMap = {...activityMatchMap.value}
-    // 0(새로 만들기)만 고른다. 가져오지 않음(SKIP_ACTIVITY)은 여기서 자연히 빠진다.
-    const newNames = Object.entries(finalMap).filter(([, id]) => id === 0).map(([name]) => name)
-    if (newNames.length > 0) {
-      const nameToId = await activityStore.createActivitiesBatch(newNames)
-      for (const [name, id] of Object.entries(nameToId)) {
-        finalMap[name] = id
-      }
+    // 미리보기를 마친 기록만 가져온다. 실패한 상태로는 Step 5에서 넘어오지 못하지만 방어한다.
+    if (previewError.value) {
+      importError.value = '변경사항 확인이 끝나지 않아 가져올 수 없습니다. 이전 단계에서 오류를 확인해주세요.'
+      return
     }
 
-    const records = []
+    // 넣을 기록을 먼저 고른다. 새 활동은 실제로 넣을 기록이 있는 것만 만든다 —
+    // 제외된 행이나 동일 항목만 있는 활동이 빈 채로 남지 않게.
+    const included = []
     for (const pending of pendingRecords.value) {
-      const activity_id = pending.activity_id > 0
-          ? pending.activity_id
-          : finalMap[pending.activity_name]
-      // SKIP은 loadPreview가 이미 뺐다. 음수가 여기 오면 넣지 않는다(방어).
-      if (!activity_id || activity_id < 0) continue
-
       const previewItem = previewItems.value.find(p => p.key === pending.previewKey)
-
-      // 미리보기가 실패해 항목이 없으면 그대로 넣는다(Step 5 오류 안내 문구와 같은 약속).
-      let include = true
-      if (previewItem) {
-        const kind = kindOf(previewItem)
-        include = isAlwaysIncluded(kind) || (kind === 'changed' && checkedKeys.value.has(pending.previewKey))
+      if (!previewItem) {
+        importError.value = `미리보기에 없는 기록이 있어 가져올 수 없습니다: ${pending.grade}학년 ${pending.class_num}반 ${pending.number}번 · ${pending.activity_name}`
+        return
       }
-
-      if (include) {
-        records.push({
-          grade: pending.grade,
-          class_num: pending.class_num,
-          number: pending.number,
-          name: pending.name,
-          activity_id,
-          content: pending.content,
-        })
+      const kind = kindOf(previewItem)
+      if (isAlwaysIncluded(kind) || (kind === 'changed' && checkedKeys.value.has(pending.previewKey))) {
+        included.push(pending)
       }
     }
 
-    if (records.length === 0) {
+    if (included.length === 0) {
       importError.value = '가져올 데이터가 없습니다.'
       return
     }
 
-    importResult.value = await recordStore.bulkImportRecords(records)
+    const newNames = [...new Set(included.filter(r => r.activity_id === 0).map(r => r.activity_name))]
+    const nameToId = newNames.length > 0 ? await activityStore.createActivitiesBatch(newNames) : {}
+
+    const records = included.map(pending => ({
+      grade: pending.grade,
+      class_num: pending.class_num,
+      number: pending.number,
+      name: pending.name,
+      activity_id: pending.activity_id > 0 ? pending.activity_id : nameToId[pending.activity_name],
+      activity_name: pending.activity_name,
+      content: pending.content,
+      rows: pending.rows,
+    }))
+    const missing = records.find(r => !(r.activity_id > 0))
+    if (missing) {
+      importError.value = `새 활동을 만들지 못했습니다: ${missing.activity_name}`
+      return
+    }
+
+    importResult.value = await recordStore.bulkImportRecords(records, pendingNames.value)
     step.value++
   } catch (e) {
     importError.value = '가져오기 실패: ' + String(e)
@@ -543,6 +529,8 @@ function resetWizard() {
   parseError.value = ''
   rawHeaders.value = []
   rawData.value = []
+  rawRowNumbers.value = []
+  neisCellRows.value = null
   importing.value = false
   isNavigating.value = false
   resetAfterFileStep()
@@ -571,10 +559,12 @@ function resetAfterFileStep() {
   checkedKeys.value = new Set()
   diffViewMode.value = 'raw'
   pendingRecords.value = []
-  skippedRowCount.value = 0
-  duplicateRowCount.value = 0
+  pendingNames.value = []
+  excludedRows.value = []
   detectedNeisForm.value = null
-  neisSkipped.value = []
+  neisExcluded.value = []
+  neisConflicts.value = []
+  neisNames.value = []
 }
 </script>
 
@@ -709,11 +699,11 @@ function resetAfterFileStep() {
             <div role="status" class="msg-success mt-3">
               나이스 '{{ detectedNeisForm.displayName }}' 양식이 자동 인식되었습니다.<template v-if="!parseError"> '다음'을 누르면 활동 매칭 단계로 넘어갑니다.</template>
             </div>
-            <div v-if="neisSkipLines.length > 0"
+            <div v-if="neisExcludedText"
                  class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mt-3">
               <AlertTriangle :size="16" class="shrink-0 mt-1"/>
               <div class="flex flex-col gap-1">
-                <span v-for="line in neisSkipLines" :key="line">{{ line }}</span>
+                <span>제외한 행: {{ neisExcludedText }}</span>
                 <span>이 행들은 가져오지 않습니다.</span>
               </div>
             </div>
@@ -723,7 +713,7 @@ function resetAfterFileStep() {
             <AlertTriangle :size="16" class="shrink-0 mt-1"/>
             <div class="flex flex-col gap-1">
               <span class="font-semibold">나이스 '{{ detectedNeisForm.displayName }}' 양식으로 인식했지만 가져올 수 있는 행이 없습니다.</span>
-              <span v-for="line in neisSkipLines" :key="line">{{ line }}</span>
+              <span v-if="neisExcludedText">제외한 행: {{ neisExcludedText }}</span>
             </div>
           </div>
         </template>
@@ -947,10 +937,10 @@ function resetAfterFileStep() {
         <div v-if="previewLoading" class="py-12 text-center text-ink-5 text-base">기존 데이터와 비교 중...</div>
         <p v-if="previewError" role="alert" class="msg-error mt-3 mb-6">
           {{ previewError }}<br>
-          <span class="text-base text-ink-5">미리보기 오류가 있어도 다음 단계로 진행하면 모든 항목이 가져와집니다.</span><!-- caption: 오류 안내 서브노트 -->
+          <span class="text-base text-ink-5">이 상태로는 가져올 수 없습니다. 이전 단계로 돌아가 확인하거나, 파일을 고친 뒤 다시 시도해주세요.</span><!-- caption: 오류 안내 서브노트 -->
         </p>
 
-        <template v-if="!previewLoading">
+        <template v-if="!previewLoading && !previewError">
           <!-- 통계 바 -->
           <div class="flex gap-3 mb-5 flex-wrap">
             <!-- badge: 변경 통계 뱃지 --><span class="badge badge--amber tabular-nums">변경 {{ changedPreviewItems.length }}건</span>
@@ -958,18 +948,11 @@ function resetAfterFileStep() {
             <!-- badge: 동일 통계 뱃지 --><span class="badge tabular-nums">동일 {{ unchangedCount }}건</span>
           </div>
 
-          <!-- 학번을 해석하지 못해 빠진 행 안내 (조용히 사라지면 안 된다) -->
-          <div v-if="skippedRowCount > 0"
-               class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
-            <AlertTriangle :size="16" class="shrink-0"/>
-            <span>학년·반·번호를 읽을 수 없어 <strong>{{ skippedRowCount }}행</strong>이 제외되었습니다. 학번 형식과 열 지정을 확인해주세요.</span>
-          </div>
-
-          <!-- 같은 학생·같은 활동이 파일에 두 번 이상 나온 행 안내 -->
-          <div v-if="duplicateRowCount > 0"
-               class="flex items-center gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
-            <AlertTriangle :size="16" class="shrink-0"/>
-            <span>같은 학생·같은 활동이 파일에 다시 나와 <strong>{{ duplicateRowCount }}행</strong>은 뒤에 나온 행으로 대신했습니다. 앞 행의 내용은 가져오지 않습니다.</span>
+          <!-- 가져오지 않는 행 안내 (조용히 사라지면 안 된다): 파일 행 번호 + 사유 -->
+          <div v-if="excludedText"
+               class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5] mb-3">
+            <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+            <span>제외한 행: {{ excludedText }}. 이 행들은 가져오지 않습니다.</span>
           </div>
 
           <!-- 변경 항목 없음 -->
@@ -1104,6 +1087,11 @@ function resetAfterFileStep() {
             <span class="text-[28px] font-semibold text-ink">{{ importResult.records_saved }}</span>
             <span class="text-base text-ink-5">기록 저장</span>
           </div>
+        </div>
+        <div v-if="excludedText"
+             class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5]">
+          <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+          <span>가져오지 않은 행: {{ excludedText }}</span>
         </div>
         <button type="button"
             class="btn-secondary mt-2"

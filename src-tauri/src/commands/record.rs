@@ -6,7 +6,8 @@ use crate::crypto::{maybe_decrypt, maybe_encrypt};
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::types::{
     ActivityItem, ActivityRecordItem, AreaGridData, BulkImportResult, HistoryEntry,
-    ImportRecordInput, OverviewActivity, OverviewArea, PreviewImportItem, RecordCell,
+    ImportExcludeReason, ImportExcludedStudent, ImportRecordInput, ImportStudentName,
+    OverviewActivity, OverviewArea, PreviewImportItem, PreviewImportResult, RecordCell,
     StudentItem, StudentOverview,
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -433,89 +434,278 @@ pub fn update_history_note(
     update_history_note_impl(conn, history_id, note, key)
 }
 
+// ── 가져오기 판정 (docs/plans/roster-service.md) ─────────────────
+//
+// 미리보기와 적용이 **같은 판정**을 쓴다. 순서는 ① 학생 단위로 이름을 정한다(이름이 빈 행은 같은 학생의
+// 이름 있는 행에 흡수) → ② 같은 학생·같은 활동의 중복(같은 내용은 하나, 다른 내용은 오류)
+// → ③ 이름이 끝내 없는 새 학생. 이름 없이 새 학생을 만들지 않는다.
+
+type StudentKey = (i64, i64, i64);
+
+fn identity_label((g, c, n): StudentKey) -> String {
+    format!("{g}학년 {c}반 {n}번")
+}
+
+/// '(3행, 7행)'. 행 번호가 없으면(테스트·옛 호출) 빈 문자열.
+fn rows_label(rows: &[i64]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let list = rows.iter().map(|r| format!("{r}행")).collect::<Vec<_>>().join(", ");
+    format!("({list})")
+}
+
+fn sorted_rows(rows: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    let mut v: Vec<i64> = rows.into_iter().collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// 중복 판정용 활동 키. 새 활동(id 0)은 모두 id가 같으므로 이름으로 가른다 — id만 보면
+/// 같은 학생의 서로 다른 새 활동이 거짓 충돌이 된다.
+fn activity_key(r: &ImportRecordInput) -> Result<String, String> {
+    if r.activity_id > 0 {
+        return Ok(format!("id:{}", r.activity_id));
+    }
+    match r.activity_name.as_deref().map(str::trim) {
+        Some(n) if !n.is_empty() => Ok(format!("new:{n}")),
+        _ => Err("새로 만들 활동의 이름이 비어 있습니다. 활동 매칭을 확인한 뒤 다시 시도하세요.".to_string()),
+    }
+}
+
+/// 오류 문구에 보일 활동 이름. 기존 활동은 DB의 이름, 새 활동은 보낸 이름.
+fn activity_display_name(conn: &Connection, r: &ImportRecordInput) -> Result<String, String> {
+    if r.activity_id > 0 {
+        let name: Option<String> = conn
+            .query_row("SELECT name FROM Activity WHERE id = ?1", [r.activity_id], |row| row.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some(n) = name {
+            return Ok(n);
+        }
+    }
+    Ok(r.activity_name.as_deref().map(str::trim).unwrap_or_default().to_string())
+}
+
+fn trimmed_name(n: Option<&str>) -> Option<&str> {
+    n.map(str::trim).filter(|s| !s.is_empty())
+}
+
+struct ImportJudgement {
+    /// 기록에 나온 학생(처음 나온 순서)
+    order: Vec<StudentKey>,
+    /// DB에 있는 학생: id와 복호화한 이름
+    existing: HashMap<StudentKey, (i64, String)>,
+    /// 파일에서 정한 이름(trim). 저장된 이름이 있는 기존 학생은 파일의 이름을 쓰지 않으므로 넣지 않는다.
+    file_names: HashMap<StudentKey, String>,
+    /// 새 학생인데 파일 어디에도 이름이 없는 학생
+    excluded: Vec<ImportExcludedStudent>,
+}
+
+fn judge_import(
+    conn: &Connection,
+    records: &[ImportRecordInput],
+    names: &[ImportStudentName],
+    key: Option<[u8; 32]>,
+) -> Result<ImportJudgement, String> {
+    let mut order: Vec<StudentKey> = Vec::new();
+    let mut existing: HashMap<StudentKey, (i64, String)> = HashMap::new();
+    let mut record_rows: HashMap<StudentKey, Vec<i64>> = HashMap::new();
+    for r in records {
+        // 미리보기 단계에서 걸러야 사용자가 적용 직전이 아니라 지금 알 수 있다.
+        validate_student_identity(r.grade, r.class_num, r.number)?;
+        let k = (r.grade, r.class_num, r.number);
+        record_rows.entry(k).or_default().extend(r.rows.iter().copied());
+        if order.contains(&k) {
+            continue;
+        }
+        order.push(k);
+        let found: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT id, name FROM Student WHERE grade=?1 AND class_num=?2 AND number=?3",
+                rusqlite::params![r.grade, r.class_num, r.number],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some((id, enc_name)) = found {
+            existing.insert(k, (id, maybe_decrypt(enc_name, key)?));
+        }
+    }
+
+    // ① 이름: 기록의 이름 ∪ names. 학생마다 서로 다른 비지 않은 이름과 그 행 번호를 모은다.
+    let mut seen_names: HashMap<StudentKey, Vec<(String, Vec<i64>)>> = HashMap::new();
+    let mut add_name = |k: StudentKey, name: &str, rows: &[i64]| {
+        let list = seen_names.entry(k).or_default();
+        match list.iter_mut().find(|(n, _)| n == name) {
+            Some((_, rs)) => rs.extend_from_slice(rows),
+            None => list.push((name.to_string(), rows.to_vec())),
+        }
+    };
+    for r in records {
+        if let Some(n) = trimmed_name(r.name.as_deref()) {
+            add_name((r.grade, r.class_num, r.number), n, &r.rows);
+        }
+    }
+    for n in names {
+        if let Some(name) = trimmed_name(Some(&n.name)) {
+            add_name((n.grade, n.class_num, n.number), name, &[n.row]);
+        }
+    }
+
+    let mut file_names: HashMap<StudentKey, String> = HashMap::new();
+    let mut name_conflicts: Vec<String> = Vec::new();
+    let mut excluded: Vec<ImportExcludedStudent> = Vec::new();
+    for &k in &order {
+        // 저장된 이름이 있는 기존 학생은 파일의 이름을 쓰지 않는다(달라도 오류가 아니다).
+        if existing.get(&k).is_some_and(|(_, n)| !n.trim().is_empty()) {
+            continue;
+        }
+        let list = seen_names.get(&k).map(Vec::as_slice).unwrap_or_default();
+        match list {
+            [] => {
+                if !existing.contains_key(&k) {
+                    excluded.push(ImportExcludedStudent {
+                        grade: k.0,
+                        class_num: k.1,
+                        number: k.2,
+                        rows: sorted_rows(record_rows.remove(&k).unwrap_or_default()),
+                        reason: ImportExcludeReason::NewStudentNameEmpty,
+                    });
+                }
+            }
+            [(n, _)] => {
+                file_names.insert(k, n.clone());
+            }
+            many => {
+                let rows = sorted_rows(many.iter().flat_map(|(_, rs)| rs.iter().copied()));
+                name_conflicts.push(format!("{}{}", identity_label(k), rows_label(&rows)));
+            }
+        }
+    }
+
+    // ② 같은 학생·같은 활동: 내용(trim)이 같으면 하나, 다르면 오류.
+    let mut groups: Vec<((StudentKey, String), Vec<usize>)> = Vec::new();
+    for (i, r) in records.iter().enumerate() {
+        let gk = ((r.grade, r.class_num, r.number), activity_key(r)?);
+        match groups.iter_mut().find(|(k, _)| *k == gk) {
+            Some((_, idx)) => idx.push(i),
+            None => groups.push((gk, vec![i])),
+        }
+    }
+    let mut dup_conflicts: Vec<String> = Vec::new();
+    for ((sk, _), idx) in &groups {
+        let first = records[idx[0]].content.trim();
+        if idx.iter().all(|&i| records[i].content.trim() == first) {
+            continue;
+        }
+        let rows = sorted_rows(idx.iter().flat_map(|&i| records[i].rows.iter().copied()));
+        let act = activity_display_name(conn, &records[idx[0]])?;
+        dup_conflicts.push(format!("{} · {}{}", identity_label(*sk), act, rows_label(&rows)));
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+    if !dup_conflicts.is_empty() {
+        errors.push(format!(
+            "파일 안에 같은 학생·같은 활동의 내용이 서로 다른 행이 있습니다: {}. 한 줄만 남기고 다시 시도해주세요.",
+            dup_conflicts.join(", ")
+        ));
+    }
+    if !name_conflicts.is_empty() {
+        errors.push(format!(
+            "파일 안에 같은 학생의 이름이 서로 다른 행이 있습니다: {}. 이름을 하나로 맞춘 뒤 다시 시도해주세요.",
+            name_conflicts.join(", ")
+        ));
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+
+    Ok(ImportJudgement { order, existing, file_names, excluded })
+}
+
 pub fn bulk_import_records_impl(
     conn: &Connection,
     records: &[ImportRecordInput],
+    names: &[ImportStudentName],
     key: Option<[u8; 32]>,
 ) -> Result<BulkImportResult, String> {
     let mut students_created: i64 = 0;
     let mut students_updated: i64 = 0;
     let mut records_saved: i64 = 0;
-    let mut student_cache: HashMap<(i64, i64, i64), i64> = HashMap::new();
 
-    for r in records.iter() {
-        validate_student_identity(r.grade, r.class_num, r.number)?;
-        let cache_key = (r.grade, r.class_num, r.number);
+    // 적용은 새 활동을 받지 않는다. 프론트가 활동을 먼저 만들고 그 id를 보낸다.
+    if let Some(r) = records.iter().find(|r| r.activity_id <= 0) {
+        return Err(format!(
+            "활동이 정해지지 않은 기록이 있습니다: {}. 활동 매칭을 확인한 뒤 다시 시도하세요.",
+            identity_label((r.grade, r.class_num, r.number))
+        ));
+    }
 
-        if !student_cache.contains_key(&cache_key) {
-            let exists: bool = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM Student WHERE grade=?1 AND class_num=?2 AND number=?3",
-                    rusqlite::params![r.grade, r.class_num, r.number],
-                    |row| row.get::<_, i64>(0),
-                )
-                .map_err(|e| e.to_string())?
-                > 0;
+    // 쓰기 전에 미리보기와 같은 판정으로 방어 검사를 한다. 걸리면 아무것도 쓰지 않는다.
+    let judged = judge_import(conn, records, names, key)?;
+    if !judged.excluded.is_empty() {
+        let list = judged
+            .excluded
+            .iter()
+            .map(|e| format!("{}{}", identity_label((e.grade, e.class_num, e.number)), rows_label(&e.rows)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "이름이 없는 새 학생이 있습니다: {list}. 이름을 채운 뒤 다시 시도해주세요."
+        ));
+    }
 
-            if exists {
-                let mut name_updated = false;
-                if let Some(ref n) = r.name {
-                    if !n.is_empty() {
-                        let existing_name_raw: String = conn
-                            .query_row(
-                                "SELECT name FROM Student WHERE grade=?1 AND class_num=?2 AND number=?3",
-                                rusqlite::params![r.grade, r.class_num, r.number],
-                                |row| row.get(0),
-                            )
-                            .map_err(|e| e.to_string())?;
-                        let existing_name = maybe_decrypt(existing_name_raw, key)?;
-                        if existing_name.trim().is_empty() {
-                            let stored_name = maybe_encrypt(n, key)?;
-                            conn.execute(
-                                "UPDATE Student SET name = ?1 WHERE grade=?2 AND class_num=?3 AND number=?4",
-                                rusqlite::params![stored_name, r.grade, r.class_num, r.number],
-                            )
-                            .map_err(|e| e.to_string())?;
-                            name_updated = true;
-                        }
+    let mut student_ids: HashMap<StudentKey, i64> = HashMap::new();
+    for &k in &judged.order {
+        let id = match judged.existing.get(&k) {
+            Some((id, stored)) => {
+                // 저장된 이름이 비어 있으면 파일의 이름으로 채운다.
+                if stored.trim().is_empty() {
+                    if let Some(n) = judged.file_names.get(&k) {
+                        let stored_name = maybe_encrypt(n, key)?;
+                        conn.execute(
+                            "UPDATE Student SET name = ?1 WHERE id = ?2",
+                            rusqlite::params![stored_name, id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        students_updated += 1;
                     }
                 }
-                if name_updated {
-                    students_updated += 1;
-                }
-            } else {
-                let name = r.name.as_deref().unwrap_or("이름 없음");
+                *id
+            }
+            None => {
+                let name = judged
+                    .file_names
+                    .get(&k)
+                    .ok_or_else(|| format!("이름이 없는 새 학생이 있습니다: {}", identity_label(k)))?;
                 let stored_name = maybe_encrypt(name, key)?;
                 conn.execute(
                     "INSERT INTO Student (grade, class_num, number, name) VALUES (?1, ?2, ?3, ?4)",
-                    rusqlite::params![r.grade, r.class_num, r.number, stored_name],
+                    rusqlite::params![k.0, k.1, k.2, stored_name],
                 )
                 .map_err(|e| {
-                    constraint_err(
-                        &e,
-                        &format!(
-                            "이미 같은 학번의 학생이 있습니다: {}학년 {}반 {}번",
-                            r.grade, r.class_num, r.number
-                        ),
-                    )
+                    constraint_err(&e, &format!("이미 같은 학번의 학생이 있습니다: {}", identity_label(k)))
                 })?;
                 students_created += 1;
+                conn.last_insert_rowid()
             }
+        };
+        student_ids.insert(k, id);
+    }
 
-            let student_id: i64 = conn
-                .query_row(
-                    "SELECT id FROM Student WHERE grade=?1 AND class_num=?2 AND number=?3",
-                    rusqlite::params![r.grade, r.class_num, r.number],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-
-            student_cache.insert(cache_key, student_id);
+    // 같은 학생·같은 활동의 같은 내용은 하나로 저장한다(판정이 내용이 같음을 보장한다).
+    let mut written: Vec<(StudentKey, i64)> = Vec::new();
+    for r in records.iter() {
+        let sk = (r.grade, r.class_num, r.number);
+        if written.contains(&(sk, r.activity_id)) {
+            continue;
         }
-
-        let &student_id = student_cache
-            .get(&cache_key)
-            .ok_or_else(|| "캐시 오류".to_string())?;
+        written.push((sk, r.activity_id));
+        let &student_id = student_ids
+            .get(&sk)
+            .ok_or_else(|| "가져오기 판정 오류: 학생을 찾지 못했습니다.".to_string())?;
         let stored_content = maybe_encrypt(&r.content, key)?;
 
         // 덮어쓰기 **전에** 기존 내용을 히스토리에 남긴다.
@@ -579,6 +769,7 @@ pub fn bulk_import_records_impl(
 #[tauri::command]
 pub fn bulk_import_records(
     records: Vec<ImportRecordInput>,
+    names: Vec<ImportStudentName>,
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<BulkImportResult, String> {
@@ -588,20 +779,38 @@ pub fn bulk_import_records(
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
 
-    with_transaction(conn, || bulk_import_records_impl(conn, &records, key))
+    with_transaction(conn, || bulk_import_records_impl(conn, &records, &names, key))
 }
 
+/// 가져오기 미리보기. `items`는 **보낸 순서 그대로, 제외되지 않은 기록 하나당 한 항목**이고
+/// `input_index`가 보낸 기록의 위치다(합치지 않는다 — 프론트가 이미 합쳐 보낸다).
+/// 새 활동(id 0 + `activity_name`)도 받는다. 새 학생인데 이름이 없으면 그 학생의 기록을 모두
+/// `items`에서 빼고 `excluded`로 돌려준다.
 pub fn preview_import_records_impl(
     conn: &Connection,
     records: &[ImportRecordInput],
+    names: &[ImportStudentName],
     key: Option<[u8; 32]>,
-) -> Result<Vec<PreviewImportItem>, String> {
-    let mut result = Vec::new();
-    let mut student_cache: HashMap<(i64, i64, i64), Option<(i64, String)>> = HashMap::new();
+) -> Result<PreviewImportResult, String> {
+    let judged = judge_import(conn, records, names, key)?;
+    let excluded_keys: Vec<StudentKey> = judged
+        .excluded
+        .iter()
+        .map(|e| (e.grade, e.class_num, e.number))
+        .collect();
+
+    let mut items = Vec::new();
     let mut activity_cache: HashMap<i64, String> = HashMap::new();
 
-    for r in records.iter() {
-        let activity_name = if let Some(name) = activity_cache.get(&r.activity_id) {
+    for (input_index, r) in records.iter().enumerate() {
+        let sk = (r.grade, r.class_num, r.number);
+        if excluded_keys.contains(&sk) {
+            continue;
+        }
+        let activity_name = if r.activity_id == 0 {
+            // judge_import(activity_key)가 이름이 비지 않았음을 이미 확인했다.
+            r.activity_name.as_deref().map(str::trim).unwrap_or_default().to_string()
+        } else if let Some(name) = activity_cache.get(&r.activity_id) {
             name.clone()
         } else {
             let name: Option<String> = conn
@@ -624,50 +833,32 @@ pub fn preview_import_records_impl(
             name
         };
 
-        // 미리보기 단계에서 걸러야 사용자가 적용 직전이 아니라 지금 알 수 있다.
-        validate_student_identity(r.grade, r.class_num, r.number)?;
-        let cache_key = (r.grade, r.class_num, r.number);
-        let student_info = if let Some(cached) = student_cache.get(&cache_key) {
-            cached.clone()
-        } else {
-            let info: Option<(i64, String)> = conn
-                .query_row(
-                    "SELECT id, name FROM Student WHERE grade=?1 AND class_num=?2 AND number=?3",
-                    rusqlite::params![r.grade, r.class_num, r.number],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()
-                .map_err(|e| e.to_string())?;
-            let info = info
-                .map(|(id, enc_name)| maybe_decrypt(enc_name, key).map(|name| (id, name)))
-                .transpose()?;
-            student_cache.insert(cache_key, info.clone());
-            info
-        };
-
-        let (student_name, existing_content) = match student_info {
+        // 보일 이름: 저장된 이름이 있으면 그것, 없으면 파일에서 정한 이름(적용 때 저장될 값).
+        let file_name = judged.file_names.get(&sk).cloned().unwrap_or_default();
+        let (student_name, existing_content) = match judged.existing.get(&sk) {
             Some((student_id, name)) => {
-                let content: Option<String> = conn
-                    .query_row(
+                let content: Option<String> = if r.activity_id > 0 {
+                    conn.query_row(
                         "SELECT content FROM ActivityRecord WHERE activity_id=?1 AND student_id=?2",
                         rusqlite::params![r.activity_id, student_id],
                         |row| row.get(0),
                     )
                     .optional()
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| e.to_string())?
+                } else {
+                    None
+                };
                 let plain_content = match content {
                     Some(c) => maybe_decrypt(c, key)?,
                     None => String::new(),
                 };
-                (name, plain_content)
+                let shown = if name.trim().is_empty() { file_name } else { name.clone() };
+                (shown, plain_content)
             }
-            None => {
-                let name = r.name.as_deref().unwrap_or("이름 없음").to_string();
-                (name, String::new())
-            }
+            None => (file_name, String::new()),
         };
 
-        result.push(PreviewImportItem {
+        items.push(PreviewImportItem {
             grade: r.grade,
             class_num: r.class_num,
             number: r.number,
@@ -676,24 +867,26 @@ pub fn preview_import_records_impl(
             activity_name,
             new_content: r.content.clone(),
             existing_content,
+            input_index,
         });
     }
 
-    Ok(result)
+    Ok(PreviewImportResult { items, excluded: judged.excluded })
 }
 
 #[tauri::command]
 pub fn preview_import_records(
     records: Vec<ImportRecordInput>,
+    names: Vec<ImportStudentName>,
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
-) -> Result<Vec<PreviewImportItem>, String> {
+) -> Result<PreviewImportResult, String> {
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_ref()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
-    preview_import_records_impl(conn, &records, key)
+    preview_import_records_impl(conn, &records, &names, key)
 }
 
 pub fn get_activity_records_impl(

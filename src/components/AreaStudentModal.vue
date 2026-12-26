@@ -11,7 +11,7 @@ import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 import {describeBulkResult} from '../utils/bulkImportResult'
 import {parseCsv} from '../services/spreadsheet'
 import {useSheetFile} from '../composables/useSheetFile'
-import {areaParseRoster} from '../services/roster'
+import {formatExcluded, rosterFromFile} from '../services/roster'
 
 const props = defineProps({
   area: {type: Object, required: true},
@@ -108,7 +108,7 @@ function submit() {
 const fileInputRef = ref(null)
 const dragging = ref(false)
 const excelError = ref('')
-const excelStatus = ref(null) // { selected, summary, skipped } | null
+const excelStatus = ref(null) // { selected, summary, excludedText } | null
 
 function openExcelView() {
   excelError.value = ''
@@ -170,13 +170,15 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
   onStart: () => { excelError.value = '' },
   onError: (message) => { excelError.value = message },
   onTable: async ({rows: fileRows, firstRow}) => {
-    // 해석(나이스 양식 판별·열 인식·검증)은 roster.ts가 맡는다. 오류면 아무것도 저장하지 않는다.
-    const parsed = areaParseRoster(fileRows, firstRow)
+    // 해석(나이스 양식 판별·열 인식·검증·중복)은 roster.ts가 맡는다. 열을 못 찾았거나 같은 학번에
+    // 이름이 다른 행이 있으면 오류이고 아무것도 저장하지 않는다. 열 수동 지정은 두지 않는다(CLAUDE.md 의도된 설계, 2026-12-26 소유자 결정).
+    const parsed = rosterFromFile(fileRows, firstRow)
     if (parsed.error) {
       excelError.value = parsed.error
       return
     }
-    const {rows: parsedRows, skipped} = parsed
+    const parsedRows = parsed.students
+    const excludedText = formatExcluded(parsed.excluded)
 
     try {
       // 학생 일괄 upsert. 학생 일괄 추가와 같은 명령이라, 이미 있는 학년·반·번호는
@@ -198,7 +200,7 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
       }
 
       selectedIds.value = matchedIds
-      excelStatus.value = {selected: matchedIds.size, summary: describeBulkResult(bulk), skipped}
+      excelStatus.value = {selected: matchedIds.size, summary: describeBulkResult(bulk), excludedText}
       currentView.value = 'list'
     } catch (err) {
       // 파일 읽기가 아니라 저장 단계의 오류다. 문구는 이전 그대로 둔다(소유자 결정).
@@ -225,9 +227,9 @@ const {reading: parsing, readFile: processFile} = useSheetFile({
           <span class="text-green font-semibold">{{ excelStatus.selected }}명 선택됨</span>
           <span v-if="excelStatus.summary" class="text-blue-2">· {{ excelStatus.summary }}</span>
         </div>
-        <div v-if="excelStatus && excelStatus.skipped > 0"
+        <div v-if="excelStatus && excelStatus.excludedText"
              class="px-3 py-2 bg-amber/[0.08] rounded-btn text-base text-amber">
-          학년·반·번호·이름을 읽을 수 없어 {{ excelStatus.skipped }}행을 제외했습니다. 파일을 확인해 주세요.
+          제외한 행: {{ excelStatus.excludedText }}. 파일을 확인해 주세요.
         </div>
         <p v-if="allStudents.length === 0" class="text-base text-ink-5 leading-relaxed py-2 m-0">
           등록된 학생이 없습니다.<br>학생 관리에서 먼저 추가하세요.

@@ -4,7 +4,7 @@ use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::types::{BulkUpsertResult, StudentInput, StudentItem};
 use rusqlite::{Connection, OptionalExtension};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 pub fn get_students_impl(
@@ -126,15 +126,26 @@ pub fn bulk_upsert_students_impl(
     students: &[StudentInput],
     key: Option<[u8; 32]>,
 ) -> Result<BulkUpsertResult, String> {
-    // 쓰기 전에 전부 검사한다. 같은 학번이 입력에 두 번 있으면 뒤 줄이 앞 줄을 조용히
-    // 덮어쓰고 '수정됨'으로 집계되므로, 아무것도 쓰지 않고 학번을 알려준다.
-    let mut seen = HashSet::new();
+    // 쓰기 전에 전부 검사한다. 같은 학번·같은 이름(앞뒤 공백 무시)은 하나로 친다. 같은 학번에
+    // 이름이 다르면 뒤 줄이 앞 줄을 조용히 덮어쓰고 '수정됨'으로 집계되므로, 아무것도 쓰지 않고
+    // 학번을 알려준다(docs/plans/roster-service.md 규칙 2). 이름은 암호화 전의 평문을 trim해 비교·저장한다.
+    let mut first_name: HashMap<(i64, i64, i64), &str> = HashMap::new();
+    let mut unique: Vec<&StudentInput> = Vec::new();
     let mut dups: Vec<(i64, i64, i64)> = Vec::new();
     for s in students.iter() {
         validate_student_identity(s.grade, s.class_num, s.number)?;
         let id = (s.grade, s.class_num, s.number);
-        if !seen.insert(id) && !dups.contains(&id) {
-            dups.push(id);
+        match first_name.get(&id) {
+            None => {
+                first_name.insert(id, s.name.trim());
+                unique.push(s);
+            }
+            Some(&n) if n == s.name.trim() => {}
+            Some(_) => {
+                if !dups.contains(&id) {
+                    dups.push(id);
+                }
+            }
         }
     }
     if !dups.is_empty() {
@@ -152,8 +163,9 @@ pub fn bulk_upsert_students_impl(
         let mut inserted: i64 = 0;
         let mut updated: i64 = 0;
         let mut unchanged: i64 = 0;
-        for s in students.iter() {
-            let stored_name = maybe_encrypt(&s.name, key)?;
+        for s in unique.iter() {
+            let name = s.name.trim();
+            let stored_name = maybe_encrypt(name, key)?;
             let existing: Option<(i64, String)> = conn
                 .query_row(
                     "SELECT id, name FROM Student WHERE grade = ?1 AND class_num = ?2 AND number = ?3",
@@ -183,7 +195,7 @@ pub fn bulk_upsert_students_impl(
                 }
                 Some((id, old_name)) => {
                     // 암호문은 nonce 때문에 매번 달라지므로 평문끼리 비교한다.
-                    if maybe_decrypt(old_name, key)? == s.name {
+                    if maybe_decrypt(old_name, key)?.trim() == name {
                         unchanged += 1;
                     } else {
                         conn.execute(

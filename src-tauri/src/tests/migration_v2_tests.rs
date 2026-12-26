@@ -452,7 +452,10 @@ fn test_import_and_replace_notes_are_encrypted() {
             name: Some("홍길동".to_string()),
             activity_id: act,
             content: "엑셀에서 가져온 내용".to_string(),
+            rows: vec![],
+            activity_name: None,
         }],
+        &[],
         key,
     )
     .unwrap();

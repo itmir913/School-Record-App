@@ -56,7 +56,7 @@ export function detectNeisForm(fileHeaderRow: readonly unknown[], screen: NeisFo
   return null
 }
 
-export type SkipReason = 'identityUnreadable' | 'activityNameEmpty' | 'duplicateStudentActivity'
+export type SkipReason = 'identityUnreadable' | 'activityNameEmpty'
 
 /** 변환에서 뺀 행. 파일 행 번호와 이유만 담는다 — 행 내용(이름·기록)은 담지 않는다. */
 export interface SkippedRow {
@@ -64,11 +64,33 @@ export interface SkippedRow {
   reason: SkipReason
 }
 
+/** 같은 학생·같은 활동인데 내용이 서로 다른 행들. 가져오기를 막는다. */
+export interface TypeBConflict {
+  key: string
+  /** '3학년 6반 1번 · 활동 이름' */
+  label: string
+  fileRows: number[]
+  activity: string
+}
+
+/** 이름 칸이 비지 않은 행 하나. 새 학생의 이름 판정(Rust)이 파일 전체의 이름을 본다. */
+export interface TypeBName {
+  grade: number
+  classNum: number
+  number: number
+  name: string
+  row: number
+}
+
 export interface TypeBTable {
   /** ['학년', '반', '번호', '이름', ...활동 이름] */
   headers: string[]
   rows: string[][]
+  /** rows[i][j]가 온 파일 행 번호들. 식별 열(앞 네 칸)과 비어 있는 칸은 빈 배열. */
+  cellRows: number[][][]
   skipped: SkippedRow[]
+  conflicts: TypeBConflict[]
+  names: TypeBName[]
 }
 
 export const TYPE_B_IDENTITY_HEADERS = ['학년', '반', '번호', '이름'] as const
@@ -139,9 +161,13 @@ export function toRosterTable(form: NeisExcelForm, fileHeaderRow: readonly unkno
  *
  * - `dataRows[i]`는 파일의 `firstRow + 1 + i`행이다(머리글 다음 행부터). 빈 행은 미리
  *   거르지 말고 넘긴다 — 여기서 건너뛰어야 뒤 행의 번호가 파일과 맞는다.
- * - 빈 행은 조용히 건너뛴다. 학년·반·번호를 못 읽는 행, 활동 이름 칸이 빈 행, 같은
- *   학생·같은 활동이 두 번 이상 나온 행(어느 쪽이 정본인지 알 수 없다)은 뺀다.
+ * - 빈 행은 조용히 건너뛴다. 학년·반·번호를 못 읽는 행, 활동 이름 칸이 빈 행은 뺀다.
+ * - 같은 학생·같은 활동이 여러 행이면, 내용(앞뒤 공백 무시)이 같을 때 하나로 치고 그 행 번호를
+ *   모두 남긴다. 내용이 다르면 어느 쪽이 정본인지 알 수 없으므로 `conflicts`로 돌려준다
+ *   (받는 화면이 가져오기를 막는다).
  * - 내용의 빈 칸은 ''로 그대로 둔다(빈 기록도 가져온다).
+ * - 표의 이름 칸은 그 학생의 첫 비지 않은 이름이다. 이름 판정에 쓰도록 이름이 있는 행을
+ *   `names`에 모두 담는다.
  */
 export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], dataRows: readonly unknown[][], firstRow: number): TypeBTable {
   const fields = form.recordFields
@@ -158,6 +184,7 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
   interface Parsed { rowNo: number; studentKey: string; ident: [number, number, number]; name: string; activity: string; content: string }
   const parsed: Parsed[] = []
   const skipped: SkippedRow[] = []
+  const names: TypeBName[] = []
   const nameCol = col(form.student.nameHeader)
   const activityCol = col(fields.activityNameHeader)
   const contentCol = col(fields.contentHeader)
@@ -170,6 +197,9 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
       skipped.push({row: rowNo, reason: 'identityUnreadable'})
       return
     }
+    const name = String(row[nameCol] ?? '').trim()
+    // 활동 이름이 빈 행도 학생은 읽을 수 있으므로 이름은 판정에 넣는다.
+    if (name) names.push({grade, classNum, number, name, row: rowNo})
     const activity = unifyNotation(String(row[activityCol] ?? '').trim())
     if (activity === '') {
       skipped.push({row: rowNo, reason: 'activityNameEmpty'})
@@ -179,28 +209,32 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
       rowNo,
       studentKey: `${grade}-${classNum}-${number}`,
       ident: [grade, classNum, number],
-      name: String(row[nameCol] ?? '').trim(),
+      name,
       activity,
       content: String(row[contentCol] ?? ''),
     })
   })
 
-  // 같은 학생·같은 활동이 두 행 이상이면 그 행들을 모두 뺀다.
-  const count = new Map<string, number>()
+  // 같은 학생·같은 활동: 내용이 같으면 하나(행 번호는 모두), 다르면 충돌.
+  const groups = new Map<string, Parsed[]>()
   for (const p of parsed) {
     const k = `${p.studentKey}|${p.activity}`
-    count.set(k, (count.get(k) ?? 0) + 1)
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k)!.push(p)
   }
-  const kept: Parsed[] = []
-  for (const p of parsed) {
-    if ((count.get(`${p.studentKey}|${p.activity}`) ?? 0) > 1) skipped.push({row: p.rowNo, reason: 'duplicateStudentActivity'})
-    else kept.push(p)
+  const conflicts: TypeBConflict[] = []
+  const conflicted = new Set<string>()
+  for (const [k, ps] of groups) {
+    if (new Set(ps.map(p => p.content.trim())).size > 1) {
+      const [g, c, n] = ps[0].ident
+      conflicts.push({key: k, label: `${g}학년 ${c}반 ${n}번 · ${ps[0].activity}`, fileRows: ps.map(p => p.rowNo), activity: ps[0].activity})
+      conflicted.add(k)
+    }
   }
-  skipped.sort((a, b) => a.row - b.row)
 
   const activities: string[] = []
-  const students = new Map<string, {ident: [number, number, number]; name: string; cells: Map<string, string>}>()
-  for (const p of kept) {
+  const students = new Map<string, {ident: [number, number, number]; name: string; cells: Map<string, {content: string; rows: number[]}>}>()
+  for (const p of parsed) {
     if (!activities.includes(p.activity)) activities.push(p.activity)
     let s = students.get(p.studentKey)
     if (!s) {
@@ -208,12 +242,20 @@ export function toTypeB(form: NeisExcelForm, fileHeaderRow: readonly unknown[], 
       students.set(p.studentKey, s)
     }
     if (!s.name) s.name = p.name
-    s.cells.set(p.activity, p.content)
+    const cell = s.cells.get(p.activity)
+    if (cell) cell.rows.push(p.rowNo)
+    // 충돌한 칸은 비워 둔다. 받는 화면이 충돌을 보고 가져오기를 막는다.
+    else s.cells.set(p.activity, {content: conflicted.has(`${p.studentKey}|${p.activity}`) ? '' : p.content, rows: [p.rowNo]})
   }
 
-  const rows = [...students.values()].map(s => [
+  const list = [...students.values()]
+  const rows = list.map(s => [
     String(s.ident[0]), String(s.ident[1]), String(s.ident[2]), s.name,
-    ...activities.map(a => s.cells.get(a) ?? ''),
+    ...activities.map(a => s.cells.get(a)?.content ?? ''),
   ])
-  return {headers: [...TYPE_B_IDENTITY_HEADERS, ...activities], rows, skipped}
+  const cellRows = list.map(s => [
+    [], [], [], [],
+    ...activities.map(a => s.cells.get(a)?.rows ?? []),
+  ])
+  return {headers: [...TYPE_B_IDENTITY_HEADERS, ...activities], rows, cellRows, skipped, conflicts, names}
 }
