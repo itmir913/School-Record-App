@@ -66,8 +66,15 @@ const colMap = ref({
   activityName: null, activityContent: null, studentId: null,
 })
 
+// activityMatchMap 값: 양수 = 기존 활동 id, 0 = 새로 만들기, SKIP_ACTIVITY = 가져오지 않음.
+const SKIP_ACTIVITY = -1
 const activityMatchMap = ref({})
 const dbActivities = ref([])
+
+// 머리글이 빈 열은 이름 없는 활동을 만들 수 없으므로 화면에서 따로 부른다.
+function activityLabel(name) {
+  return name === '' ? '(이름 없는 열)' : name
+}
 
 const importing = ref(false)
 const importResult = ref(null)
@@ -123,7 +130,11 @@ const canGoNext = computed(() => {
     const required = fileType.value === 'A' ? REQUIRED_A : REQUIRED_B
     return required.every(f => m[f] !== null)
   }
-  if (step.value === 4) return extractedActivities.value.length > 0
+  if (step.value === 4) {
+    // 이름 없는 열에 '새로 만들기'(0)가 남아 있으면 넘어가지 않는다(옵션은 막혀 있지만 방어).
+    if (activityMatchMap.value[''] === 0) return false
+    return importedActivityNames.value.length > 0
+  }
   if (step.value === 5) return !previewLoading.value
   return false
 })
@@ -144,9 +155,19 @@ const extractedActivities = computed(() => {
         ? [m.studentId, m.name]
         : [m.grade, m.classNum, m.number, m.name]
     const mapped = new Set(identityCols.filter(v => v !== null))
-    return rawHeaders.value.filter((_, i) => !mapped.has(i))
+    // 매칭은 이름 단위다. 같은 이름의 머리글은 한 줄에서 함께 정한다(열 인덱스는
+    // activityColIndices가 모두 가진다). 중복 행은 loadPreview의 duplicateRowCount가 알린다.
+    return [...new Set(rawHeaders.value.filter((_, i) => !mapped.has(i)))]
   }
 })
+
+// 가져올(제외하지 않은) 활동. Step 4 진행 판정·안내와 Step 6 요약이 함께 쓴다.
+const importedActivityNames = computed(() =>
+    extractedActivities.value.filter(n => activityMatchMap.value[n] !== SKIP_ACTIVITY))
+const skippedActivityCount = computed(() =>
+    extractedActivities.value.length - importedActivityNames.value.length)
+const newActivityCount = computed(() =>
+    importedActivityNames.value.filter(n => activityMatchMap.value[n] === 0).length)
 
 const activityColIndices = computed(() => {
   if (fileType.value !== 'B') return []
@@ -363,7 +384,13 @@ function initActivityMatchMap() {
   const map = {}
   for (const actName of extractedActivities.value) {
     const chosen = prevMap[actName]
-    if (chosen === 0 || (chosen !== undefined && dbActivities.value.some(a => a.id === chosen))) {
+    // 이름 없는 열은 새로 만들 수 없다 — 이전 값 0은 버리고 '가져오지 않음'으로 둔다.
+    if (actName === '' && (chosen === undefined || chosen === 0)) {
+      map[actName] = SKIP_ACTIVITY
+      continue
+    }
+    if (chosen === 0 || chosen === SKIP_ACTIVITY
+        || (chosen !== undefined && dbActivities.value.some(a => a.id === chosen))) {
       map[actName] = chosen
       continue
     }
@@ -439,7 +466,7 @@ async function loadPreview() {
         const content = String(row[m.activityContent] ?? '').trim()
         if (!actName || !content) continue
         const activity_id = activityMatchMap.value[actName]
-        if (activity_id === undefined) continue
+        if (activity_id === undefined || activity_id === SKIP_ACTIVITY) continue
         pushRec(buildPending(row, identity, actName, activity_id, content))
       }
     } else {
@@ -455,7 +482,7 @@ async function loadPreview() {
           // 현재 상태라 그대로 넣는다(기존 내용이 지워진다 — Step 5에서 '삭제됨'으로 보인다).
           if (!content && !detectedNeisForm.value) continue
           const activity_id = activityMatchMap.value[actName]
-          if (activity_id === undefined) continue
+          if (activity_id === undefined || activity_id === SKIP_ACTIVITY) continue
           pushRec(buildPending(row, identity, actName, activity_id, content))
         }
       }
@@ -529,6 +556,7 @@ async function doImport() {
 
   try {
     const finalMap = {...activityMatchMap.value}
+    // 0(새로 만들기)만 고른다. 가져오지 않음(SKIP_ACTIVITY)은 여기서 자연히 빠진다.
     const newNames = Object.entries(finalMap).filter(([, id]) => id === 0).map(([name]) => name)
     if (newNames.length > 0) {
       const nameToId = await activityStore.createActivitiesBatch(newNames)
@@ -542,7 +570,8 @@ async function doImport() {
       const activity_id = pending.activity_id > 0
           ? pending.activity_id
           : finalMap[pending.activity_name]
-      if (!activity_id) continue
+      // SKIP은 loadPreview가 이미 뺐다. 음수가 여기 오면 넣지 않는다(방어).
+      if (!activity_id || activity_id < 0) continue
 
       const previewItem = previewItems.value.find(p => p.key === pending.previewKey)
 
@@ -984,7 +1013,7 @@ function resetAfterFileStep() {
               <div class="flex flex-wrap gap-1.5 items-center min-h-9">
                 <span v-if="extractedActivities.length === 0" class="text-base text-ink-5">학생 정보 열을 선택하면 나머지가 활동 열로 지정됩니다.</span>
                 <span v-for="n in extractedActivities" :key="n"
-                      class="badge">{{ n }}</span><!-- badge: 활동 열 칩 -->
+                      class="badge">{{ activityLabel(n) }}</span><!-- badge: 활동 열 칩 -->
               </div>
             </div>
           </template>
@@ -997,7 +1026,7 @@ function resetAfterFileStep() {
       <!-- Step 4: 활동 매칭 -->
       <div v-else-if="step === 4">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 4. 활동 매칭</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">파일의 활동명을 기존 활동에 연결하거나 새로 만드세요. 이름이 일치하면 자동 매칭됩니다.</p>
+        <p class="text-base text-ink-4 m-0 mb-6">파일의 활동명을 기존 활동에 연결하거나 새로 만드세요. 이름이 일치하면 자동 매칭됩니다. 가져오지 않을 열은 '가져오지 않음'을 고르세요.</p>
 
         <p v-if="extractedActivities.length === 0" class="text-base text-ink-5 m-0">파일에서 활동을 찾을 수 없습니다. 이전 단계로 돌아가 열 매핑을 확인하세요.</p>
 
@@ -1010,16 +1039,22 @@ function resetAfterFileStep() {
           <!-- 줄마다 연결할 활동을 고르는 목록이라, 어느 줄을 건드리는 중인지 짚여야 한다. -->
           <div v-for="actName in extractedActivities" :key="actName"
                class="grid items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-mapper transition-colors hover:bg-glass-hover">
-            <span class="text-base text-ink-2">{{ actName }}</span>
+            <span class="text-base"
+                  :class="activityMatchMap[actName] === SKIP_ACTIVITY ? 'text-ink-5 line-through' : 'text-ink-2'">{{ activityLabel(actName) }}</span>
             <span class="text-base text-ink-5 text-center">→</span>
             <select class="ui-input w-full cursor-pointer"
                     v-model="activityMatchMap[actName]"
-                    :aria-label="`${actName} — 연결할 활동`">
-              <option :value="0">＋ 새로 만들기</option>
+                    :aria-label="`${activityLabel(actName)} — 연결할 활동`">
+              <option :value="0" :disabled="actName === ''">＋ 새로 만들기</option>
               <option v-for="a in dbActivities" :key="a.id" :value="a.id">{{ a.name }}</option>
+              <option disabled>──────────</option>
+              <option :value="SKIP_ACTIVITY">가져오지 않음</option>
             </select>
           </div>
         </div>
+
+        <p v-if="extractedActivities.length > 0 && importedActivityNames.length === 0"
+           class="text-base text-ink-5 m-0 mt-3">가져올 활동이 없습니다. 하나 이상 연결하거나 새로 만드세요.</p>
       </div>
 
       <!-- Step 5: 변경사항 확인 -->
@@ -1153,12 +1188,16 @@ function resetAfterFileStep() {
               <span class="text-base text-ink-2">{{ rawData.length }}행</span>
             </div>
             <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-              <span class="text-base text-ink-5">활동 수</span>
-              <span class="text-base text-ink-2">{{ extractedActivities.length }}개</span>
+              <span class="text-base text-ink-5">가져올 활동</span>
+              <span class="text-base text-ink-2">{{ importedActivityNames.length }}개</span>
             </div>
-            <div class="grid gap-3 py-3 px-4 grid-detail-140">
+            <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">새로 만들 활동</span>
-              <span class="text-base text-ink-2">{{ Object.values(activityMatchMap).filter(v => v === 0).length }}개</span>
+              <span class="text-base text-ink-2">{{ newActivityCount }}개</span>
+            </div>
+            <div v-if="skippedActivityCount > 0" class="grid gap-3 py-3 px-4 grid-detail-140">
+              <span class="text-base text-ink-5">가져오지 않음</span>
+              <span class="text-base text-ink-2">{{ skippedActivityCount }}개</span>
             </div>
           </div>
 
