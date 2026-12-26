@@ -5,16 +5,22 @@ import BaseModal from './BaseModal.vue'
 import {Workbook} from 'exceljs'
 import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
-import {STUDENT_COL_ALIASES} from '../data/columnAliases'
-import {isValidIdentityPart} from '../services/studentId'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {detectColumns, isBlankRow, parseCsv} from '../services/spreadsheet'
+import {isBlankRow, parseCsv} from '../services/spreadsheet'
 import {useSheetFile} from '../composables/useSheetFile'
-import {detectNeisForm, toRosterTable} from '../services/neisImport'
+import {
+  buildRoster,
+  formatDuplicates,
+  formatExcluded,
+  isAllMapped,
+  NO_VALID_STUDENTS,
+  readRosterTable,
+  rosterColumnProblems,
+  rosterPreviewCells,
+  unusedRosterFields,
+} from '../services/roster'
 import {save} from '@tauri-apps/plugin-dialog'
 import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
-
-const COL_ALIASES = STUDENT_COL_ALIASES
 
 const emit = defineEmits(['close', 'imported'])
 
@@ -27,72 +33,50 @@ const parseError = ref('')
 const importing = ref(false)
 const importResult = ref(null)
 
+const EMPTY_COLS = {grade: null, classNum: null, number: null, name: null, studentId: null}
 const rawHeaders = ref([])
 const rawData = ref([])
-const colMap = ref({grade: null, classNum: null, number: null, name: null})
+// rawData[i]의 파일 행 번호. 오류 행 안내가 파일과 같은 번호를 쓰게 한다.
+const rowNumbers = ref([])
+const colMap = ref({...EMPTY_COLS})
 
 const fileInputRef = ref(null)
 
-const FIELD_LABELS = {grade: '학년', classNum: '반', number: '번호', name: '이름'}
+// 학번 한 열로도 읽는다(학년·반·번호 열이 하나도 없을 때). 필수 열은 roster.ts가 정한다.
+const FIELD_LABELS = {grade: '학년', classNum: '반', number: '번호', name: '이름', studentId: '학번'}
 
-const allMapped = computed(() =>
-    Object.values(colMap.value).every(v => v !== null)
-)
+const columnProblems = computed(() => rosterColumnProblems(colMap.value))
+// 지금 식별 방식에서 쓰지 않는 필드(열이 지정돼 있어도 '사용 안 함'으로 보인다)
+const unusedFields = computed(() => unusedRosterFields(colMap.value))
+const allMapped = computed(() => isAllMapped(colMap.value))
+const reusedError = computed(() => columnProblems.value.reused.length > 0
+    ? `같은 열을 여러 필드에 지정할 수 없습니다: [${columnProblems.value.reused.join(', ')}]`
+    : '')
 
-// 데이터 첫 행의 파일 행 번호. 오류 행 안내가 파일과 같은 번호를 쓰게 한다.
-const dataFirstRow = ref(2)
-// 나이스 엑셀로 인식했을 때만 채운다. 명단 표는 빈 행·같은 학생 행을 뺀 것이라
-// rawData[i]의 파일 행 번호를 따로 들고 있다.
+// 나이스 엑셀로 인식했을 때만 채운다(열이 고정이라 수동 지정을 잠근다).
 const detectedNeisForm = ref(null)
-const neisRowNumbers = ref(null)
-const rowNo = (i) => neisRowNumbers.value ? neisRowNumbers.value[i] : dataFirstRow.value + i
 
-// 전체 파싱 결과 (allMapped일 때만 계산)
-const parsedRows = computed(() => {
-  if (!allMapped.value || rawData.value.length === 0) return []
-  const {grade: gi, classNum: ci, number: ni, name: nmi} = colMap.value
-  const result = []
-  rawData.value.forEach((row, i) => {
-    const grade = Number(row[gi])
-    const classNum = Number(row[ci])
-    const number = Number(row[ni])
-    const name = String(row[nmi] ?? '').trim()
-    const isEmpty = (v) => v == null || String(v).trim() === ''
-    if (isEmpty(row[gi]) && isEmpty(row[ci]) && isEmpty(row[ni]) && !name) return
-    const errs = []
-    // 정수 판정까지 공용 규칙으로 통일한다. 예전에는 >= 1만 봐서 1.5 같은 값이
-    // 프론트를 통과한 뒤 백엔드 i64 역직렬화에서 영문 오류로 배치 전체가 실패했다.
-    if (!isValidIdentityPart(grade)) errs.push('학년 오류')
-    if (!isValidIdentityPart(classNum)) errs.push('반 오류')
-    if (!isValidIdentityPart(number)) errs.push('번호 오류')
-    if (!name) errs.push('이름 없음')
-    result.push({
-      grade, classNum, number, name,
-      _row: rowNo(i),
-      _error: errs.length > 0 ? errs.join(', ') : null,
-    })
-  })
-  return result
+// 전체 해석 결과(열 지정이 끝났을 때만 계산): 학생, 제외 행(파일 행 번호 + 사유), 충돌
+const roster = computed(() => {
+  if (!allMapped.value || reusedError.value || rawData.value.length === 0) return null
+  return buildRoster({rows: rawData.value, rowNumbers: rowNumbers.value}, colMap.value)
 })
-
-const validRows = computed(() => parsedRows.value.filter(r => !r._error))
-const errorRows = computed(() => parsedRows.value.filter(r => r._error))
+const validRows = computed(() => roster.value?.students ?? [])
+const excludedText = computed(() => roster.value ? formatExcluded(roster.value.excluded) : '')
+const excludedCount = computed(() => roster.value?.excluded.length ?? 0)
+const conflictError = computed(() =>
+    roster.value && roster.value.conflicts.length > 0 ? formatDuplicates(roster.value.conflicts, 'roster') : '')
 
 // 우측 패널용: 최대 4행, 매핑 미완료여도 raw값 표시
 const livePreviewRows = computed(() => {
   if (rawData.value.length === 0) return []
   // 빈 행은 보여 주지 않되 행 번호는 파일 그대로 둔다(파일 읽기가 빈 행을 남기므로 여기서 거른다).
   return rawData.value
-      .map((row, i) => ({row, n: rowNo(i)}))
+      .map((row, i) => ({row, n: rowNumbers.value[i]}))
       .filter(({row}) => !isBlankRow(row))
       .slice(0, 4)
-      .map(({row, n}) => ({
-    _row: n,
-    grade: colMap.value.grade !== null ? row[colMap.value.grade] : null,
-    classNum: colMap.value.classNum !== null ? row[colMap.value.classNum] : null,
-    number: colMap.value.number !== null ? row[colMap.value.number] : null,
-    name: colMap.value.name !== null ? String(row[colMap.value.name] ?? '') : null,
-  }))
+      // 학번 방식이면 학번을 해석한 학년·반·번호를 보인다(어떻게 읽혔는지 확인하게).
+      .map(({row, n}) => ({_row: n, ...rosterPreviewCells(row, colMap.value)}))
 })
 
 function bufferToBase64(buffer) {
@@ -157,32 +141,24 @@ const {reading, readFile: processFile} = useSheetFile({
     importResult.value = null
     rawHeaders.value = []
     rawData.value = []
+    rowNumbers.value = []
     detectedNeisForm.value = null
-    neisRowNumbers.value = null
   },
   onError: (message) => { parseError.value = message },
   onTable: ({rows, firstRow}) => {
-    // 1행을 한 번 들여다본다. 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표로 바꿔
-    // 넘긴다. 검증·미리보기·저장은 일반 파일과 같은 길이다.
-    const form = detectNeisForm(rows[0], 'studentRoster')
-    if (form) {
-      const t = toRosterTable(form, rows[0], rows.slice(1), firstRow)
-      detectedNeisForm.value = form
-      if (t.rows.length === 0) {
-        // 비어 있는 화면만 남기지 않는다(영역 일괄배정과 같은 문구).
-        parseError.value = '유효한 학생 데이터가 없습니다. 학년·반·번호·이름을 모두 확인해 주세요.'
-        return
-      }
-      neisRowNumbers.value = t.rowNumbers
-      rawHeaders.value = t.headers
-      rawData.value = t.rows
-      colMap.value = {grade: 0, classNum: 1, number: 2, name: 3}
+    // 나이스 엑셀이면 학년·반·번호·이름만 뽑은 4열 표, 아니면 파일 표와 자동 인식한 열.
+    // 검증·미리보기·저장은 두 경우 같은 길이다.
+    const t = readRosterTable(rows, firstRow)
+    detectedNeisForm.value = t.neisForm
+    if (t.neisForm && t.rows.length === 0) {
+      // 비어 있는 화면만 남기지 않는다(영역 일괄배정과 같은 문구).
+      parseError.value = NO_VALID_STUDENTS
       return
     }
-    rawHeaders.value = rows[0].map(h => String(h ?? '').trim())
-    rawData.value = rows.slice(1)
-    dataFirstRow.value = firstRow + 1
-    autoDetectColumns()
+    rawHeaders.value = t.headers
+    rawData.value = t.rows
+    rowNumbers.value = t.rowNumbers
+    colMap.value = t.cols
   },
 })
 
@@ -190,20 +166,16 @@ function resetFile() {
   fileName.value = ''
   rawHeaders.value = []
   rawData.value = []
-  colMap.value = {grade: null, classNum: null, number: null, name: null}
+  rowNumbers.value = []
+  colMap.value = {...EMPTY_COLS}
   detectedNeisForm.value = null
-  neisRowNumbers.value = null
   parseError.value = ''
   importResult.value = null
 }
 
-function autoDetectColumns() {
-  colMap.value = detectColumns(rawHeaders.value, COL_ALIASES)
-}
-
 async function doImport() {
   const rows = validRows.value
-  if (rows.length === 0) return
+  if (rows.length === 0 || conflictError.value) return
 
   importing.value = true
   try {
@@ -318,16 +290,22 @@ async function doImport() {
                     >{{ header || `(${idx + 1}번째 열)` }}
                     </option>
                   </select>
+                  <!-- 배지 폭은 고정(badge--slot) — 글자 길이가 달라도 옆 선택 상자들의 오른쪽 끝이 맞는다 -->
+                  <!-- 지금 식별 방식에서 쓰지 않는 열(학년·반·번호를 쓰면 학번, 학번을 쓰면 학년·반·번호).
+                       두 방식의 열이 모두 있는 파일이면 학번 열이 지정돼 있어도 쓰지 않는다. -->
+                  <span v-if="unusedFields.includes(field)" class="badge badge--slot">사용 안 함</span>
                   <span
-                      v-if="colMap[field] !== null"
-                      class="badge badge--green shrink-0"
+                      v-else-if="colMap[field] !== null"
+                      class="badge badge--green badge--slot"
                   >자동</span>
                   <span
-                      v-else
-                      class="badge badge--amber shrink-0"
+                      v-else-if="columnProblems.missing.includes(label)"
+                      class="badge badge--amber badge--slot"
                   >미선택</span>
+                  <span v-else class="badge badge--slot">사용 안 함</span>
                 </div>
               </div>
+              <p v-if="reusedError" role="alert" class="text-base text-red m-0">{{ reusedError }}</p>
             </div>
           </div>
 
@@ -337,12 +315,13 @@ async function doImport() {
               <!-- 행간만큼 글자가 내려앉는다 — 당겨 옆 패널(단추 윗변)과 같은 위 여백(p-5)에 맞춘다(실측) -->
             <p class="text-base font-semibold text-ink-3 m-0 -mt-1">미리보기</p>
               <p class="text-base text-ink-4 -mt-1.5 m-0">
-                <template v-if="allMapped">
-                  총 {{ parsedRows.length }}행
-                  <span v-if="errorRows.length > 0" class="text-red">(오류 {{ errorRows.length }}행 제외)</span>
+                <template v-if="roster">
+                  총 {{ validRows.length }}명
+                  <span v-if="excludedCount > 0" class="text-red">(제외 {{ excludedCount }}행)</span>
                 </template>
                 <template v-else>열 매핑을 완료하면 전체 인원이 표시됩니다.</template>
               </p>
+              <p v-if="excludedText" class="text-base text-red m-0">제외한 행: {{ excludedText }}</p>
               <div class="border border-line rounded-btn overflow-hidden">
                 <table class="w-full border-collapse [&_tr:last-child_td]:border-b-0">
                   <thead>
@@ -376,6 +355,11 @@ async function doImport() {
           <AlertCircle :size="15"/>
           {{ parseError }}
         </div>
+        <!-- 같은 학번에 이름이 다른 행: 가져오기를 막는다 -->
+        <div v-if="conflictError" role="alert" class="msg-error flex items-center gap-2">
+          <AlertCircle :size="15"/>
+          {{ conflictError }}
+        </div>
 
         <!-- 가져오기 결과 -->
         <div v-if="importResult" class="msg-success flex items-center gap-2">
@@ -390,11 +374,11 @@ async function doImport() {
         <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
         <button type="button"
             class="btn-primary"
-            :disabled="!allMapped || validRows.length === 0 || importing || !!importResult"
+            :disabled="!roster || validRows.length === 0 || !!conflictError || importing || !!importResult"
             @click="doImport"
         >
           <Upload :size="15"/>
-          {{ importing ? '가져오는 중...' : `${allMapped ? validRows.length : 0}명 가져오기` }}
+          {{ importing ? '가져오는 중...' : `${validRows.length}명 가져오기` }}
         </button>
         </div>
       </template>

@@ -651,6 +651,9 @@ input[type="password"]::-ms-clear {
 [data-theme="light"] .badge--syn { color: #5c3d00; background-color: color-mix(in srgb, #facc15 30%, transparent); }
 /* 상태가 "변경 없음"처럼 눈길을 끌 필요가 없는 배지 */
 .badge--muted { color: var(--c-ink-4); background-color: color-mix(in srgb, var(--c-line-2) 45%, transparent); }
+/* 줄마다 글자가 다른 상태 배지(자동/미선택/사용 안 함)를 같은 폭으로 둔다. 옆 선택 상자들의 오른쪽 끝이
+   맞게 하려는 것이라, 폭은 가장 긴 문구('사용 안 함')가 들어가는 값이다. */
+.badge--slot { width: 5.5rem; text-align: center; justify-content: center; }
 
 /* ── Messages ─────────────────────────────────────── */
 /* 알림 띠. 바깥 여백은 띠가 갖지 않는다 — 부모가 gap을 가진 곳(대부분의 목록·단계)에서

@@ -486,6 +486,26 @@ fn test_bulk_upsert_duplicate_identity_in_input_errors_and_writes_nothing() {
 }
 
 #[test]
+fn test_bulk_upsert_same_identity_same_name_counts_once() {
+    // 규칙 2(docs/plans/roster-service.md): 같은 학번·같은 이름(앞뒤 공백만 다른 것 포함)은 하나다.
+    let conn = setup_test_db();
+    let students = vec![input(1, 1, 1, "가"), input(1, 1, 1, " 가 "), input(1, 1, 2, "나")];
+    let r = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    assert_eq!((r.inserted, r.updated, r.unchanged), (2, 0, 0));
+    assert_eq!(get_students_impl(&conn, None).unwrap()[0].name, "가");
+}
+
+#[test]
+fn test_bulk_upsert_trims_name_and_compares_trimmed_with_existing() {
+    let conn = setup_test_db();
+    let key = Some([7u8; 32]);
+    bulk_upsert_students_impl(&conn, &[input(1, 1, 1, " 가 ")], key).unwrap();
+    assert_eq!(get_students_impl(&conn, key).unwrap()[0].name, "가", "저장하는 이름은 trim한 값");
+    let again = bulk_upsert_students_impl(&conn, &[input(1, 1, 1, "가  ")], key).unwrap();
+    assert_eq!((again.inserted, again.updated, again.unchanged), (0, 0, 1));
+}
+
+#[test]
 fn test_bulk_upsert_with_key_same_name_is_unchanged() {
     let conn = setup_test_db();
     let key = Some([7u8; 32]);

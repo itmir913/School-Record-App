@@ -369,7 +369,9 @@ fn test_snapshot_still_dedupes_identical_content_at_same_time() {
 // 중간값 행이 같은 초에 남는다. restore는 ORDER BY changed_at DESC뿐이라
 // 동률 순서가 미정의고, 중간값 B를 골라 덮어쓸 수 있다.
 //
-// 엑셀에 (학생, 활동) 중복 행 [A, B, A]가 있으면 import 한 번으로 재현된다.
+// 예전에는 엑셀에 (학생, 활동) 중복 행 [A, B, A]가 있으면 import 한 번으로 재현됐다. 지금은 내용이
+// 다른 중복 행을 가져오기가 거부하므로(docs/plans/roster-service.md 규칙 2), 같은 초 안의 가져오기
+// 세 번으로 같은 히스토리를 만든다(행마다 하는 일이 같다).
 
 #[test]
 fn test_restore_returns_current_content_after_same_second_aba() {
@@ -386,10 +388,14 @@ fn test_restore_returns_current_content_after_same_second_aba() {
         name: Some("홍길동".to_string()),
         activity_id: act,
         content: content.to_string(),
+        rows: vec![],
+        activity_name: None,
     };
 
-    // 한 번의 가져오기 안에서 같은 학생·활동이 A → B → A로 세 번 등장한다.
-    bulk_import_records_impl(&conn, &[row("A 내용"), row("B 내용"), row("A 내용")], None).unwrap();
+    // 같은 학생·활동이 A → B → A로 세 번 가져와진다.
+    for content in ["A 내용", "B 내용", "A 내용"] {
+        bulk_import_records_impl(&conn, &[row(content)], &[], None).unwrap();
+    }
 
     let stu: i64 = conn
         .query_row("SELECT id FROM Student LIMIT 1", [], |r| r.get(0))

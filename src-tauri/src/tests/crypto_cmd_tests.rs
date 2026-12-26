@@ -582,6 +582,8 @@ fn make_import(
         name: name.map(|s| s.to_string()),
         activity_id,
         content: content.to_string(),
+        rows: vec![],
+        activity_name: None,
     }
 }
 
@@ -600,6 +602,7 @@ fn test_bulk_import_records_with_key() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "발표 내용")],
+        &[],
         Some(key),
     )
     .unwrap();
@@ -643,6 +646,7 @@ fn test_bulk_import_records_with_key_existing_empty_name() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("새이름"), act_id, "내용")],
+        &[],
         Some(key),
     )
     .unwrap();
@@ -671,9 +675,11 @@ fn test_preview_import_records_with_key() {
     let items = preview_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "새 내용")],
+        &[],
         Some(key),
     )
-    .unwrap();
+    .unwrap()
+    .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].student_name, "홍길동", "이름이 복호화되어야 한다");
@@ -907,6 +913,7 @@ fn test_full_workflow_with_encryption() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "가나다 발표 내용")],
+        &[],
         Some(key),
     )
     .unwrap();
@@ -1028,6 +1035,7 @@ fn test_bulk_import_then_inspect_with_encryption() {
             make_import(1, 1, 2, Some("이순신"), act_id, "성실한 태도 기록"),
             make_import(1, 1, 3, Some("강감찬"), act_id, "창의적인 발표"),
         ],
+        &[],
         Some(key),
     )
     .unwrap();
@@ -1078,6 +1086,7 @@ fn test_bulk_import_history_readable_with_key() {
     bulk_import_records_impl(
         &conn,
         &[make_import(1, 1, 1, Some("홍길동"), act_id, "발표 내용")],
+        &[],
         Some(key),
     )
     .unwrap();
@@ -2372,7 +2381,7 @@ fn test_bulk_import_large_batch_all_decryptable() {
     let inputs: Vec<_> = (0..20usize)
         .map(|i| make_import(1, 1, (i + 1) as i64, Some(names[i].as_str()), act_id, &contents[i]))
         .collect();
-    bulk_import_records_impl(&conn, &inputs, Some(key)).unwrap();
+    bulk_import_records_impl(&conn, &inputs, &[], Some(key)).unwrap();
     let raw_names: Vec<String> = {
         let mut stmt = conn.prepare("SELECT name FROM Student ORDER BY number").unwrap();
         stmt.query_map([], |r| r.get(0))
