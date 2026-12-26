@@ -2,6 +2,7 @@
 import {nextTick, onMounted, ref} from 'vue'
 import {useSnapshotStore} from '../stores/snapshot.js'
 import {RotateCcw} from '@lucide/vue'
+import {formatDate} from '../utils/formatDate'
 import UiInlineEdit from '../components/ui/UiInlineEdit.vue'
 
 // 복원이 끝나면 부모(WorkspaceView)가 다른 화면을 다시 마운트하도록 알린다.
@@ -108,14 +109,6 @@ async function handleRestore() {
   } finally {
     restoring.value = false
   }
-}
-
-function formatDate(str) {
-  const d = new Date(str.replace(' ', 'T') + 'Z')
-  return d.toLocaleString('ko-KR', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit',
-  })
 }
 
 onMounted(loadSnapshots)

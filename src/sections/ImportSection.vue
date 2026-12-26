@@ -17,6 +17,7 @@ import {
   studentIdPreview,
 } from '../services/roster'
 import {useSheetFile} from '../composables/useSheetFile'
+import {bufferToBase64} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFormList from '../components/NeisFormList.vue'
 import DiffView from '../components/DiffView.vue'
@@ -44,7 +45,6 @@ const FIELD_LABELS_A = {
 const step = ref(0)
 const previewCollapsed = ref(false)
 const idMode = ref('fields') // 'fields' | 'studentId'
-const dragging = ref(false)
 const fileName = ref('')
 const parseError = ref('')
 const fileInputRef = ref(null)
@@ -178,41 +178,9 @@ const studentIdPreviewRows = computed(() =>
 
 // ── 파일 처리 ─────────────────────────────────────────────────
 
-function onDragOver(e) {
-  e.preventDefault()
-  dragging.value = true
-}
-
-function onDragLeave() {
-  dragging.value = false
-}
-
-function onDrop(e) {
-  e.preventDefault()
-  dragging.value = false
-  const file = e.dataTransfer.files[0]
-  if (file) processFile(file)
-}
-
-function onFileChange(e) {
-  const file = e.target.files[0]
-  if (file) processFile(file)
-  e.target.value = ''
-}
-
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113). 다음 단계로 가는 중이나
 // 가져오는 중에 파일이 바뀌면 진행 중인 단계가 엉뚱한 표를 읽으므로 그때도 받지 않는다.
-const {reading, readFile: processFile} = useSheetFile({
+const {reading, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
   isBusy: () => isNavigating.value || importing.value,
   onStart: (file) => {
     fileName.value = file.name

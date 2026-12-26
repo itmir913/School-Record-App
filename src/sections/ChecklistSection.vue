@@ -7,6 +7,8 @@ import {useFileStore} from '../stores/file.js'
 import {extractTopic} from '../services/recordText'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
+import {bufferToBase64} from '../services/spreadsheet'
+import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
@@ -296,12 +298,7 @@ async function doExport() {
     }
 
     const buffer = await workbook.xlsx.writeBuffer()
-    const bytes = new Uint8Array(buffer)
-    let binary = ''
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i])
-    }
-    const data = btoa(binary)
+    const data = bufferToBase64(buffer)
 
     const areas = selectedAreas.value
     const areaName = areas.length > 1 ? `${areas[0].name} 외 ${areas.length - 1}개` : (areas[0]?.name ?? '체크리스트')
@@ -318,7 +315,7 @@ async function doExport() {
     await fileStore.writeBytesFile(filePath, data)
 
     exportResult.value = {
-      fileName: filePath.split(/[\\/]/).pop(),
+      fileName: splitPath(filePath).name,
       filePath,
       pageCount: studentList.length,
     }

@@ -5,6 +5,7 @@
  */
 import {computed, nextTick, onActivated, onBeforeUnmount, ref, watch} from 'vue'
 import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
+import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import {useAreaStore} from '../stores/area.js'
@@ -312,7 +313,7 @@ async function exportExcel() {
       members: g.members.map(m => withPlace(s.scope, m)),
     })))
     const path = await exportSimilarity(list, '유사도 검증.xlsx', fileStore.writeBytesFile)
-    if (path) exportNotice.value = `저장했습니다: ${path.split(/[\\/]/).pop()}`
+    if (path) exportNotice.value = `저장했습니다: ${splitPath(path).name}`
   } catch (e) {
     exportError.value = '엑셀로 내보내지 못했습니다: ' + String(e)
   } finally {

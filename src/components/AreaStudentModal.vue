@@ -1,15 +1,12 @@
 ﻿<script setup>
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {Download, FileSpreadsheet, GraduationCap, Users} from '@lucide/vue'
-import {Workbook} from 'exceljs'
-import {save} from '@tauri-apps/plugin-dialog'
 import BaseModal from './BaseModal.vue'
 import UiCheck from './ui/UiCheck.vue'
 import {useFileStore} from '../stores/file.js'
 import {useStudentStore} from '../stores/student.js'
-import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {parseCsv} from '../services/spreadsheet'
+import {saveSampleRoster} from '../services/sampleRoster'
 import {useSheetFile} from '../composables/useSheetFile'
 import {formatExcluded, rosterFromFile} from '../services/roster'
 
@@ -106,7 +103,6 @@ function submit() {
 
 // ── 엑셀 뷰 ──────────────────────────────────────────────
 const fileInputRef = ref(null)
-const dragging = ref(false)
 const excelError = ref('')
 const excelStatus = ref(null) // { selected, summary, excludedText } | null
 
@@ -121,44 +117,9 @@ function backToList() {
   excelError.value = ''
 }
 
-function onDragOver(e) { e.preventDefault(); dragging.value = true }
-function onDragLeave() { dragging.value = false }
-function onDrop(e) {
-  e.preventDefault()
-  dragging.value = false
-  const file = e.dataTransfer.files[0]
-  if (file) processFile(file)
-}
-function onFileChange(e) {
-  const file = e.target.files[0]
-  if (file) processFile(file)
-  e.target.value = ''
-}
-
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 async function downloadSample() {
   try {
-    const path = await save({
-      title: '샘플 파일 저장',
-      defaultPath: '예시_학생_명렬표.xlsx',
-      filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
-    })
-    if (!path) return
-    const csvRows = parseCsv(SAMPLE_CSV)
-    const workbook = new Workbook()
-    const worksheet = workbook.addWorksheet('예시')
-    for (const row of csvRows) worksheet.addRow(row)
-    const buffer = await workbook.xlsx.writeBuffer()
-    await fileStore.writeBytesFile(path, bufferToBase64(buffer))
+    await saveSampleRoster(fileStore.writeBytesFile)
   } catch (e) {
     excelError.value = '샘플 파일 저장 실패: ' + String(e)
   }
@@ -166,7 +127,7 @@ async function downloadSample() {
 
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113). 이 모달은 처리하면서 바로
 // DB에 저장하므로, 읽는 중 두 번째 파일을 받으면 두 명단이 섞여 저장된다 — 받지 않는다.
-const {reading: parsing, readFile: processFile} = useSheetFile({
+const {reading: parsing, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
   onStart: () => { excelError.value = '' },
   onError: (message) => { excelError.value = message },
   onTable: async ({rows: fileRows, firstRow}) => {

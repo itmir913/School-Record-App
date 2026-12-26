@@ -7,6 +7,8 @@ import {useFileStore} from '../stores/file.js'
 import {useConfigStore} from '../stores/configStore.js'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
+import {bufferToBase64} from '../services/spreadsheet'
+import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import {Loader2, Upload} from '@lucide/vue'
@@ -108,18 +110,6 @@ function resetWizard() {
   isNavigating.value = false
 }
 
-// ── 유틸 ──────────────────────────────────────────────────────
-
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 // ── 내보내기 실행 ─────────────────────────────────────────────
 
 function normalizeContent(text) {
@@ -200,7 +190,7 @@ async function doExport() {
     await fileStore.writeBytesFile(filePath, data)
 
     exportResult.value = {
-      fileName: filePath.split(/[\\/]/).pop(),
+      fileName: splitPath(filePath).name,
       filePath,
       rowCount: rows.length,
     }

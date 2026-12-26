@@ -2,11 +2,11 @@
 import {computed, ref} from 'vue'
 import {AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload} from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
-import {Workbook} from 'exceljs'
 import {useStudentStore} from '../stores/student.js'
 import {useFileStore} from '../stores/file.js'
 import {describeBulkResult} from '../utils/bulkImportResult'
-import {isBlankRow, parseCsv} from '../services/spreadsheet'
+import {isBlankRow} from '../services/spreadsheet'
+import {saveSampleRoster} from '../services/sampleRoster'
 import {useSheetFile} from '../composables/useSheetFile'
 import {
   buildRoster,
@@ -19,15 +19,12 @@ import {
   rosterPreviewCells,
   unusedRosterFields,
 } from '../services/roster'
-import {save} from '@tauri-apps/plugin-dialog'
-import {SAMPLE_CSV} from '../data/sampleStudentCsv.ts'
 
 const emit = defineEmits(['close', 'imported'])
 
 const studentStore = useStudentStore()
 const fileStore = useFileStore()
 
-const dragging = ref(false)
 const fileName = ref('')
 const parseError = ref('')
 const importing = ref(false)
@@ -79,62 +76,16 @@ const livePreviewRows = computed(() => {
       .map(({row, n}) => ({_row: n, ...rosterPreviewCells(row, colMap.value)}))
 })
 
-function bufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
-
 async function downloadSample() {
   try {
-    const path = await save({
-      title: '샘플 파일 저장',
-      defaultPath: '예시_학생_명렬표.xlsx',
-      filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
-    })
-    if (!path) return
-    const csvRows = parseCsv(SAMPLE_CSV)
-    const workbook = new Workbook()
-    const worksheet = workbook.addWorksheet('예시')
-    for (const row of csvRows) {
-      worksheet.addRow(row)
-    }
-    const buffer = await workbook.xlsx.writeBuffer()
-    const data = bufferToBase64(buffer)
-    await fileStore.writeBytesFile(path, data)
+    await saveSampleRoster(fileStore.writeBytesFile)
   } catch (e) {
     parseError.value = '샘플 파일 저장 실패: ' + String(e)
   }
 }
 
-function onDragOver(e) {
-  e.preventDefault()
-  dragging.value = true
-}
-
-function onDragLeave() {
-  dragging.value = false
-}
-
-function onDrop(e) {
-  e.preventDefault()
-  dragging.value = false
-  const file = e.dataTransfer.files[0]
-  if (file) processFile(file)
-}
-
-function onFileChange(e) {
-  const file = e.target.files[0]
-  if (file) processFile(file)
-  e.target.value = ''
-}
-
 // 파일 읽기·읽는 중 막기·오류 문구는 공용 경로가 맡는다(#113).
-const {reading, readFile: processFile} = useSheetFile({
+const {reading, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
   onStart: (file) => {
     fileName.value = file.name
     parseError.value = ''

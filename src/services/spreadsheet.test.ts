@@ -1,7 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import { Workbook } from 'exceljs'
 import * as XLSX from 'xlsx'
-import { cellValue, decodeCsvBytes, isBlankRow, loadXlsxRows, parseCsv, readSheet, sheetJsRows } from './spreadsheet'
+import { bufferToBase64, cellValue, decodeCsvBytes, isBlankRow, loadXlsxRows, parseCsv, readSheet, sheetJsRows } from './spreadsheet'
+
+describe('bufferToBase64', () => {
+  const expected = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+
+  it('빈 버퍼는 빈 문자열이다', () => {
+    expect(bufferToBase64(new ArrayBuffer(0))).toBe('')
+  })
+
+  it.each([8191, 8192, 8193])('청크 경계 %i바이트', (size) => {
+    const bytes = Uint8Array.from({length: size}, (_, i) => i % 256)
+    expect(bufferToBase64(bytes.buffer)).toBe(expected(bytes))
+  })
+
+  it('0x00·0xFF가 섞인 큰 버퍼', () => {
+    const bytes = Uint8Array.from({length: 300_000}, (_, i) => (i % 3 === 0 ? 0x00 : i % 3 === 1 ? 0xff : i % 256))
+    expect(bufferToBase64(bytes.buffer)).toBe(expected(bytes))
+  })
+})
 
 describe('parseCsv', () => {
   it('쉼표로 나누고 행 단위로 모은다', () => {

@@ -2,6 +2,7 @@
 import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {useReplaceRuleStore} from '../stores/replaceRule'
 import {useAreaStore} from '../stores/area'
+import {splitPath} from '../utils/pathLabel'
 import DiffView from '../components/DiffView.vue'
 import {
   Check,
@@ -44,7 +45,7 @@ async function exportRules() {
   exportMsg.value = null
   try {
     const path = await exportReplaceRules(ruleStore.rules, fileStore.writeBytesFile)
-    if (path) exportMsg.value = {ok: true, text: `치환 규칙 ${ruleStore.rules.length}개를 내보냈습니다 — ${path.split(/[\\/]/).pop()}`}
+    if (path) exportMsg.value = {ok: true, text: `치환 규칙 ${ruleStore.rules.length}개를 내보냈습니다 — ${splitPath(path).name}`}
   } catch (e) {
     exportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
   }

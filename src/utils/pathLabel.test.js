@@ -16,6 +16,21 @@ describe('splitPath', () => {
   })
 })
 
+describe('splitPath — 파일 이름', () => {
+  it.each([
+    ['C:\\a\\b.xlsx', 'b.xlsx'],
+    ['/a/b.xlsx', 'b.xlsx'],
+    ['C:\\a/b\\c/d.db', 'd.db'],
+    ['C:/a\\b.db', 'b.db'],
+    ['b.db', 'b.db'],
+    ['C:\\a\\', ''],
+    ['/a/', ''],
+    ['', ''],
+  ])('%j → %j', (path, name) => {
+    expect(splitPath(path).name).toBe(name)
+  })
+})
+
 describe('shortenDir', () => {
   it('들어가면 그대로 둔다', () => {
     expect(shortenDir('C:\\a\\b', within(20))).toBe('C:\\a\\b')
