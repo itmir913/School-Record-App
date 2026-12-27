@@ -106,6 +106,7 @@ function goNext() { if (step.value < 3) step.value++ }
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 가져올 파일 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 선택하거나 드래그하세요. 여러 파일을 한 번에 선택할 수 있으며, 파일 하나마다 영역과 활동이 하나씩 만들어집니다. 기록 내용이 없는 파일도 가져올 수 있습니다.</p>
 
+        <!-- 가져오기 Step 1과 같은 놓는 칸(구현 때 공용 클래스로 뺀다) -->
         <button
             type="button"
             class="w-full bg-transparent border border-dashed border-line-2 hover:border-blue rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2"
@@ -115,21 +116,21 @@ function goNext() { if (step.value < 3) step.value++ }
           <span class="text-base text-ink-4">나이스 엑셀(XLSX) 지원</span>
         </button>
 
-        <p class="text-base font-semibold text-ink m-0 mt-8 mb-3">선택한 파일 {{ files.length + badFiles.length }}개</p>
-        <ul class="list-none m-0 p-0 border border-line rounded-card overflow-hidden">
-          <li v-for="f in badFiles" :key="f.key" class="flex items-center gap-4 px-4 py-3 border-b border-line-soft last:border-b-0 qs-bad">
-            <AlertTriangle :size="20" class="text-red shrink-0"/>
-            <div class="flex flex-col min-w-0 flex-1 gap-0.5">
-              <span class="text-base text-ink truncate">{{ f.file }}</span>
+        <p class="text-base text-ink-5 m-0 mt-6 mb-3">선택한 파일 {{ files.length + badFiles.length }}개</p>
+        <ul class="list-none m-0 p-0 border border-line rounded-btn overflow-hidden">
+          <li v-for="f in badFiles" :key="f.key" data-bad class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 bg-red/[7%]">
+            <AlertTriangle :size="16" class="text-red shrink-0"/>
+            <div class="flex flex-col min-w-0 flex-1">
+              <span class="text-base text-ink-2 truncate">{{ f.file }}</span>
               <span class="text-base text-red">{{ f.error }} 목록에서 제거해 주세요.</span>
             </div>
             <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeBad(f.key)"><X :size="16"/></button>
           </li>
-          <li v-for="f in files" :key="f.key" class="flex items-center gap-4 px-4 py-3 border-b border-line-soft last:border-b-0">
-            <FileSpreadsheet :size="20" class="text-ink-5 shrink-0"/>
-            <div class="flex flex-col min-w-0 flex-1 gap-0.5">
-              <span class="text-base text-ink truncate">{{ f.file }}</span>
-              <span class="text-base text-ink-4 truncate">{{ f.form }} · 학생 {{ f.assigned }}명 · {{ hasRecords(f) ? `기록 ${f.records.new + f.records.changed + f.records.same}건` : '기록 내용 없음' }}</span>
+          <li v-for="f in files" :key="f.key" class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0">
+            <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
+            <div class="flex flex-col min-w-0 flex-1">
+              <span class="text-base text-ink-2 truncate">{{ f.file }}</span>
+              <span class="text-base text-ink-5 truncate">{{ f.form }} · 학생 {{ f.assigned }}명 · {{ hasRecords(f) ? `기록 ${f.records.new + f.records.changed + f.records.same}건` : '기록 내용 없음' }}</span>
             </div>
             <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeFile(f.key)"><X :size="16"/></button>
           </li>
@@ -141,98 +142,115 @@ function goNext() { if (step.value < 3) step.value++ }
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 변경사항 확인</h3>
         <p class="text-base text-ink-4 m-0 mb-6">기존 데이터와 비교하여 만들어질 영역과 변경될 기록을 확인하세요. 영역 이름과 바이트 수 제한은 여기서 바꿀 수 있습니다.</p>
 
-        <div class="qs-overview">
-          <div class="qs-stat"><span class="text-base text-ink-4">새로 만들 영역</span><span class="text-lg font-semibold text-ink">{{ totals.areas }}개</span></div>
-          <div class="qs-stat"><span class="text-base text-ink-4">새로 만들 활동</span><span class="text-lg font-semibold text-ink">{{ totals.newAct }}개</span></div>
-          <div class="qs-stat"><span class="text-base text-ink-4">배정할 학생</span><span class="text-lg font-semibold text-ink">{{ DISTINCT.students }}명(신규 {{ DISTINCT.newStudents }}명)</span></div>
-          <div class="qs-stat"><span class="text-base text-ink-4">가져올 기록</span><span class="text-lg font-semibold text-ink">{{ totals.saved }}건</span></div>
+        <!-- 요약: 가져오기 Step 6·내보내기 Step 3과 같은 상세 표 -->
+        <div class="border border-line rounded-btn overflow-hidden mb-6">
+          <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+            <span class="text-base text-ink-5">새로 만들 영역</span>
+            <span class="text-base text-ink-2">{{ totals.areas }}개</span>
+          </div>
+          <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+            <span class="text-base text-ink-5">새로 만들 활동</span>
+            <span class="text-base text-ink-2">{{ totals.newAct }}개</span>
+          </div>
+          <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+            <span class="text-base text-ink-5">배정할 학생</span>
+            <span class="text-base text-ink-2">{{ DISTINCT.students }}명(신규 {{ DISTINCT.newStudents }}명)</span>
+          </div>
+          <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+            <span class="text-base text-ink-5">가져올 기록</span>
+            <span class="text-base text-ink-2">{{ totals.saved }}건</span>
+          </div>
         </div>
 
-        <p v-if="blockers" role="alert" class="msg-error mt-4 mb-0">고쳐야 하는 파일이 {{ blockers }}개 있습니다. 빨간 표시를 확인하세요.</p>
+        <p v-if="blockers" role="alert" class="msg-error m-0 mb-6">고쳐야 하는 파일이 {{ blockers }}개 있습니다. 빨간 표시를 확인하세요.</p>
 
-        <div class="flex flex-col gap-4 mt-6">
-          <article v-for="f in files" :key="f.key" class="qs-card" :class="conflict(f) ? 'is-error' : ''">
-            <div class="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-surface">
-              <span class="flex items-center gap-2 min-w-0 text-base text-ink-3">
-                <FileSpreadsheet :size="16" class="shrink-0"/><span class="truncate">{{ f.file }}</span>
-              </span>
+        <div class="flex flex-col gap-3">
+          <article v-for="f in files" :key="f.key" class="border rounded-btn overflow-hidden" :class="conflict(f) ? 'border-red-edge' : 'border-line'">
+            <div class="flex items-center gap-3 py-3 px-4 border-b border-line bg-surface">
+              <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
+              <span class="text-base text-ink-2 font-semibold truncate flex-1">{{ f.file }}</span>
+              <button v-if="f.samples.length" type="button" class="btn-secondary" :aria-expanded="openKey === f.key" @click="toggle(f)">
+                {{ openKey === f.key ? '접기' : '확인할 항목 보기' }}
+                <ChevronUp v-if="openKey === f.key" :size="16"/><ChevronDown v-else :size="16"/>
+              </button>
               <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeFile(f.key)"><X :size="16"/></button>
             </div>
 
-            <div class="px-4 py-4 flex flex-col gap-3">
-              <div class="qs-grid">
-                <label class="text-base text-ink-4" :for="`qs-area-${f.key}`">영역</label>
+            <!-- 칸은 상세 표와 같은 행: 머리글 140px, py-3 px-4, 가는 구분선 -->
+            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+              <!-- 입력칸(40px)의 가운데에 맞춘다. 오류 줄이 붙어도 머리글은 입력칸 옆에 머문다. -->
+              <label class="text-base text-ink-5 py-2" :for="`qs-area-${f.key}`">영역</label>
+              <div class="flex flex-col gap-2">
                 <div class="flex items-center gap-3">
                   <input :id="`qs-area-${f.key}`" v-model="f.area" class="ui-input flex-1">
-                  <label class="text-base text-ink-4 shrink-0" :for="`qs-bytes-${f.key}`">바이트 수 제한</label>
-                  <input :id="`qs-bytes-${f.key}`" v-model.number="f.bytes" type="number" min="1" class="ui-input qs-bytes">
+                  <label class="text-base text-ink-5 shrink-0" :for="`qs-bytes-${f.key}`">바이트 수 제한</label>
+                  <input :id="`qs-bytes-${f.key}`" v-model.number="f.bytes" type="number" min="1" class="ui-input w-28">
                 </div>
-
-                <span v-if="conflict(f)"/>
-                <div v-if="conflict(f)" class="flex items-center gap-2 text-base text-red">
-                  <AlertTriangle :size="16" class="shrink-0"/><span>{{ conflict(f) }}</span>
-                </div>
-
-                <span class="text-base text-ink-4">활동</span>
-                <div class="flex items-center gap-2 text-base text-ink-2">
-                  <span class="badge" :class="f.activityExists ? 'badge--blue' : 'badge--green'">{{ f.activityExists ? '기존' : '신규' }}</span>
-                  <span>{{ f.activity }}</span>
-                </div>
-
-                <span class="text-base text-ink-4 qs-top">학생</span>
-                <div class="flex flex-col gap-1 text-base text-ink-2">
-                  <span><span class="font-semibold">{{ f.assigned }}명 배정</span> · {{ f.classes }}<template v-if="f.newStudents"> · 신규 학생 {{ f.newStudents }}명</template></span>
-                  <span v-for="r in f.renamed" :key="r.who" class="flex items-center gap-2 text-amber">
-                    <AlertTriangle :size="16" class="shrink-0"/>
-                    <span>{{ r.who }} 이름 변경: <span class="line-through">{{ r.prev }}</span> → {{ r.name }}</span>
-                  </span>
-                </div>
-
-                <span class="text-base text-ink-4" :class="!hasRecords(f) ? '' : f.samples.length ? 'qs-top qs-top--btn' : 'qs-top qs-top--badge'">기록</span>
-                <div v-if="!hasRecords(f)" class="text-base text-ink-4">기록 내용이 없는 파일입니다. 영역과 활동만 만들고 학생을 배정합니다.</div>
-                <div v-else class="flex flex-col gap-1">
-                  <div class="flex flex-wrap items-center gap-2 text-base text-ink-2">
-                    <span v-if="f.records.changed" class="badge badge--amber tabular-nums">변경 {{ f.records.changed }}건</span>
-                    <span v-if="f.records.new" class="badge badge--green tabular-nums">신규 {{ f.records.new }}건</span>
-                    <span v-if="f.records.same" class="badge tabular-nums">동일 {{ f.records.same }}건</span>
-                    <span v-if="f.records.blank" class="text-ink-4"><template v-if="f.records.changed + f.records.new + f.records.same">· </template>빈 칸 {{ f.records.blank }}건은 건너뜁니다.</span>
-                    <button v-if="f.samples.length" type="button" class="btn-secondary ml-auto" :aria-expanded="openKey === f.key" @click="toggle(f)">
-                      {{ openKey === f.key ? '접기' : '확인할 항목 보기' }}
-                      <ChevronUp v-if="openKey === f.key" :size="16"/><ChevronDown v-else :size="16"/>
-                    </button>
-                  </div>
-                  <span v-if="f.records.over" class="flex items-center gap-2 text-base text-amber">
-                    <AlertTriangle :size="16" class="shrink-0"/>
-                    <span>이 중 {{ f.records.over }}건은 바이트 수 제한({{ f.bytes }} B)을 넘습니다. 그대로 가져옵니다.</span>
-                  </span>
-                </div>
+                <span v-if="conflict(f)" class="flex items-center gap-2 text-base text-red">
+                  <AlertTriangle :size="16" class="shrink-0"/>{{ conflict(f) }}
+                </span>
               </div>
+            </div>
 
-              <p v-if="f.excluded" class="flex items-center gap-2 text-base text-amber m-0">
-                <AlertTriangle :size="16" class="shrink-0"/>
-                <span>제외한 행: {{ f.excluded }}. 이 행들은 가져오지 않습니다.</span>
-              </p>
+            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+              <span class="text-base text-ink-5">활동</span>
+              <span class="flex items-center gap-2 text-base text-ink-2">
+                <span class="badge" :class="f.activityExists ? 'badge--blue' : 'badge--green'">{{ f.activityExists ? '기존' : '신규' }}</span>{{ f.activity }}
+              </span>
+            </div>
 
-              <div v-if="openKey === f.key" class="flex flex-col gap-3 mt-1">
-                <div v-for="r in f.samples" :key="r.who" class="rounded-btn overflow-hidden border border-line-2">
-                  <div class="flex flex-wrap items-center gap-3 py-2.5 px-3 border-b border-line bg-surface">
-                    <span class="text-base text-ink-2 font-semibold">{{ r.who }}</span>
-                    <span class="flex-1"/>
-                    <span class="badge" :class="KIND[r.kind].cls">{{ KIND[r.kind].label }}</span>
-                    <span v-if="r.bytes > f.bytes" class="badge badge--amber">바이트 초과</span>
-                    <span class="text-base tabular-nums" :class="r.bytes > f.bytes ? 'text-amber' : 'text-ink-4'">{{ r.bytes }} / {{ f.bytes }} B</span>
+            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+              <span class="text-base text-ink-5">학생</span>
+              <div class="flex flex-col gap-1 text-base text-ink-2">
+                <span><span class="font-semibold">{{ f.assigned }}명 배정</span> · {{ f.classes }}<template v-if="f.newStudents"> · 신규 학생 {{ f.newStudents }}명</template></span>
+                <span v-for="r in f.renamed" :key="r.who" class="flex items-center gap-2 text-amber">
+                  <AlertTriangle :size="16" class="shrink-0"/>{{ r.who }} 이름 변경: <span class="line-through">{{ r.prev }}</span> → {{ r.name }}
+                </span>
+              </div>
+            </div>
+
+            <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+              <span class="text-base text-ink-5">기록</span>
+              <span v-if="!hasRecords(f)" class="text-base text-ink-5">기록 내용이 없는 파일입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
+              <div v-else class="flex flex-col gap-1">
+                <div class="flex flex-wrap items-center gap-2 text-base">
+                  <span v-if="f.records.changed" class="badge badge--amber tabular-nums">변경 {{ f.records.changed }}건</span>
+                  <span v-if="f.records.new" class="badge badge--green tabular-nums">신규 {{ f.records.new }}건</span>
+                  <span v-if="f.records.same" class="badge tabular-nums">동일 {{ f.records.same }}건</span>
+                  <span v-if="f.records.blank" class="text-ink-5"><template v-if="f.records.changed + f.records.new + f.records.same">· </template>빈 칸 {{ f.records.blank }}건은 건너뜁니다.</span>
+                </div>
+                <span v-if="f.records.over" class="flex items-center gap-2 text-base text-amber">
+                  <AlertTriangle :size="16" class="shrink-0"/>이 중 {{ f.records.over }}건은 바이트 수 제한({{ f.bytes }} B)을 넘습니다. 그대로 가져옵니다.
+                </span>
+              </div>
+            </div>
+
+            <div v-if="f.excluded" class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+              <span class="text-base text-ink-5">제외한 행</span>
+              <span class="flex items-center gap-2 text-base text-amber">
+                <AlertTriangle :size="16" class="shrink-0"/>{{ f.excluded }}. 이 행들은 가져오지 않습니다.
+              </span>
+            </div>
+
+            <!-- 펼친 항목: 가져오기 Step 5와 같은 모양 -->
+            <div v-if="openKey === f.key" class="flex flex-col gap-3 py-3 px-4">
+              <div v-for="r in f.samples" :key="r.who" class="rounded-btn overflow-hidden border border-line bg-surface">
+                <div class="flex items-center gap-3 py-3 px-3 border-b border-line">
+                  <span class="text-base text-ink-2 font-semibold flex-1">{{ r.who }}</span>
+                  <span class="badge" :class="KIND[r.kind].cls">{{ KIND[r.kind].label }}</span>
+                  <span v-if="r.bytes > f.bytes" class="badge badge--amber">바이트 초과</span>
+                  <span class="text-base tabular-nums" :class="r.bytes > f.bytes ? 'text-amber' : 'text-ink-5'">{{ r.bytes }} / {{ f.bytes }} B</span>
+                </div>
+                <div class="grid grid-cols-2">
+                  <div class="py-3 px-3">
+                    <div class="text-base font-semibold text-ink-5 mb-1.5">기존</div>
+                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
+                      <span v-if="!r.before" class="text-ink-5">(없음)</span><template v-else>{{ r.before }}</template>
+                    </div>
                   </div>
-                  <div class="grid grid-cols-2">
-                    <div class="py-3 px-3">
-                      <div class="text-base font-semibold text-ink-5 mb-1">기존</div>
-                      <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
-                        <span v-if="!r.before" class="text-ink-5">(없음)</span><template v-else>{{ r.before }}</template>
-                      </div>
-                    </div>
-                    <div class="py-3 px-3 border-l border-line">
-                      <div class="text-base font-semibold text-ink-5 mb-1">변경 후</div>
-                      <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">{{ r.after }}</div>
-                    </div>
+                  <div class="py-3 px-3 border-l border-line">
+                    <div class="text-base font-semibold text-ink-5 mb-1.5">변경 후</div>
+                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">{{ r.after }}</div>
                   </div>
                 </div>
               </div>
@@ -240,10 +258,10 @@ function goNext() { if (step.value < 3) step.value++ }
           </article>
         </div>
 
-        <p class="text-base text-ink-4 m-0 mt-5">변경되는 기록은 가져오기 전 상태가 히스토리에 저장됩니다. 학생 배정 취소는 '영역' 탭, 활동 추가는 '활동' 탭에서 하세요.</p>
+        <p class="text-base text-ink-5 m-0 mt-6">변경되는 기록은 가져오기 전 상태가 히스토리에 저장됩니다. 학생 배정 취소는 '영역' 탭, 활동 추가는 '활동' 탭에서 하세요.</p>
       </div>
 
-      <!-- ── Step 3. 완료 ────────────────────────────────── -->
+      <!-- ── Step 3. 완료: 가져오기 완료 화면과 같은 모양 ─── -->
       <div v-else class="flex flex-col items-center gap-4 py-12">
         <div class="text-[40px] text-green">✓</div>
         <p class="text-xl font-semibold text-ink m-0">가져오기 완료</p>
@@ -262,18 +280,3 @@ function goNext() { if (step.value < 3) step.value++ }
     </WizardLayout>
   </div>
 </template>
-
-<style scoped>
-/* 범위 지정 스타일에서는 @apply가 Tailwind 유틸을 모른다(@reference 없음). 평범한 CSS로 쓴다. */
-.qs-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; }
-.qs-stat { display: flex; flex-direction: column; gap: 0.25rem; border: 1px solid var(--c-line); border-radius: var(--radius-card); padding: 0.75rem 1rem; }
-.qs-card { border: 1px solid var(--c-line); border-radius: var(--radius-card); overflow: clip; }
-.qs-card.is-error { border-color: var(--c-red); }
-.qs-bad { background-color: color-mix(in srgb, var(--c-red) 5%, transparent); }
-.qs-grid { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; column-gap: 1rem; row-gap: 0.75rem; }
-/* 두 줄짜리 칸의 머리글은 첫 줄에 맞춘다. 첫 줄에 단추(40px)나 배지가 있으면 그만큼 내린다. */
-.qs-top { align-self: start; }
-.qs-top--btn { padding-top: 0.5rem; }
-.qs-top--badge { padding-top: 0.125rem; }
-.qs-bytes { width: 7rem; }
-</style>
