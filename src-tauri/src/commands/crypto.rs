@@ -2,7 +2,8 @@ use crate::commands::config::{get_config_impl, set_config_impl};
 use crate::db::with_transaction;
 use crate::crypto::{decrypt, derive_key, encrypt, generate_salt, maybe_decrypt, maybe_encrypt};
 use crate::state::{
-    clear_crypto_state, current_crypto_key, set_crypto_state, CryptoStateHandle, DbPathState,
+    clear_crypto_state, current_crypto_key, current_crypto_material, set_crypto_state,
+    CryptoStateHandle, DbPathState,
     DbState,
 };
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -291,9 +292,19 @@ pub(crate) fn resolve_data_key_unchecked(
         return Ok(None);
     }
 
-    current_crypto_key(crypto)?
-        .map(Some)
-        .ok_or_else(|| "암호화가 잠금 상태입니다.".to_string())
+    let (key, held_salt) = current_crypto_material(crypto)?
+        .ok_or_else(|| "암호화가 잠금 상태입니다.".to_string())?;
+
+    // **모든 데이터 키 조회가 거치는 단 하나의 관문이다.** 키를 만든 salt가 파일의 지금 salt와
+    // 다르면 그 키로 쓴 행은 어디서도 복호화되지 않는다. 다른 곳(다른 창, 잠금이 동작하지 않는
+    // 저장소)에서 비밀번호가 바뀐 경우, 또는 이 창의 비밀번호 변경이 커밋된 뒤 키 적용이 실패한
+    // 경우다. 확인이 쓰기 트랜잭션 밖이라 막는 것이 아니라 좁힌다 — 주된 방어는 독점 잠금이다.
+    // 호출부에서 따로 확인하지 말 것. 상태 조회(`get_encryption_status_impl`)는 표시용이라 비교하지 않는다.
+    let (file_salt, _) = encryption_material(conn)?;
+    if file_salt != held_salt {
+        return Err("파일의 비밀번호가 바뀌었습니다. 파일을 다시 열어 주세요.".to_string());
+    }
+    Ok(Some(key))
 }
 
 /// 마이그레이션이 끝난 파일인지 확인한다.
@@ -339,6 +350,8 @@ pub(crate) fn get_encryption_status_impl(
     crypto: &CryptoStateHandle,
 ) -> Result<EncryptionStatus, String> {
     let enabled = is_encryption_enabled(conn)?;
+    // 표시용이라 salt를 비교하지 않는다. salt가 낡은 키도 `unlocked`로 보고하지만, 데이터를 읽고 쓰는
+    // 길은 `resolve_data_key_unchecked`의 salt 확인이 막는다.
     let unlocked = enabled && current_crypto_key(crypto)?.is_some();
     Ok(EncryptionStatus {
         enabled,
@@ -359,7 +372,7 @@ pub(crate) fn unlock_encryption_impl(
         &verify_token,
         "비밀번호가 올바르지 않습니다.",
     )?;
-    set_crypto_state(crypto, key)
+    set_crypto_state(crypto, key, &salt)
 }
 
 /// 암호화 전후 복구용 백업. 만든 경로를 반환한다.
@@ -461,8 +474,13 @@ pub(crate) fn post_commit_warnings(
 }
 
 /// 커밋 뒤 새 키를 이번 실행의 메모리에 올린다. 실패해도 파일은 이미 새 비밀번호로 바뀌었다.
-fn apply_new_key(crypto: &CryptoStateHandle, key: [u8; 32], what: &str) -> Result<(), String> {
-    set_crypto_state(crypto, key).map_err(|e| {
+fn apply_new_key(
+    crypto: &CryptoStateHandle,
+    key: [u8; 32],
+    salt: &[u8],
+    what: &str,
+) -> Result<(), String> {
+    set_crypto_state(crypto, key, salt).map_err(|e| {
         format!(
             "{what}는 완료했지만 이번 실행에 새 키를 적용하지 못했습니다. 새 비밀번호로 잠금을 해제해주세요. ({e})"
         )
@@ -615,7 +633,7 @@ pub(crate) fn enable_encryption_impl(
 
     // 여기부터는 커밋이 끝났다. 실패는 작업 실패가 아니라 경고다.
     Ok(post_commit_warnings([
-        apply_new_key(crypto, key, "암호화"),
+        apply_new_key(crypto, key, &salt, "암호화"),
         remove_backup_after_success(&backup, "암호화"),
         purge_and_clear_pending(conn, "암호화"),
     ]))
@@ -685,7 +703,7 @@ pub(crate) fn change_encryption_password_impl(
     // 옛 키로 암호화된 페이지가 freelist에 남는다. 비밀번호를 바꾼 이유가 유출이라면
     // 그 잔재도 지워야 변경이 의미를 갖는다.
     Ok(post_commit_warnings([
-        apply_new_key(crypto, new_key, "비밀번호 변경"),
+        apply_new_key(crypto, new_key, &new_salt, "비밀번호 변경"),
         remove_backup_after_success(&backup, "비밀번호 변경"),
         purge_and_clear_pending(conn, "비밀번호 변경"),
     ]))

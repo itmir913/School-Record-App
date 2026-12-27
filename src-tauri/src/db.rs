@@ -230,16 +230,62 @@ pub fn migrate(
 
 // ── 공개 API ─────────────────────────────────────────────────
 
-/// 새 DB 파일 생성 후 스키마 초기화 및 버전 기록
+/// 연결이 파일을 놓지 않게 하는 설정. 열기·만들기 모두 **첫 읽기 전에** 건다.
+///
+/// **같은 파일을 두 창에서 열지 못하게 한다(2026-12-27 감사).** 두 창이 같은 암호화 파일에 쓰면,
+/// 한쪽이 비밀번호를 바꾼 뒤 다른 쪽이 옛 키로 저장해 복호화할 수 없는 행이 생긴다.
+/// 독점 모드에서는 처음 잡은 잠금을 연결이 닫힐 때까지 놓지 않는다. 첫 읽기의 SHARED만으로
+/// 다른 쪽의 쓰기가 막히고, 이어서 빈 독점 트랜잭션(`take_exclusive_lock`)을 열면 읽기도 막힌다.
+/// OS 파일 잠금이라 프로세스가 죽으면 OS가 푼다.
+///
+/// **`journal_size_limit = 0`을 빼지 말 것.** 독점 모드에서는 커밋할 때 `-journal`을 지우지 않고
+/// 머리글만 0으로 덮어, 바뀌기 전 페이지 원본(암호화 전 평문, 옛 키의 암호문)이 그 파일에 남는다.
+/// 이 설정이 커밋·VACUUM마다 저널을 0바이트로 자른다. 연결마다 거는 설정이라 파일에 저장되지 않는다.
+///
+/// 잠금을 기다리지 않는다(`busy_timeout` 0). 기본값 5초면 두 번째 창이 매번 5초 멈춘 뒤 실패한다.
+/// 잠금을 쥔 뒤에는 다툴 상대가 없으므로 `take_exclusive_lock`이 기본값으로 되돌린다.
+fn apply_lock_pragmas(conn: &Connection) -> Result<()> {
+    conn.busy_timeout(std::time::Duration::ZERO)?;
+    conn.execute_batch("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_size_limit = 0;")
+}
+
+/// 빈 독점 트랜잭션으로 EXCLUSIVE 잠금을 잡는다. 독점 모드라 연결이 닫힐 때까지 유지된다.
+///
+/// **검사를 통과한 파일에만 부른다.** 0바이트 파일에 이것을 걸면 SQLite가 빈 DB 머리글을 써
+/// 4096바이트가 된다(실측). 거부할 파일은 1바이트도 건드리지 않는다는 `open_existing`의 약속이 깨진다.
+///
+/// rusqlite API(`&mut Connection`)로 연다. 트랜잭션 안에서 부를 수 없다는 것이 타입으로 고정되므로
+/// `transaction_bypass_tests.rs`에 예외가 필요 없다.
+fn take_exclusive_lock(conn: &mut Connection) -> Result<()> {
+    conn.transaction_with_behavior(rusqlite::TransactionBehavior::Exclusive)?
+        .commit()?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))
+}
+
+fn is_busy(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseBusy) | Some(rusqlite::ErrorCode::DatabaseLocked)
+    )
+}
+
+/// 잠금 다툼이면 `InUse`, 그 밖은 `Db`.
+fn open_err(e: rusqlite::Error) -> OpenError {
+    if is_busy(&e) { OpenError::InUse } else { OpenError::Db(e) }
+}
+
+/// 새 DB 파일 생성 후 스키마 초기화 및 버전 기록. 이 연결도 파일을 독점한다(`apply_lock_pragmas`).
 pub fn create_new(db_path: &Path) -> Result<Connection> {
     let mut conn = Connection::open(db_path)?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    apply_lock_pragmas(&conn)?;
     {
         let tx = conn.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;
     }
+    take_exclusive_lock(&mut conn)?;
     Ok(conn)
 }
 
@@ -269,9 +315,13 @@ const CORE_TABLES: &[&str] = &[
 ///
 /// **여기서 거부한 파일은 1바이트도 건드리지 않는다.** 통과시키면 그다음 단계들이
 /// 남의 DB에 `user_version`을 쓰고 그 옆에 사본까지 만든다.
+///
+/// 다른 창이 쥐고 있으면 `InUse`로 거부한다(`apply_lock_pragmas`). 잠금은 검사를 모두 통과한 뒤에만
+/// 잡는다(`take_exclusive_lock` 참고).
 pub fn open_existing(db_path: &Path) -> Result<Connection, OpenError> {
-    let conn = Connection::open(db_path).map_err(OpenError::Db)?;
+    let mut conn = Connection::open(db_path).map_err(OpenError::Db)?;
     conn.execute_batch("PRAGMA foreign_keys = ON;").map_err(OpenError::Db)?;
+    apply_lock_pragmas(&conn).map_err(open_err)?;
 
     // 조회 실패를 "테이블 없음"으로 뭉개지 않는다. 잠긴 파일을 "남의 DB"라고
     // 잘못 알리면 사용자가 멀쩡한 자기 파일을 의심하게 된다.
@@ -284,7 +334,7 @@ pub fn open_existing(db_path: &Path) -> Result<Connection, OpenError> {
                 |_| Ok(()),
             )
             .optional()
-            .map_err(OpenError::Db)?
+            .map_err(open_err)?
             .is_some();
         if !found {
             missing.push(table);
@@ -294,12 +344,13 @@ pub fn open_existing(db_path: &Path) -> Result<Connection, OpenError> {
         return Err(OpenError::NotAppDatabase { missing: missing.join(", ") });
     }
 
-    let db_version = get_version(&conn).map_err(OpenError::Db)?;
+    let db_version = get_version(&conn).map_err(open_err)?;
 
     if db_version > SCHEMA_VERSION {
         return Err(OpenError::TooNew { db_version, app_version: SCHEMA_VERSION });
     }
 
+    take_exclusive_lock(&mut conn).map_err(open_err)?;
     Ok(conn)
 }
 
@@ -312,6 +363,8 @@ pub enum OpenError {
     TooNew { db_version: u32, app_version: u32 },
     /// 이 앱이 만든 학생부 파일이 아니다
     NotAppDatabase { missing: String },
+    /// 다른 창(다른 실행)이 이 파일을 열고 있다
+    InUse,
 }
 
 impl std::fmt::Display for OpenError {
@@ -327,6 +380,11 @@ impl std::fmt::Display for OpenError {
                 f,
                 "이 프로그램에서 만든 학생부 파일이 아닙니다. \
                  다른 파일을 선택해주세요. (파일 안에 {missing} 정보가 없습니다)"
+            ),
+            OpenError::InUse => write!(
+                f,
+                "이 파일은 다른 창에서 열려 있습니다. 그 창에서 파일을 닫거나\
+                 (왼쪽 메뉴 파일 이름 옆의 ✕) 프로그램을 종료한 뒤 다시 열어 주세요."
             ),
         }
     }

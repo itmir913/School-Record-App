@@ -197,7 +197,7 @@ fn test_existing_encrypted_database_still_opens() {
     // 고정 벡터를 그대로 넣어 '이미 암호화를 켜 둔 사용자의 DB'를 만든 뒤,
     // 평소 경로(잠금 해제 → 조회)로 읽힌다는 것을 확인한다.
     let conn = setup_test_db();
-    let crypto: CryptoStateHandle = std::sync::Mutex::new(CryptoState { key: None });
+    let crypto: CryptoStateHandle = std::sync::Mutex::new(CryptoState::empty());
 
     set_config_impl(&conn, "encryption_enabled", "true").unwrap();
     set_config_impl(&conn, "encryption_pbkdf2_salt", SALT_B64).unwrap();
@@ -236,7 +236,7 @@ fn test_existing_encrypted_database_still_opens() {
 #[test]
 fn test_existing_database_rejects_wrong_password() {
     let conn = setup_test_db();
-    let crypto: CryptoStateHandle = std::sync::Mutex::new(CryptoState { key: None });
+    let crypto: CryptoStateHandle = std::sync::Mutex::new(CryptoState::empty());
     set_config_impl(&conn, "encryption_enabled", "true").unwrap();
     set_config_impl(&conn, "encryption_pbkdf2_salt", SALT_B64).unwrap();
     set_config_impl(&conn, "encryption_verify_token", VERIFY_TOKEN).unwrap();

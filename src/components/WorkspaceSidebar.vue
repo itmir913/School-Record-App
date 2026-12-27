@@ -23,7 +23,9 @@ import {
   Rocket,
   Settings,
   Users,
+  X,
 } from '@lucide/vue'
+import {useRouter} from 'vue-router'
 import {WebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {useSnapshotStore} from '../stores/snapshot.js'
@@ -36,6 +38,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:collapsed', 'select', 'snapshot-error'])
 
+const router = useRouter()
 const update = useUpdateStore()
 const snapshotStore = useSnapshotStore()
 
@@ -187,17 +190,30 @@ const navGroups = [
     <div class="flex flex-col pb-1.5 pt-0" :class="collapsed ? 'px-1' : 'px-2'">
       <div class="sidebar-divider mb-1.5 mx-1"/>
 
-      <!-- 파일 경로 버튼 -->
-      <button type="button"
-          v-if="fileName"
-          class="sb-item"
-          :class="collapsed ? 'justify-center' : ''"
-          @click="openFolder"
-          :title="filePath"
-      >
-        <FolderOpen :size="20" class="sb-icon shrink-0"/>
-        <span v-if="!collapsed" class="truncate">{{ fileName }}</span>
-      </button>
+      <!-- 파일 경로 버튼과 파일 닫기 버튼. 스냅샷 행과 같은 구조다(버튼 안 버튼 금지, 행 키 h-9). -->
+      <div v-if="fileName" class="flex items-center gap-1 h-9 shrink-0">
+        <button type="button"
+            class="sb-item flex-1 min-w-0"
+            :class="collapsed ? 'justify-center' : ''"
+            @click="openFolder"
+            :title="filePath"
+        >
+          <FolderOpen :size="20" class="sb-icon shrink-0"/>
+          <span v-if="!collapsed" class="truncate">{{ fileName }}</span>
+        </button>
+        <!-- 시작 화면으로 나간다. 파일은 시작 화면의 라우터 가드가 닫는다(잠금 해제).
+             replace인 이유: push면 기록에 작업 화면이 남아 앞으로 가기로 그 칸에 다시 갈 수 있다. -->
+        <button
+            v-if="!collapsed"
+            type="button"
+            class="btn-ghost-sm shrink-0"
+            aria-label="파일 닫기"
+            title="파일 닫기"
+            @click="router.replace('/')"
+        >
+          <X :size="18"/>
+        </button>
+      </div>
 
       <!-- 스냅샷: 화면 이동 버튼과 빠른 저장 버튼을 나란히 둔다(버튼 안 버튼 금지).
            행 키는 다른 항목과 같은 h-9라 접힘·펼침에 따라 아래가 밀리지 않는다. -->

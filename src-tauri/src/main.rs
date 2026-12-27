@@ -30,7 +30,7 @@ fn main() {
             ruleset_version: 0,
             entries: HashMap::new(),
         }))
-        .manage(CryptoStateHandle::new(CryptoState { key: None }))
+        .manage(CryptoStateHandle::new(CryptoState::empty()))
         .manage(commands::update::PendingUpdate::default())
         .setup(|app| {
             // 지난 자동 업데이트가 남긴 설치 파일을 치운다. 경로를 얻지 못해도 앱은 켠다(#120).
@@ -42,6 +42,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             new_project,
             open_project,
+            close_project,
             backup_project,
             migrate_schema,
             get_areas,

@@ -7,31 +7,92 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 pub struct DbState(pub Mutex<Option<Connection>>);
 pub struct DbPathState(pub Mutex<Option<PathBuf>>);
 
+/// 이번 실행의 메모리에 올린 데이터 키와, **그 키를 만든 salt**.
+///
+/// salt를 함께 두는 이유: 같은 파일을 다른 곳에서 비밀번호를 바꾸면 파일의 salt가 바뀐다.
+/// 이 창은 그 사실을 모른 채 옛 키로 저장하고, 그 행은 어디서도 복호화되지 않는다(2026-12-27 감사).
+/// 데이터 키 조회(`resolve_data_key_unchecked`)가 파일의 salt와 이 값을 비교해 막는다.
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct CryptoState {
     pub key: Option<[u8; 32]>,
+    pub salt: Option<Vec<u8>>,
+}
+
+impl CryptoState {
+    pub fn empty() -> Self {
+        CryptoState { key: None, salt: None }
+    }
 }
 
 pub type CryptoStateHandle = Mutex<CryptoState>;
 
+/// 키만 본다. 데이터를 읽고 쓰는 길은 이것이 아니라 `resolve_data_key_unchecked`를 거친다.
 pub fn current_crypto_key(crypto: &CryptoStateHandle) -> Result<Option<[u8; 32]>, String> {
     let guard = crypto.lock().map_err(|e| e.to_string())?;
     Ok(guard.key)
 }
 
+/// 키와 그 키를 만든 salt. salt 비교용이다.
+pub fn current_crypto_material(
+    crypto: &CryptoStateHandle,
+) -> Result<Option<([u8; 32], Vec<u8>)>, String> {
+    let guard = crypto.lock().map_err(|e| e.to_string())?;
+    Ok(match (&guard.key, &guard.salt) {
+        (Some(k), Some(s)) => Some((*k, s.clone())),
+        _ => None,
+    })
+}
+
 pub fn set_crypto_state(
     crypto: &CryptoStateHandle,
     key: [u8; 32],
+    salt: &[u8],
 ) -> Result<(), String> {
     let mut guard = crypto.lock().map_err(|e| e.to_string())?;
+    guard.zeroize();
     guard.key = Some(key);
+    guard.salt = Some(salt.to_vec());
     Ok(())
 }
 
+/// 키와 salt를 지운다.
+///
+/// **mutex가 오염돼도 지운다.** 오염은 다른 스레드가 이 락을 쥔 채 패닉했다는 표시일 뿐,
+/// 안의 키는 그대로 남아 있다. 오류만 돌려주고 빠지면 그 키가 메모리에 계속 남고, 이후 모든
+/// 열기가 같은 오류로 멈춘다. 그래서 `into_inner`로 꺼내 zeroize한 뒤 오염 표시를 지운다
+/// (값을 방금 비웠으므로 믿을 수 있는 상태다). 오염이 있었다는 사실은 이번 호출의 오류로 한 번 알린다.
 pub fn clear_crypto_state(crypto: &CryptoStateHandle) -> Result<(), String> {
-    let mut guard = crypto.lock().map_err(|e| e.to_string())?;
-    if let Some(ref mut k) = guard.key { k.zeroize(); }
-    guard.key = None;
+    let (mut guard, poisoned) = match crypto.lock() {
+        Ok(g) => (g, None),
+        Err(p) => {
+            let msg = p.to_string();
+            (p.into_inner(), Some(msg))
+        }
+    };
+    guard.zeroize();
+    drop(guard);
+    if let Some(msg) = poisoned {
+        crypto.clear_poison();
+        return Err(format!("암호화 상태 잠금이 손상돼 있어 비웠습니다: {msg}"));
+    }
+    Ok(())
+}
+
+/// 치환 캐시를 비운다. `clear_crypto_state`와 같은 이유로 오염돼도 비운다.
+pub fn clear_replace_cache(cache: &ReplaceCacheState) -> Result<(), String> {
+    let (mut guard, poisoned) = match cache.lock() {
+        Ok(g) => (g, None),
+        Err(p) => {
+            let msg = p.to_string();
+            (p.into_inner(), Some(msg))
+        }
+    };
+    guard.invalidate();
+    drop(guard);
+    if let Some(msg) = poisoned {
+        cache.clear_poison();
+        return Err(format!("치환 캐시 잠금이 손상돼 있어 비웠습니다: {msg}"));
+    }
     Ok(())
 }
 

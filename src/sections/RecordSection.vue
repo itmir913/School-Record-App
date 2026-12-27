@@ -2,6 +2,9 @@
 import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
+import {onBeforeRouteLeave} from 'vue-router'
+import {useProjectStore} from '../stores/project'
+import {createLeaveGuard} from '../composables/leaveGuard'
 import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
@@ -173,12 +176,24 @@ let unlistenClose = null
 let unmounted = false
 // 종료를 막고 경고한 적이 있는가. 두 번째 시도는 통과시켜 갇히지 않게 한다.
 let closeWarned = false
+const project = useProjectStore()
+// 시작 화면으로 떠날 때 남은 저장을 파일을 닫기 전에 끝낸다. 동작과 이유는 composables/leaveGuard.js.
+// 훅은 아래 onBeforeRouteLeave로 건다. 시작 화면의 닫기 가드보다 먼저 돌고, 오류를 던지지 않는다.
+const leaveGuard = createLeaveGuard({
+  flush: flushPendingDebounces,
+  project,
+  showError: (message) => { saveError.value = message },
+})
+// 열기 흐름이 끝나지 않았거나(닫는 중 포함) 떠나는 중이면 셀 입력을 받지 않는다. 그 사이 친 글은
+// 파일을 닫은 뒤에 저장이 나가 "DB not open"으로 실패해 잃는다.
+const cellsLocked = computed(() => !project.ready || project.leaving)
 
 // 종료 경고를 푼다. 예전에는 saveCell 성공에서만 풀려서, 한 번 실패한 뒤 영역 전환
 // flush로 전부 저장돼 정상으로 돌아와도 경고가 남았다. 그 상태의 다음 X 클릭은
 // 저장 시도조차 없이 그대로 종료돼 원래 유실 버그가 되살아났다.
 function clearCloseWarning() {
   closeWarned = false
+  leaveGuard.resetWarning()
   // 다른 셀이 아직 실패 상태면 그 진단 메시지를 지우면 안 된다.
   // "디스크 가득참"과 "DB 잠김"을 구분할 유일한 단서다.
   if (failedSaves.size === 0) saveError.value = ''
@@ -278,6 +293,9 @@ onMounted(async () => {
     saveError.value = `기록 셀을 열지 못했습니다: ${String(e)}`
   }
 })
+
+// 기록 화면을 떠날 때의 저장(leaveGuard 참고).
+onBeforeRouteLeave(leaveGuard.leave)
 
 onBeforeUnmount(() => {
   unmounted = true
@@ -433,6 +451,7 @@ function onCellInput(activityId, studentId, event) {
   // 새로 친 내용은 아직 한 번도 저장을 시도하지 않았다. 예전 실패 때문에 내려둔
   // 경고를 그대로 두면, 다음 X 클릭이 저장 시도 없이 이 내용을 버리고 종료한다.
   closeWarned = false
+  leaveGuard.resetWarning()
   const tr = event.target.closest('tr')
   if (tr) reflow.syncRow(tr)
 
@@ -1223,6 +1242,7 @@ function isNewGroup(students, index) {
                     :data-cell-key="cellKey(act.id, student.id)"
                     :aria-label="`${student.name} · ${act.name}`"
                     :value="getCellContent(act.id, student.id)"
+                    :readonly="cellsLocked"
                     @input="onCellInput(act.id, student.id, $event)"
                     rows="1"
                 />

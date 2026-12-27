@@ -82,7 +82,7 @@ fn fresh_states() -> (DbState, DbPathState, CryptoStateHandle, ReplaceCacheState
     (
         DbState(std::sync::Mutex::new(None)),
         DbPathState(std::sync::Mutex::new(None)),
-        std::sync::Mutex::new(CryptoState { key: None }),
+        std::sync::Mutex::new(CryptoState::empty()),
         std::sync::Mutex::new(ReplaceCache {
             ruleset_version: 0,
             entries: std::collections::HashMap::new(),
