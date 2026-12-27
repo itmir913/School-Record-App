@@ -39,21 +39,28 @@ const isNavigating = ref(false)
 // ── 데이터 로드 — KeepAlive로 남으므로 들어올 때마다 영역 목록을 다시 읽는다 ──────────────────────────────────────────
 
 onActivated(async () => {
+  // 지난번 오류가 다시 읽기에 성공한 뒤에도 남지 않게 먼저 비운다.
+  exportError.value = ''
+  // 미리보기·내보내기 단계에 머문 채 다른 화면에서 기록을 고쳤을 수 있다. 옛 데이터로 내보내지 않도록
+  // 돌아올 때마다 다시 읽는다(내보내기는 미리보기 데이터를 그대로 쓴다). 그사이 지워진 영역은 선택에서 뺀다.
+  // 다시 읽는 동안은 isNavigating으로 다음·내보내기 단추를 막는다 — 영역 목록을 읽는 동안도 포함한다.
+  const refresh = (step.value === 2 || step.value === 3) && !isNavigating.value
+  if (refresh) isNavigating.value = true
   try {
-    await areaStore.fetchAreas()
-  } catch (e) {
-    exportError.value = `영역 목록을 불러오지 못했습니다: ${e}`
-    return
-  }
-  // 미리보기 단계에 머문 채 다른 화면에서 기록을 고쳤을 수 있다. 옛 데이터로 내보내지 않도록
-  // 돌아올 때마다 다시 읽는다. 그사이 지워진 영역은 선택에서 뺀다.
-  if (step.value === 2 && !isNavigating.value) {
+    try {
+      await areaStore.fetchAreas()
+    } catch (e) {
+      exportError.value = `영역 목록을 불러오지 못했습니다: ${e}`
+      // 미리보기·내보내기 단계였다면 옛 데이터가 남은 채 내보낼 수 있으니 1단계로 돌린다(오류는 1단계에 뜬다).
+      if (refresh) step.value = 1
+      return
+    }
+    if (!refresh) return
     selectedAreaIds.value = selectedAreaIds.value.filter(id => areaStore.areas.some(a => a.id === id))
     if (!selectedAreaIds.value.length) {
       step.value = 1
       return
     }
-    isNavigating.value = true
     try {
       // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
       const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
@@ -62,12 +69,13 @@ onActivated(async () => {
         const t = edited.get(`${r.studentId}:${r.activityId}`)
         if (t !== undefined && r.hasContent) r.topic = t
       }
-    } catch (e) {
-      exportError.value = `데이터를 다시 불러오지 못했습니다: ${e}`
+    } catch {
+      // 다시 읽지 못하면 1단계로 돌아가기만 한다. 오류 문구는 띄우지 않는다(2026-12-27 소유자 결정) —
+      // 옛 데이터로 내보내는 길은 단계를 되돌리는 것으로 이미 막혔고, 다음 단추를 다시 누르면 그 실패는 1단계에 뜬다.
       step.value = 1
-    } finally {
-      isNavigating.value = false
     }
+  } finally {
+    if (refresh) isNavigating.value = false
   }
 })
 
@@ -151,6 +159,8 @@ async function loadSelection() {
 async function goNext() {
   if (isNavigating.value) return
   isNavigating.value = true
+  // 지난 실패 문구가 성공한 뒤 다음 단계에 남지 않게 한다.
+  exportError.value = ''
   try {
     if (step.value === 1) await loadSelection()
     step.value++
@@ -260,7 +270,7 @@ function addStudentBlock(worksheet, student, studentRows, showPreview) {
 // ── 내보내기 실행 ─────────────────────────────────────────────
 
 async function doExport() {
-  if (!students.value.length) return
+  if (!students.value.length || isNavigating.value) return
   exportError.value = ''
   exporting.value = true
 
@@ -361,8 +371,8 @@ async function doExport() {
         <!-- 영역 -->
         <section class="flex flex-col gap-3">
           <h4 class="text-base font-semibold text-ink-2 m-0">영역</h4>
-          <p role="alert" v-if="exportError && areaStore.areas.length === 0" class="msg-error m-0">{{ exportError }}</p>
-          <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
+          <p role="alert" v-if="exportError" class="msg-error m-0">{{ exportError }}</p>
+          <p v-if="!exportError && areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
           <div v-else class="grid grid-cards-220 gap-3">
             <UiChoiceCard
                 v-for="area in areaStore.areas"
@@ -539,7 +549,7 @@ async function doExport() {
 
       <!-- 마지막 단계: 하단 오른쪽 자리에 실행 단추 -->
       <template v-if="step === 3" #action>
-        <button type="button" class="btn-primary" :disabled="exporting" @click="doExport">
+        <button type="button" class="btn-primary" :disabled="exporting || isNavigating" @click="doExport">
           <Loader2 v-if="exporting" :size="16" class="animate-spin"/>
           <FileDown v-else :size="16"/>
           {{ exporting ? '내보내는 중...' : '체크리스트 내보내기' }}

@@ -406,6 +406,8 @@ function resetWizard() {
 
 onActivated(() => {
   editError.value = ''
+  // 지난번 실패 문구가 다시 읽기에 성공한 뒤에도 남지 않게 먼저 비운다.
+  loadError.value = ''
   store.fetchGroups()
   // 영역을 못 불러오면 범위 선택이 비어 "영역이 없음"과 구분되지 않는다.
   areaStore.fetchAreas().catch(e => {

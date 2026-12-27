@@ -21,9 +21,18 @@ const sim = useSimilarityStore()
 const fileStore = useFileStore()
 // 영역 목록은 처음부터 모두 불러와 보여 준다. '특정 영역'을 고르면 비활성화가 풀린다.
 const loadError = ref('')
-onActivated(() => {
-  areaStore.fetchAreas().catch(e => { loadError.value = '영역 목록을 불러오지 못했습니다: ' + String(e) })
-  activityStore.fetchActivities().catch(e => { loadError.value = '활동 목록을 불러오지 못했습니다: ' + String(e) })
+// 이 화면은 다른 화면에 다녀와도 상태가 남는다(KeepAlive). 돌아올 때마다 목록을 다시 읽고,
+// 지난 오류를 비우며, 그사이 지워졌거나 기록이 없어진 항목은 선택에서 뺀다. 빼지 않으면 보이지 않는 선택 때문에
+// 검증 시작이 켜지고, Rust가 없는 id를 걸러 '0그룹' 결과가 나온다.
+onActivated(async () => {
+  loadError.value = ''
+  const [areas, activities] = await Promise.allSettled([areaStore.fetchAreas(), activityStore.fetchActivities()])
+  const errors = []
+  if (areas.status === 'rejected') errors.push('영역 목록을 불러오지 못했습니다: ' + String(areas.reason))
+  else selectedAreaIds.value = selectedAreaIds.value.filter(id => areaStore.areas.some(a => a.id === id))
+  if (activities.status === 'rejected') errors.push('활동 목록을 불러오지 못했습니다: ' + String(activities.reason))
+  else selectedActivityIds.value = selectedActivityIds.value.filter(id => activityStore.activities.some(a => a.id === id && hasRecords(a)))
+  loadError.value = errors.join(' ')
 })
 
 // ── Step 1: 검증 단위 ─────────────────────────────────

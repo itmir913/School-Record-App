@@ -31,6 +31,9 @@ const gridData = ref(null)
 const exporting = ref(false)
 const exportResult = ref(null)
 const exportError = ref('')
+// 영역 목록 읽기 실패는 따로 둔다. exportError는 다음 단추가 지우므로, 거기 두면 2단계에 닿기 전에 사라져
+// "등록된 영역이 없습니다"로 보였다.
+const areaLoadError = ref('')
 
 // setExportCSeparator는 실패 시 되돌리고 던진다. 잡지 않으면 미처리 rejection이 되고,
 // 선택 박스만 이전 값으로 되돌아가 아무 설명 없이 무시된 것처럼 보인다.
@@ -50,7 +53,7 @@ onMounted(async () => {
   try {
     await areaStore.fetchAreas()
   } catch (e) {
-    exportError.value = `영역 목록을 불러오지 못했습니다: ${e}`
+    areaLoadError.value = `영역 목록을 불러오지 못했습니다: ${e}`
   }
 })
 
@@ -425,6 +428,8 @@ async function doExport() {
             </label>
           </div>
         </section>
+
+        <p v-if="exportError" role="alert" class="msg-error m-0 my-3">{{ exportError }}</p>
       </div>
 
       <!-- Step 2: 영역 선택 -->
@@ -432,8 +437,9 @@ async function doExport() {
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 영역(Area) 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 영역을 선택하세요.</p>
 
+        <p v-if="areaLoadError" role="alert" class="msg-error m-0 my-3">{{ areaLoadError }}</p>
         <p v-if="exportError" role="alert" class="msg-error m-0 my-3">{{ exportError }}</p>
-        <p v-else-if="areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
+        <p v-else-if="!areaLoadError && areaStore.areas.length === 0" class="text-base text-ink-5 m-0">등록된 영역이 없습니다.</p>
 
         <div v-else role="radiogroup" aria-label="내보낼 영역" class="grid grid-cards-220 gap-3">
           <UiChoiceCard

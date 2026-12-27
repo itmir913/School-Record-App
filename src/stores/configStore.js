@@ -237,14 +237,40 @@ export const useConfigStore = defineStore('config', () => {
         if (project.isOpen && project.filePath) useRecentStore().setLocked(project.filePath, status.enabled)
     }
 
-    // 열 때의 자동 재시도가 실패한 뒤, 원인을 해결하고 직접 누르는 재시도.
-    // 실패는 그대로 던져 화면이 알린다(무음 실패 금지).
-    async function retryEncryptionPurge() {
+    // 암호화 작업 뒤 상태를 다시 읽는다. 작업이 성공했든 실패했든 읽는다 — 커밋 뒤 마무리 단계에서 실패해도
+    // DB는 이미 바뀌어 있어, 갱신하지 않으면 화면이 실제와 어긋난다.
+    //
+    // 상태 조회의 실패가 작업의 결과를 덮지 않게 한다. finally 안에서 던지면 이미 커밋된 비밀번호 변경이
+    // 실패로 보여, 사용자는 옛 비밀번호가 아직 유효하다고 믿는다. 작업이 성공했으면 조회 실패를 경고 목록에
+    // 더해 돌려주고, 작업도 실패했으면 원래 오류에 덧붙여 던진다(무음 실패 금지).
+    async function withStatusRefresh(op) {
+        let result
+        let opError = null
         try {
-            await invoke('retry_encryption_purge')
-        } finally {
-            await refreshEncryptionStatus()
+            result = await op()
+        } catch (e) {
+            opError = e
         }
+        let statusWarning = null
+        try {
+            await refreshEncryptionStatus()
+        } catch (e) {
+            statusWarning = '암호화 상태를 다시 읽지 못해 화면의 표시가 실제와 다를 수 있습니다. 파일을 닫았다가 다시 열어 주세요. ' + String(e)
+        }
+        if (opError !== null) {
+            if (statusWarning === null) throw opError
+            // 화면은 String(e)로 찍는다. Error로 감싸면 '오류: Error: …'가 되므로 문자열로 던진다(invoke 오류와 같은 꼴).
+            throw (opError instanceof Error ? opError.message : String(opError)) + '\n' + statusWarning
+        }
+        const warnings = Array.isArray(result) ? [...result] : []
+        if (statusWarning !== null) warnings.push(statusWarning)
+        return warnings
+    }
+
+    // 열 때의 자동 재시도가 실패한 뒤, 원인을 해결하고 직접 누르는 재시도.
+    // 실패는 그대로 던져 화면이 알린다(무음 실패 금지). 경고 목록을 돌려준다.
+    async function retryEncryptionPurge() {
+        return withStatusRefresh(() => invoke('retry_encryption_purge'))
     }
 
     async function setRecordCellFontSize(size) {
@@ -282,31 +308,19 @@ export const useConfigStore = defineStore('config', () => {
     // 반환값은 커밋 뒤 마무리 단계의 경고 목록이다(빈 배열이면 전부 성공). 작업 자체는
     // 성공했으므로 경고는 예외가 아니라 값으로 돌려준다 — 예외로 던지면 화면이 실패로 보여
     // 사용자가 옛 비밀번호가 아직 유효하다고 믿게 된다.
+    // 셋 모두 경고 목록을 돌려준다(withStatusRefresh). 커밋 뒤 마무리 단계(백업 삭제·VACUUM)에서 실패해도
+    // DB는 이미 바뀌어 있다. 상태를 갱신하지 않으면 화면은 '비활성화됨'인데 다시 켜면 '이미 활성화
+    // 되어 있습니다' 오류가 나서 사용자가 상황을 이해할 수 없다.
     async function enableEncryption(password) {
-        try {
-            return (await invoke('enable_encryption', { password })) ?? []
-        } finally {
-            // 커밋 뒤 마무리 단계(백업 삭제·VACUUM)에서 실패해도 DB는 이미 암호화되어
-            // 있다. 갱신하지 않으면 화면은 '비활성화됨'인데 다시 켜면 '이미 활성화
-            // 되어 있습니다' 오류가 나서 사용자가 상황을 이해할 수 없다.
-            await refreshEncryptionStatus()
-        }
+        return withStatusRefresh(() => invoke('enable_encryption', { password }))
     }
 
     async function disableEncryption() {
-        try {
-            await invoke('disable_encryption')
-        } finally {
-            await refreshEncryptionStatus()
-        }
+        return withStatusRefresh(() => invoke('disable_encryption'))
     }
 
     async function changeEncryptionPassword(oldPassword, newPassword) {
-        try {
-            return (await invoke('change_encryption_password', { oldPassword, newPassword })) ?? []
-        } finally {
-            await refreshEncryptionStatus()
-        }
+        return withStatusRefresh(() => invoke('change_encryption_password', { oldPassword, newPassword }))
     }
 
     return {

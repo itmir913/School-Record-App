@@ -50,12 +50,20 @@ async function handleRetryPurge() {
   statusEncryptMessage.value = ''
   statusEncryptWarning.value = ''
   try {
-    await config.retryEncryptionPurge()
+    const warnings = await config.retryEncryptionPurge()
     statusEncryptMessage.value = '파일 정리를 완료했습니다.'
+    showFinishWarnings(warnings)
   } catch (e) {
     statusEncryptMessage.value = '오류: ' + String(e)
   } finally {
     purgeLoading.value = false
+  }
+}
+
+// 작업은 성공했지만 마무리 단계(파일 정리·상태 다시 읽기 등) 일부가 실패한 경우를 알린다.
+function showFinishWarnings(warnings) {
+  if (warnings.length > 0) {
+    statusEncryptWarning.value = '작업은 완료됐지만 마무리 단계 일부가 실패했습니다.\n' + warnings.join('\n')
   }
 }
 
@@ -85,8 +93,9 @@ async function handleDisable() {
   statusEncryptMessage.value = ''
   statusEncryptWarning.value = ''
   try {
-    await config.disableEncryption()
+    const warnings = await config.disableEncryption()
     statusEncryptMessage.value = '암호화가 비활성화되었습니다.'
+    showFinishWarnings(warnings)
   } catch (e) {
     statusEncryptMessage.value = '오류: ' + String(e)
   } finally {
@@ -107,9 +116,7 @@ async function handlePasswordSubmit(payload) {
       warnings = await config.changeEncryptionPassword(payload.oldPassword, payload.newPassword)
       statusEncryptMessage.value = '비밀번호가 변경되었습니다.'
     }
-    if (warnings.length > 0) {
-      statusEncryptWarning.value = '작업은 완료됐지만 마무리 단계 일부가 실패했습니다.\n' + warnings.join('\n')
-    }
+    showFinishWarnings(warnings)
     showPasswordModal.value = false
   } catch (e) {
     passwordError.value = String(e)

@@ -189,6 +189,47 @@ describe('암호화 켜기·비밀번호 변경 — 커밋 뒤 경고는 값으�
     expect(store.encryptionEnabled).toBe(true)
   })
 
+  it('끄기·정리 재시도도 경고 목록을 돌려준다(반환값이 없으면 빈 배열)', async () => {
+    mockInvoke({ disable_encryption: undefined, retry_encryption_purge: undefined })
+    const store = useConfigStore()
+
+    expect(await store.disableEncryption()).toEqual([])
+    expect(await store.retryEncryptionPurge()).toEqual([])
+  })
+
+  it('작업이 성공한 뒤 상태 조회만 실패하면 성공으로 두고 경고에 더한다', async () => {
+    // finally에서 던지면 이미 커밋된 비밀번호 변경이 실패로 보였다(2026-12-27 감사).
+    invokeMock.mockImplementation(async (name) => {
+      if (name === 'get_encryption_status') throw new Error('상태 조회 실패')
+      if (name === 'change_encryption_password') return ['정리 실패']
+      if (name === 'disable_encryption') return undefined
+    })
+    const store = useConfigStore()
+
+    const warnings = await store.changeEncryptionPassword('old', 'new')
+    expect(warnings[0]).toBe('정리 실패')
+    expect(warnings[1]).toContain('암호화 상태를 다시 읽지 못해')
+    expect(warnings[1]).toContain('상태 조회 실패')
+
+    const w2 = await store.disableEncryption()
+    expect(w2).toHaveLength(1)
+    expect(w2[0]).toContain('상태 조회 실패')
+  })
+
+  it('작업과 상태 조회가 모두 실패하면 원래 오류에 조회 실패를 덧붙여 던진다', async () => {
+    invokeMock.mockImplementation(async (name) => {
+      if (name === 'get_encryption_status') throw new Error('상태 조회 실패')
+      if (name === 'enable_encryption') throw '커밋 전 실패'
+    })
+    const store = useConfigStore()
+
+    const err = await store.enableEncryption('pw').catch(e => e)
+    // 화면이 String(e)로 찍으므로 'Error: '가 붙지 않게 문자열로 던진다.
+    expect(typeof err).toBe('string')
+    expect(err.startsWith('커밋 전 실패')).toBe(true)
+    expect(err).toContain('상태 조회 실패')
+  })
+
   it('비밀번호 변경이 거부돼도 상태를 다시 읽고 재throw한다', async () => {
     mockInvoke({ change_encryption_password: new Error('현재 비밀번호가 올바르지 않습니다.') })
     const store = useConfigStore()
