@@ -7,6 +7,12 @@ const props = defineProps({
   currentStep:  {type: Number,  required: true},
   canGoNext:    {type: Boolean, required: true},
   isNavigating: {type: Boolean, required: true},
+  /**
+   * 읽기·저장·내보내기가 도는 중. '이전'·'다음'과 본문 조작을 막는다(#133). 도는 사이에 고른 값이 바뀌면
+   * 결과가 화면에 적힌 것과 어긋나고, 단계를 옮기면 완료 안내가 사라진다. 완료 단계는 `step++`가 아니라 번호를 직접 넣는다.
+   * fieldset은 drop·div 클릭·Teleport를 막지 못하므로 그런 곳은 따로 막는다.
+   */
+  busy:         {type: Boolean, default: false},
   showFooter:   {type: Boolean, default: true},
   nextLabel:    {type: String,  default: '다음'},
   // 첫 단계 번호. 가져오기는 안내 단계가 'Step 0'이라 0부터 센다. currentStep도 같은 기준이다.
@@ -40,11 +46,13 @@ watch(() => props.currentStep, () => {
     </div>
 
     <div class="page-body" ref="bodyRef">
-      <slot/>
+      <fieldset :disabled="busy" class="contents">
+        <slot/>
+      </fieldset>
     </div>
 
     <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
-      <button type="button" class="btn-secondary" :disabled="currentStep === firstStep" @click="emit('prev')">
+      <button type="button" class="btn-secondary" :disabled="busy || currentStep === firstStep" @click="emit('prev')">
         <ArrowLeft :size="16"/>
         이전
       </button>
@@ -55,7 +63,7 @@ watch(() => props.currentStep, () => {
         <button
             v-if="currentStep < lastStep()"
             class="btn-primary"
-            :disabled="!canGoNext || isNavigating"
+            :disabled="busy || !canGoNext || isNavigating"
             @click="emit('next')"
         >
           {{ isNavigating ? '불러오는 중…' : nextLabel }}

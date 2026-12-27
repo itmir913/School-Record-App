@@ -449,7 +449,7 @@ async function doImport() {
     } catch (e) {
       refreshWarning.value = `가져오기는 끝났지만 활동 목록을 다시 읽지 못했습니다. 화면을 다시 열어 주세요. ${String(e)}`
     }
-    step.value++
+    step.value = 7
   } catch (e) {
     importError.value = '가져오기 실패: ' + String(e)
   } finally {
@@ -567,6 +567,7 @@ function resetAfterFileStep() {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="isNavigating"
+        :busy="isNavigating || importing || reading"
         :showFooter="!importResult"
         @prev="goPrev"
         @next="goNext"

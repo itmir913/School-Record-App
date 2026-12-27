@@ -28,6 +28,7 @@ import RuleBulkImportModal from '../components/RuleBulkImportModal.vue'
 import {REPLACE_IMPORT_SPEC} from '../data/ruleImport'
 import {exportReplaceRules, saveReplaceSample} from '../services/ruleExport'
 import {useFileStore} from '../stores/file'
+import {useLiveSelection} from '../composables/freshness'
 
 const ruleStore = useReplaceRuleStore()
 const areaStore = useAreaStore()
@@ -176,6 +177,9 @@ const selectedAreaIds = ref([])
 watch(scopeMode, () => {
   selectedAreaIds.value = []
 })
+useLiveSelection(selectedAreaIds, () => areaStore.loading || areaStore.error ? null : areaStore.areas.map(a => a.id))
+// 특정 영역을 고른 채 그 영역이 모두 지워지면 보낼 범위가 없다.
+const emptyScope = computed(() => scopeMode.value === 'specific' && selectedAreaIds.value.length === 0)
 
 // selectedAreaIds는 선택 카드가 새 배열로 바꾸지만, 제자리 변경에도 대비해 복사본을 감시한다.
 watch(() => [scopeMode.value, [...selectedAreaIds.value]], invalidatePreview)
@@ -183,7 +187,7 @@ watch(() => [scopeMode.value, [...selectedAreaIds.value]], invalidatePreview)
 // ── 위저드 네비게이션 ─────────────────────────────────────────
 
 const canGoNext = computed(() => {
-  if (step.value === 2) return !(scopeMode.value === 'specific' && selectedAreaIds.value.length === 0)
+  if (step.value === 2) return !emptyScope.value
   return true
 })
 
@@ -231,6 +235,7 @@ function scopeArgs() {
 }
 
 async function runPreview() {
+  if (emptyScope.value) return
   previewError.value = ''
   applyError.value = ''
   previewItems.value = []
@@ -261,6 +266,7 @@ const applyError = ref('')
 const isApplying = ref(false)
 
 async function runApply() {
+  if (emptyScope.value || isApplying.value) return
   applyError.value = ''
   previewError.value = ''
   isApplying.value = true
@@ -268,7 +274,7 @@ async function runApply() {
     const [st, ids] = scopeArgs()
     applyResult.value = await ruleStore.applyReplace(st, ids)
     previewItems.value = []
-    step.value++
+    step.value = 4
   } catch (e) {
     applyError.value = e?.toString() ?? '적용 실패'
   } finally {
@@ -285,6 +291,7 @@ function resetWizard() {
   showAddForm.value = false
   newRule.value = {oldText: '', newText: '', priority: 0, isRegex: false}
   addError.value = ''
+  loadError.value = ''
   scopeMode.value = 'all'
   selectedAreaIds.value = []
   invalidatePreview()
@@ -293,11 +300,16 @@ function resetWizard() {
   isApplying.value = false
 }
 
+watch(emptyScope, (empty) => {
+  if (empty && step.value === 3 && !isApplying.value && !applyResult.value) step.value = 2
+})
+
 // ── 마운트 ─────────────────────────────────────────────────
 onActivated(async () => {
   // 다른 화면에서 기록을 고쳤을 수 있다. 옛 미리보기로 적용하지 않도록 돌아올 때마다 버린다
   // (확인하지 않은 결과는 적용하지 않는다는 이 화면의 원칙). 적용 중이면 건드리지 않는다.
   if (!isApplying.value) invalidatePreview()
+  loadError.value = ''
   // fetchAreas는 실패 시 다시 던진다. 잡지 않으면 미처리 rejection이 되고,
   // 화면에는 "등록된 영역이 없습니다"만 떠 읽기 실패와 데이터 없음이 구분되지 않는다.
   try {
@@ -348,6 +360,7 @@ onActivated(async () => {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="false"
+        :busy="isPreviewing || isApplying"
         :showFooter="!applyResult"
         @prev="goPrev"
         @next="goNext"

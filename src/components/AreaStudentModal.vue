@@ -178,6 +178,7 @@ const {reading: parsing, dragging, onDragOver, onDragLeave, onDrop, onFileChange
       width="95vw"
       max-width="95vw"
       height="95vh"
+      :busy="submitting"
       @close="emit('close')"
   >
     <!-- ── 리스트 뷰 바디 ─────────────────────────────────── -->
@@ -318,7 +319,7 @@ const {reading: parsing, dragging, onDragOver, onDragLeave, onDrop, onFileChange
             <FileSpreadsheet :size="16"/>
             엑셀로 일괄배정
           </button>
-          <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+          <button type="button" class="btn-secondary" :disabled="submitting" @click="emit('close')">취소</button>
           <button type="button" class="btn-primary" :disabled="submitting" @click="submit">저장</button>
         </template>
         <template v-else>

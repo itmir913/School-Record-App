@@ -27,6 +27,8 @@ const step = ref(1)
 const exportType = ref(null)
 const selectedAreaId = ref(null)
 const gridData = ref(null)
+// gridData를 읽은 영역. 머리글·파일 이름·요약은 이것만 쓴다(읽는 중 선택이 바뀌어도 어긋나지 않게).
+const loadedArea = ref(null)
 
 const exporting = ref(false)
 const exportResult = ref(null)
@@ -90,7 +92,9 @@ async function goNext() {
   isNavigating.value = true
   try {
     if (step.value === 2) {
-      gridData.value = await recordStore.readAreaGrid(selectedAreaId.value)
+      const area = selectedArea.value
+      gridData.value = await recordStore.readAreaGrid(area.id)
+      loadedArea.value = area
     }
     step.value++
   } catch (e) {
@@ -109,6 +113,7 @@ function resetWizard() {
   exportType.value = null
   selectedAreaId.value = null
   gridData.value = null
+  loadedArea.value = null
   exportResult.value = null
   exportError.value = ''
   isNavigating.value = false
@@ -140,14 +145,14 @@ async function doExport() {
       headers = [...IDENT_HEADERS, ...activities.map(a => a.name)]
       rows = students.map(s => [...ident(s), ...activities.map(a => content(s, a))])
     } else {
-      headers = [...IDENT_HEADERS, selectedArea.value?.name ?? '영역']
+      headers = [...IDENT_HEADERS, loadedArea.value?.name ?? '영역']
       rows = students.map(s => [
         ...ident(s),
         joinActivityTexts(activities.map(a => rawContent(s, a)), configStore.exportCSeparator),
       ])
     }
 
-    const areaName = selectedArea.value?.name ?? '내보내기'
+    const areaName = loadedArea.value?.name ?? '내보내기'
     const filePath = await save({
       defaultPath: `${areaName}_내보내기.xlsx`,
       filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
@@ -193,7 +198,7 @@ async function doExport() {
       filePath,
       rowCount: rows.length,
     }
-    step.value++
+    step.value = 4
   } catch (e) {
     exportError.value = String(e)
   } finally {
@@ -218,6 +223,7 @@ async function doExport() {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="isNavigating"
+        :busy="isNavigating || exporting"
         :showFooter="!exportResult"
         @prev="goPrev"
         @next="goNext"
@@ -467,7 +473,7 @@ async function doExport() {
             </div>
             <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">영역</span>
-              <span class="text-base text-ink-2">{{ selectedArea?.name }}</span>
+              <span class="text-base text-ink-2">{{ loadedArea?.name }}</span>
             </div>
             <div class="grid border-b border-line-soft py-3 px-4 last:border-b-0 grid-detail-140">
               <span class="text-base text-ink-5">학생 수</span>

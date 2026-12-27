@@ -177,6 +177,7 @@ async function saveManualSnapshot() {
       max-width="95vw"
       height="min(95vh, calc(100vh - 3rem))"
       overlay-class="!z-[1000]"
+      :busy="saving || savingNoteId !== null"
       @close="emit('close')"
   >
     <template #title>
