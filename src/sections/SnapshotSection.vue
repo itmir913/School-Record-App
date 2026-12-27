@@ -2,7 +2,7 @@
 import UiLoading from '../components/ui/UiLoading.vue'
 import {nextTick, onMounted, ref} from 'vue'
 import {useSnapshotStore} from '../stores/snapshot.js'
-import {RotateCcw} from '@lucide/vue'
+import {GitBranch, RotateCcw} from '@lucide/vue'
 import {formatDate} from '../utils/formatDate'
 import UiInlineEdit from '../components/ui/UiInlineEdit.vue'
 
@@ -155,7 +155,11 @@ onMounted(loadSnapshots)
           <p class="msg-error m-0" role="alert">{{ loadError }}</p>
           <button type="button" class="btn-secondary" @click="loadSnapshots">다시 시도</button>
         </div>
-        <div v-else-if="snapshots.length === 0" class="ui-fade-in state-box">저장된 스냅샷이 없습니다.</div>
+        <div v-else-if="snapshots.length === 0" class="ui-fade-in empty-state">
+          <GitBranch :size="40" class="text-ink-5"/>
+          <p class="text-lg font-semibold text-ink-3 m-0">저장된 스냅샷이 없습니다</p>
+          <p class="text-base text-ink-5 m-0">위의 [스냅샷 저장]으로 지금 상태를 저장해 두면, 언제든 이 시점으로 되돌릴 수 있습니다.</p>
+        </div>
 
         <ul v-else class="ui-fade-in card p-0 m-0 list-none flex flex-col">
           <li

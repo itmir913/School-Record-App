@@ -522,9 +522,10 @@ onActivated(() => {
 
         <template v-else>
 
-          <p v-if="store.groups.length === 0" class="ui-fade-in text-base text-ink-4 m-0">
-            아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.
-          </p>
+          <div v-if="store.groups.length === 0" class="ui-fade-in empty-state">
+            <p class="text-lg font-semibold text-ink-3 m-0">아직 유의어 그룹이 없습니다</p>
+            <p class="text-base text-ink-5 m-0">[그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.</p>
+          </div>
           <!-- 그룹 카드 목록 -->
           <div class="ui-fade-in flex flex-col gap-4">
             <div v-for="group in store.groups" :key="group.id"
@@ -732,8 +733,7 @@ onActivated(() => {
 
         <div v-if="exportError" role="alert" class="msg-error mb-3">{{ exportError }}</div>
 
-        <div v-if="inspectResults.length === 0"
-             class="flex flex-col items-center gap-2 py-16 px-4 text-center border border-dashed border-line-2 rounded-card">
+        <div v-if="inspectResults.length === 0" class="empty-state">
           <ScanSearch :size="40" class="text-green/40"/>
           <p class="text-lg font-semibold text-green m-0">탐지된 유의어가 없습니다</p>
           <p class="text-base text-ink-4 m-0">유의어가 발견되지 않았습니다.</p>

@@ -19,7 +19,7 @@ import {activityNameKey, isAmbiguousActivityMatch, matchActivity} from './notati
 import {classifyPreviewItem, type PreviewKind} from './importPreview'
 import {cellByteLength} from './recordText'
 import {DEFAULT_AREAS, DEFAULT_BYTE_LIMIT} from '../data/defaultAreas'
-import type {NeisExcelForm} from '../data/neisExcelForms'
+import type {NeisExcelForm, NeisFormScreen} from '../data/neisExcelForms'
 
 export const NOT_NEIS_FILE = '나이스에서 다운로드 받은 엑셀 파일이 아닙니다.'
 
@@ -60,9 +60,18 @@ export interface ParsedNeisFile {
 
 export type ParseResult = {error: string} | {error: null; file: ParsedNeisFile}
 
-/** 판별 순서: 기록 양식(가져오기 판별) → 명단 전용 양식(출결). */
+/**
+ * 빠른 시작이 알아보는 양식의 판별 범위, 판별 순서대로: 기록 양식(가져오기 판별) → 명단 전용 양식(출결).
+ * 화면의 안내 카드(NeisFileCard)도 이 값으로 목록을 그린다 — 받는 양식과 안내하는 양식이 갈라지지 않게.
+ */
+export const QUICK_START_FORM_SCREENS: readonly NeisFormScreen[] = ['recordImport', 'studentRoster']
+
 export function detectQuickStartForm(headerRow: readonly unknown[]): NeisExcelForm | null {
-  return detectNeisForm(headerRow, 'recordImport') ?? detectNeisForm(headerRow, 'studentRoster')
+  for (const screen of QUICK_START_FORM_SCREENS) {
+    const form = detectNeisForm(headerRow, screen)
+    if (form) return form
+  }
+  return null
 }
 
 /** 파일 표(1행 = 머리글)를 해석한다. 원본 행은 보관하지 않는다(KeepAlive 메모리). */

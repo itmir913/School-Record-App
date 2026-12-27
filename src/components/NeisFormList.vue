@@ -2,14 +2,14 @@
 import {computed} from 'vue'
 import {NEIS_EXCEL_FORMS} from '../data/neisExcelForms'
 
-// 나이스 양식 이름과 다운로드 경로 목록(가져오기 Step 0). 양식 정의(neisExcelForms.ts)
-// 하나에서 그리므로, 다른 화면에 목록을 둘 때도 이 컴포넌트를 쓴다.
+// 나이스 양식 이름과 다운로드 경로 목록. 양식 정의(neisExcelForms.ts) 하나에서 그리므로,
+// 다른 화면에 목록을 둘 때도 이 컴포넌트를 쓴다(보통은 NeisFileCard 안에서).
 const props = defineProps({
-  /** 'recordImport' | 'studentRoster' — 그 화면에서 인식하는 양식만 보인다 */
-  screen: {type: String, required: true},
+  /** 그 화면이 알아보는 판별 범위('recordImport' | 'studentRoster')들. 하나라도 들면 보인다. */
+  screens: {type: Array, required: true},
 })
 
-const forms = computed(() => NEIS_EXCEL_FORMS.filter(f => f.detectableIn.includes(props.screen)))
+const forms = computed(() => NEIS_EXCEL_FORMS.filter(f => props.screens.some(s => f.detectableIn.includes(s))))
 </script>
 
 <template>

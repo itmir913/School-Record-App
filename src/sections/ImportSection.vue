@@ -20,7 +20,7 @@ import {useSheetFile} from '../composables/useSheetFile'
 import {activityNameKey, matchActivity} from '../services/notation'
 import {bufferToBase64} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
-import NeisFormList from '../components/NeisFormList.vue'
+import NeisFileCard from '../components/NeisFileCard.vue'
 import DiffView from '../components/DiffView.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -563,14 +563,9 @@ function resetAfterFileStep() {
           <p class="text-base text-ink-4 m-0 mb-6">가져올 수 있는 파일은 나이스에서 다운로드 받은 엑셀, 그리고 A타입·B타입 엑셀 파일입니다.</p>
 
           <!-- 나이스 엑셀: 양식 목록은 data/neisExcelForms.ts가 정본이다 -->
-          <div class="border border-line rounded-card p-5 cursor-default mb-4">
-            <div class="flex items-center gap-3 mb-3">
-              <!-- badge: 파일 형식 뱃지 --><span class="badge">나이스</span>
-              <span class="text-base font-semibold text-ink">나이스에서 다운로드 받은 엑셀</span>
-            </div>
-            <p class="text-base text-ink-5 m-0 mb-4 leading-relaxed">나이스에서 다운로드 받은 엑셀 파일을 선택하면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.</p>
-            <NeisFormList screen="recordImport"/>
-          </div>
+          <NeisFileCard :screens="['recordImport']" class="mb-4">
+            나이스에서 다운로드 받은 엑셀 파일을 선택하면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.
+          </NeisFileCard>
 
           <div class="grid gap-4 grid-duo-card">
             <!-- A 타입 (예시용, 클릭 불가) -->

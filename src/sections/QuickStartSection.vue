@@ -6,6 +6,7 @@
 import {computed, onActivated, ref, watch} from 'vue'
 import {AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, X} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
+import NeisFileCard from '../components/NeisFileCard.vue'
 import {useSheetFile} from '../composables/useSheetFile'
 import {useQuickStartStore} from '../stores/quickStart'
 import {useStudentStore} from '../stores/student'
@@ -13,7 +14,7 @@ import {useAreaStore} from '../stores/area'
 import {useActivityStore} from '../stores/activity'
 import {describePreviewError} from '../services/importPreview'
 import {
-  buildPlan, buildQuickStartInput, defaultAreaName, defaultByteLimit, parseNeisFile, sameFile,
+  buildPlan, buildQuickStartInput, defaultAreaName, defaultByteLimit, parseNeisFile, QUICK_START_FORM_SCREENS, sameFile,
 } from '../services/quickStart'
 
 const quickStartStore = useQuickStartStore()
@@ -272,6 +273,10 @@ async function goNext() {
       <div v-if="step === 1">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 가져올 파일 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 선택하거나 드래그하세요. 여러 파일을 한 번에 선택할 수 있으며, 파일 하나마다 영역과 활동이 하나씩 만들어집니다. 기록 내용이 없는 파일도 가져올 수 있습니다.</p>
+
+        <NeisFileCard :screens="QUICK_START_FORM_SCREENS" class="mb-6">
+          나이스에서 다운로드 받은 아래 양식의 엑셀 파일을 넣으면, 파일 하나마다 영역과 활동이 하나씩 만들어지고 학생 배정과 기록까지 채워집니다.
+        </NeisFileCard>
 
         <input ref="fileInputRef" type="file" accept=".xlsx,.xls" multiple class="hidden" tabindex="-1" aria-hidden="true" @change="onPick"/>
 
