@@ -1019,7 +1019,7 @@ function resetAfterFileStep() {
               <span class="text-base text-ink-2">{{ importedActivityNames.length }}개</span>
             </div>
             <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-              <span class="text-base text-ink-5">새로 만들 활동</span>
+              <span class="text-base text-ink-5">생성할 활동</span>
               <span class="text-base text-ink-2">{{ newActivityCount }}개</span>
             </div>
             <div v-if="skippedActivityCount > 0" class="grid gap-3 py-3 px-4 grid-detail-140">

@@ -4,7 +4,7 @@
 // 판정과 집계는 services/quickStart.ts, invoke는 stores/quickStart.js. 여기는 표시와 상태만 둔다.
 // 초안은 이 화면의 지역 상태에만 둔다 — 다른 파일을 열면 WorkspaceView가 언마운트되어 사라진다.
 import {computed, onActivated, ref, watch} from 'vue'
-import {AlertTriangle, ArrowRight, ChevronDown, ChevronUp, Download, FileSpreadsheet, Landmark, PenLine, X, Zap} from '@lucide/vue'
+import {AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, X} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFormList from '../components/NeisFormList.vue'
 import {useSheetFile} from '../composables/useSheetFile'
@@ -260,7 +260,7 @@ async function goNext() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">빠른 시작(Quick Start)</h2>
-        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 수행합니다.</p>
+        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 생성하고, 학생 배정과 기록 가져오기까지 한 번에 수행합니다.</p>
       </div>
     </div>
 
@@ -277,69 +277,55 @@ async function goNext() {
       <!-- ── Step 0. 빠른 시작 안내(가져오기 Step 0과 같은 자리) ── -->
       <div v-if="step === 0">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 0. 빠른 시작 안내</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 그대로 가져오면, 생기부 작성 직전까지 준비가 끝납니다.</p>
+        <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 그대로 가져오면, 생기부 작성 준비가 끝납니다.</p>
 
-        <!-- 흐름: 넓은 창에서는 가로로 잇고(화살표), 좁으면 세로로 쌓는다(화살표 숨김) -->
-        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.15fr)_auto_minmax(0,1fr)] gap-3 items-stretch mb-8">
-          <div class="card flex flex-col gap-2">
-            <span class="hue-tile hue-blue size-9"><Landmark :size="20"/></span>
-            <span class="text-base font-semibold text-ink">나이스에서 내려받기</span>
-            <span class="text-base text-ink-4 leading-relaxed">아래 양식의 화면에서 [엑셀 내려받기]</span>
-          </div>
-          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
-          <div class="card flex flex-col gap-2">
-            <span class="hue-tile hue-blue size-9"><FileSpreadsheet :size="20"/></span>
-            <span class="text-base font-semibold text-ink">파일 그대로 넣기</span>
-            <span class="text-base text-ink-4 leading-relaxed">열거나 고치지 않아도 됩니다. 여러 개 한꺼번에.</span>
-          </div>
-          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
-          <div class="card flex flex-col gap-2">
-            <span class="hue-tile hue-blue size-9"><Zap :size="20"/></span>
-            <span class="text-base font-semibold text-ink">파일마다 자동으로</span>
+        <!-- 흐름 하나가 이 화면의 설명 전부다(번호 = 순서). 본문 폭에 따라 4열 → 2열 → 1열(컨테이너 기준).
+             화살표·아이콘은 두지 않는다 — 번호가 순서를, 번호 옆 제목이 내용을 말한다(소유자 결정).
+             아래 양식 카드도 같은 card라 테두리 규칙이 하나다. -->
+        <div class="@container">
+        <ol class="list-none m-0 p-0 grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-4 gap-4 items-stretch">
+          <li class="card flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <span class="hue-num hue-blue text-base">1</span>
+              <span class="text-base font-semibold text-ink">나이스에서 다운로드</span>
+            </div>
+            <span class="text-base text-ink-4 leading-relaxed">나이스에 접속해 아래 '가져올 수 있는 나이스 엑셀'에 적힌 메뉴 경로로 들어간 뒤, 엑셀 파일을 다운로드합니다.</span>
+          </li>
+          <li class="card flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <span class="hue-num hue-blue text-base">2</span>
+              <span class="text-base font-semibold text-ink">앱으로 가져오기</span>
+            </div>
+            <span class="text-base text-ink-4 leading-relaxed">파일을 열거나 고칠 필요 없이 그대로 가져옵니다. 여러 파일을 한 번에 가져올 수 있습니다.</span>
+          </li>
+          <li class="card flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <span class="hue-num hue-blue text-base">3</span>
+              <span class="text-base font-semibold text-ink">자동으로 준비</span>
+            </div>
             <div class="flex flex-wrap gap-1.5">
-              <!-- badge: 만들어지는 대상 --><span class="badge hue-area hue-chip">영역 하나</span>
-              <!-- badge: 만들어지는 대상 --><span class="badge hue-activity hue-chip">활동 하나</span>
-              <!-- badge: 만들어지는 대상 --><span class="badge hue-student hue-chip">학생 등록·배정</span>
-              <!-- badge: 만들어지는 대상 --><span class="badge hue-record hue-chip">적힌 기록 채우기</span>
-            </div>
-          </div>
-          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
-          <div class="card flex flex-col gap-2">
-            <span class="hue-tile hue-record size-9"><PenLine :size="20"/></span>
-            <span class="text-base font-semibold text-ink">바로 생기부 작성</span>
-            <span class="text-base text-ink-4 leading-relaxed">'생기부 작성'에서 영역을 고르면 학생과 활동 칸이 준비되어 있습니다. 빈 칸은 이어서 쓰면 됩니다.</span>
-          </div>
-        </div>
-
-        <h4 class="text-base font-semibold text-ink m-0 mb-3">이렇게 진행됩니다</h4>
-        <ol class="list-none m-0 p-0 flex flex-col gap-4 mb-8">
-          <li class="flex items-start gap-3">
-            <span class="hue-num hue-neutral text-base">1</span>
-            <div class="flex flex-col gap-0.5">
-              <span class="flex items-center gap-2 text-base font-semibold text-ink">나이스 엑셀 파일 넣기<!-- badge: 하는 사람 --><span class="badge">선생님</span></span>
-              <span class="text-base text-ink-4">아래 양식의 파일을 여러 개 한꺼번에 넣어도 됩니다.</span>
+              <!-- badge: 처리하는 일 --><span class="badge hue-area hue-chip">영역 생성</span>
+              <!-- badge: 처리하는 일 --><span class="badge hue-activity hue-chip">활동 생성</span>
+              <!-- badge: 처리하는 일 --><span class="badge hue-student hue-chip">학생 등록·배정</span>
+              <!-- badge: 처리하는 일 --><span class="badge hue-record hue-chip">기록 가져오기</span>
             </div>
           </li>
-          <li class="flex items-start gap-3">
-            <span class="hue-num hue-neutral text-base">2</span>
-            <div class="flex flex-col gap-0.5">
-              <span class="flex items-center gap-2 text-base font-semibold text-ink">만들어질 내용 확인<!-- badge: 하는 사람 --><span class="badge">선생님</span></span>
-              <span class="text-base text-ink-4">파일마다 영역 이름과 바이트 수 제한을 확인하고, 바뀌는 기록이 있으면 미리 봅니다.</span>
+          <li class="card flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <span class="hue-num hue-record text-base">4</span>
+              <span class="text-base font-semibold text-ink">생기부 작성</span>
             </div>
-          </li>
-          <li class="flex items-start gap-3">
-            <span class="hue-num hue-blue text-base">3</span>
-            <div class="flex flex-col gap-0.5">
-              <span class="flex items-center gap-2 text-base font-semibold text-ink">한 번에 만들기<!-- badge: 하는 사람 --><span class="badge hue-blue hue-chip">앱</span></span>
-              <span class="text-base text-ink-4">영역·활동 생성, 학생 등록·배정, 기록 채우기를 한 번에 수행합니다. 하나라도 실패하면 아무것도 바뀌지 않습니다.</span>
-            </div>
+            <span class="text-base text-ink-4 leading-relaxed">'생기부 작성'에서 영역을 고르고 바로 작성합니다.</span>
           </li>
         </ol>
+        </div>
 
-        <!-- 위 두 묶음과 같은 짜임(굵은 제목 + 나열). 가져오기 Step 0은 다른 파일 형식 카드와 나란해서 카드(NeisFileCard)로 둔다. -->
-        <h4 class="text-base font-semibold text-ink m-0 mb-1.5">가져올 수 있는 나이스 엑셀</h4>
-        <p class="text-base text-ink-4 m-0 mb-4">나이스의 아래 화면에서 내려받은 파일입니다.</p>
-        <NeisFormList :screens="QUICK_START_FORM_SCREENS"/>
+        <!-- 1번 단계의 "아래 양식"이 가리키는 목록 -->
+        <div class="card mt-4">
+          <h4 class="text-base font-semibold text-ink m-0 mb-1.5">가져올 수 있는 나이스 엑셀</h4>
+          <p class="text-base text-ink-4 m-0 mb-4">아래 나이스 메뉴에서 양식별 엑셀 파일을 다운로드할 수 있습니다. 이 파일을 그대로 가져오면 생기부 작성 준비가 자동으로 끝납니다.</p>
+          <NeisFormList :screens="QUICK_START_FORM_SCREENS"/>
+        </div>
       </div>
 
       <!-- ── Step 1. 파일 선택 ───────────────────────────── -->
@@ -395,7 +381,7 @@ async function goNext() {
       <!-- ── Step 2. 변경사항 확인 ───────────────────────── -->
       <div v-else-if="step === 2">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 변경사항 확인</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">기존 데이터와 비교하여 만들어질 영역과 변경될 기록을 확인하세요. 영역 이름과 바이트 수 제한은 여기서 바꿀 수 있습니다.</p>
+        <p class="text-base text-ink-4 m-0 mb-6">기존 데이터와 비교하여 생성될 영역과 변경될 기록을 확인하세요. 영역 이름과 바이트 수 제한은 여기서 바꿀 수 있습니다.</p>
 
         <p v-if="loadError" role="alert" class="msg-error m-0 mb-6">{{ loadError }}</p>
         <p v-if="previewError" role="alert" class="msg-error m-0 mb-6">{{ previewError }}</p>
@@ -404,11 +390,11 @@ async function goNext() {
         <!-- 요약: 가져오기 Step 6·내보내기 Step 3과 같은 상세 표 -->
         <div class="border border-line rounded-btn overflow-hidden mb-6">
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-            <span class="text-base text-ink-5">새로 만들 영역</span>
+            <span class="text-base text-ink-5">생성할 영역</span>
             <span class="text-base text-ink-2">{{ plan.totals.areas }}개</span>
           </div>
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-            <span class="text-base text-ink-5">새로 만들 활동</span>
+            <span class="text-base text-ink-5">생성할 활동</span>
             <span class="text-base text-ink-2">{{ plan.totals.newActivities }}개</span>
           </div>
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
@@ -421,7 +407,7 @@ async function goNext() {
           </div>
         </div>
 
-        <p v-if="plan.blockers" role="alert" class="msg-error m-0 mb-6">고쳐야 하는 파일이 {{ plan.blockers }}개 있습니다. 빨간 표시를 확인하세요.</p>
+        <p v-if="plan.blockers" role="alert" class="msg-error m-0 mb-6">가져올 수 없는 파일이 {{ plan.blockers }}개 있습니다. 빨간 테두리로 표시된 파일의 안내에 따라 고치거나, 목록에서 제거하세요.</p>
 
         <p v-if="files.length === 0" class="text-base text-ink-5 m-0">선택한 파일이 없습니다. [이전]을 눌러 파일을 선택하세요.</p>
 
@@ -472,7 +458,8 @@ async function goNext() {
               <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
                 <span class="text-base text-ink-5">학생</span>
                 <div class="flex flex-col gap-1 text-base text-ink-2">
-                  <span><span class="font-semibold">{{ c.students.length }}명 배정</span><template v-if="c.classes"> · {{ c.classes }}</template><template v-if="c.newStudents"> · 신규 학생 {{ c.newStudents }}명</template></span>
+                  <!-- 수는 칩으로 앞에(기록 줄의 변경·신규·동일 칩과 같은 모양), 반 목록은 그 뒤에 이어 흐른다 -->
+                  <span class="leading-relaxed"><span class="badge tabular-nums mr-1.5">배정 {{ c.students.length }}명</span><span v-if="c.newStudents" class="badge badge--green tabular-nums mr-1.5">신규 {{ c.newStudents }}명</span>{{ c.classes }}</span>
                   <span v-for="r in c.renamed" :key="r.who" class="flex items-center gap-2 text-amber">
                     <AlertTriangle :size="16" class="shrink-0"/>{{ r.who }} 이름 변경: <span class="line-through">{{ r.prev }}</span> → {{ r.name }}
                   </span>
@@ -481,9 +468,9 @@ async function goNext() {
 
               <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
                 <span class="text-base text-ink-5">기록</span>
-                <span v-if="!c.hasRecordField" class="text-base text-ink-5">기록 칸이 없는 양식입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
+                <span v-if="!c.hasRecordField" class="text-base text-ink-5">기록 칸이 없는 양식입니다. 영역과 활동만 생성하고 학생을 배정합니다.</span>
                 <span v-else-if="!previewReady" class="text-base text-ink-5">{{ refreshing ? '확인하는 중...' : '-' }}</span>
-                <span v-else-if="!recordTotal(c)" class="text-base text-ink-5">기록 내용이 없는 파일입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
+                <span v-else-if="!recordTotal(c)" class="text-base text-ink-5">기록 내용이 없는 파일입니다. 영역과 활동만 생성하고 학생을 배정합니다.</span>
                 <div v-else class="flex flex-col gap-1">
                   <div class="flex flex-wrap items-center gap-2 text-base">
                     <span v-if="c.counts.changed" class="badge badge--amber tabular-nums">변경 {{ c.counts.changed }}건</span>
@@ -531,7 +518,7 @@ async function goNext() {
           </article>
         </div>
 
-        <p class="text-base text-ink-5 m-0 mt-6">변경되는 기록은 가져오기 전 상태가 히스토리에 저장됩니다. 학생 배정 취소는 '영역 관리' 탭, 활동 추가는 '활동 관리' 탭에서 하세요.</p>
+        <p class="text-base text-ink-5 m-0 mt-6">기존 기록이 바뀌는 경우, 바뀌기 전 내용은 히스토리에 저장됩니다. 가져온 뒤 학생 배정은 '영역 관리' 탭에서, 활동은 '활동 관리' 탭에서 조정할 수 있습니다.</p>
       </div>
 
       <!-- ── Step 3. 완료: 가져오기 완료 화면과 같은 모양 ─── -->
