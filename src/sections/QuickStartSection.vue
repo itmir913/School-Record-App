@@ -119,13 +119,18 @@ async function refresh() {
       if (seq === refreshSeq) loadError.value = `목록을 읽지 못했습니다: ${String(e)}`
       return false
     }
-    const sig = recordsSig.value
-    const records = basePlan.value.previewRecords
     try {
-      const r = await quickStartStore.previewQuickStart(records)
-      if (seq !== refreshSeq) return false
-      preview.value = {sig, items: r.items}
-      return true
+      // 목록을 새로 읽으면 활동 연결이 바뀌어 보낼 기록도 바뀔 수 있다. 그 변화는 watch가 아니라
+      // 여기서 이어 받는다(watch가 새 refresh를 띄우면 이 호출이 밀려 실행 단추가 아무 일 없이 끝난다).
+      // 미리보기를 기다리는 사이 파일을 빼도 마찬가지로 다시 부른다.
+      for (;;) {
+        const sig = recordsSig.value
+        const r = await quickStartStore.previewQuickStart(basePlan.value.previewRecords)
+        if (seq !== refreshSeq) return false
+        if (sig !== recordsSig.value) continue
+        preview.value = {sig, items: r.items}
+        return true
+      }
     } catch (e) {
       if (seq === refreshSeq) {
         preview.value = null
@@ -140,7 +145,8 @@ async function refresh() {
 
 // Step 2에서 파일을 빼면 보낼 기록이 바뀐다. 영역 이름·바이트는 미리보기와 무관하다(다시 부르지 않는다).
 watch(recordsSig, () => {
-  if (step.value === 2) refresh()
+  // 도는 중인 refresh는 끝에서 바뀐 목록을 스스로 다시 보낸다.
+  if (step.value === 2 && !refreshing.value) refresh()
 })
 
 onActivated(() => {
@@ -169,7 +175,13 @@ async function runImport() {
   running.value = true
   try {
     // 실행 직전에 목록과 미리보기를 다시 본다(다른 화면에서 영역·활동이 바뀌었을 수 있다).
-    if (!(await refresh())) return
+    if (!(await refresh())) {
+      // 실패 사유(loadError·previewError)가 이미 보이지 않으면 여기서 알린다. 조용히 끝내지 않는다.
+      if (!loadError.value && !previewError.value) {
+        runError.value = '미리보기를 다시 확인하는 중에 내용이 바뀌었습니다. 확인한 뒤 다시 눌러 주세요.'
+      }
+      return
+    }
     if (plan.value.blockers > 0) {
       runError.value = '그사이 바뀐 내용이 있어 고쳐야 하는 파일이 생겼습니다. 빨간 표시를 확인하세요.'
       return

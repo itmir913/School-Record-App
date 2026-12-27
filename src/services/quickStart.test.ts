@@ -61,6 +61,17 @@ describe('파일 해석', () => {
     expect(defaultByteLimit(p.form)).toBe(1500)
   })
 
+  it('같은 학생의 첫 행만 활동 이름이 비어도 그 학생은 영역에 들어간다(뒤 행의 기록과 짝이 맞는다)', () => {
+    const p = parsed(subjectFile([subjectRow(1, 1, '가', '', ''), subjectRow(1, 1, '가', '기록')]))
+    expect(p.students).toEqual([{grade: 2, classNum: 1, number: 1, name: '가', fileRows: [3]}])
+    expect(p.records).toEqual([{grade: 2, classNum: 1, number: 1, content: '기록', fileRows: [3]}])
+    expect(p.excluded).toEqual([{fileRow: 2, issues: ['activityNameEmpty']}])
+    const plan = buildPlan([qs('a', p)], emptyDb, null)
+    const input = buildQuickStartInput(plan, [qs('a', p)], fakePreview(plan))
+    expect(input.areas[0].students).toEqual([{grade: 2, class_num: 1, number: 1}])
+    expect(input.records.map(r => r.number)).toEqual([1])
+  })
+
   it('전부 빈 파일도 학생과 활동은 읽는다', () => {
     const p = parsed(subjectFile([subjectRow(1, 1, '가', ''), subjectRow(1, 2, '나', '')]))
     expect(p.records).toEqual([])

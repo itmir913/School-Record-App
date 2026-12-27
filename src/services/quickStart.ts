@@ -75,15 +75,18 @@ export function parseNeisFile(rows: unknown[][], firstRow: number): ParseResult 
   const excluded: RosterExcluded[] = acts.emptyRows.map(fileRow => ({fileRow, issues: ['activityNameEmpty']}))
 
   // 학생: 학생 일괄 추가와 같은 해석(나이스 양식이면 학년·반·번호·이름 4열 표).
-  const rt = readRosterTable(rows, firstRow)
+  // 활동 이름 칸이 빈 행은 명단을 만들기 **전에** 비운다(그 행은 제외 행이다). 명단 표는 같은 학생의
+  // 같은 행을 첫 행 하나로 줄이므로, 줄인 뒤에 거르면 첫 행이 빈 행인 학생이 통째로 빠진다 — 그런데
+  // 그 학생의 뒤 행 기록은 남아 Rust가 "배정되지 않은 학생의 기록"으로 전체를 거부한다.
+  // 빈 배열로 바꾸면 빈 행으로 건너뛰어지고 뒤 행의 번호는 그대로다.
+  const emptyRows = new Set(acts.emptyRows)
+  const rosterRows = rows.map((row, i) => (i > 0 && emptyRows.has(firstRow + i) ? [] : row))
+  const rt = readRosterTable(rosterRows, firstRow)
   const parsed = parseRoster(rt, rt.cols)
   excluded.push(...parsed.excluded)
   const merged = mergeRows(resolveNames(parsed.rows), studentKey, r => r.name, identityLabel)
   if (merged.conflicts.length > 0) errors.push(formatDuplicates(merged.conflicts, 'roster'))
-  // 활동 이름 칸이 빈 행에만 나오는 학생은 이 파일의 영역에 넣지 않는다(그 행은 제외 행이다).
-  const emptyRows = new Set(acts.emptyRows)
   const students: QsStudent[] = merged.rows
-      .filter(r => !r.fileRows.every(n => emptyRows.has(n)))
       .map(r => ({grade: r.grade, classNum: r.classNum, number: r.number, name: r.name, fileRows: r.fileRows}))
 
   // 기록: 가져오기 화면과 같은 호출. 빈 칸은 넣지 않는다(keepEmptyContent: false).
