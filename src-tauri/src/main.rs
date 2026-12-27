@@ -51,7 +51,6 @@ fn main() {
             save_area,
             get_activities,
             create_activity,
-            create_activities_batch,
             delete_activity,
             save_activity,
             get_students,

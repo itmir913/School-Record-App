@@ -5,7 +5,7 @@ use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::text::{is_blank, sort_by_name};
 use crate::types::{ActivityDetail, AreaRef};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use tauri::State;
 
@@ -128,31 +128,49 @@ pub fn delete_activity_impl(conn: &mut Connection, id: i64) -> Result<(), String
     })
 }
 
-pub fn create_activities_batch_impl(
-    conn: &mut Connection,
-    names: &[String],
-) -> Result<HashMap<String, i64>, String> {
-    with_transaction(conn, |conn| {
-        for name in names {
-            conn.execute(
-                "INSERT OR IGNORE INTO Activity (name) VALUES (?1)",
-                rusqlite::params![name],
-            )
+/// 이름 중 이미 활동으로 있는 것(글자까지 같음)을 처음 나온 순서로 돌려준다. 이름은 이미 정규화(트림)된 값이어야 한다.
+pub fn taken_activity_names(conn: &Connection, names: &[String]) -> Result<Vec<String>, String> {
+    let mut taken = Vec::new();
+    for name in names {
+        let exists: Option<i64> = conn
+            .query_row("SELECT id FROM Activity WHERE name = ?1", [name], |row| row.get(0))
+            .optional()
             .map_err(|e| e.to_string())?;
+        if exists.is_some() && !taken.contains(name) {
+            taken.push(name.clone());
         }
-        Ok(())
-    })?;
+    }
+    Ok(taken)
+}
 
+/// 새로 만들 활동 이름이 기존 활동과 겹칠 때의 문구. 미리보기와 적용이 같은 문구를 쓴다.
+pub fn taken_activity_names_message(taken: &[String]) -> String {
+    let list = taken.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+    format!("새로 만들 활동과 같은 이름의 활동이 이미 있습니다: {list}. 활동 매칭에서 그 활동에 연결하거나 가져오지 않음을 고르세요.")
+}
+
+/// 가져오기의 새 활동을 만든다. **트랜잭션을 열지 않는다** — 가져오기 적용(`bulk_import_records_impl`)이
+/// 자기 트랜잭션 안에서 부른다. 그래서 뒤의 기록 저장이 실패하면 여기서 만든 활동도 함께 되돌아간다.
+///
+/// `names`는 정규화된(트림한) 이름이고, 돌려주는 맵의 키도 그 이름이다. **이미 있는 이름은 오류다.**
+/// 예전 일괄 생성은 `INSERT OR IGNORE` 뒤 기존 활동의 id를 돌려줘, 가져오기가 기존 기록을 비교 없이
+/// 덮어썼다(2026-12-27 재감사).
+pub fn create_new_activities(conn: &Connection, names: &[String]) -> Result<HashMap<String, i64>, String> {
+    let taken = taken_activity_names(conn, names)?;
+    if !taken.is_empty() {
+        return Err(taken_activity_names_message(&taken));
+    }
     let mut map = HashMap::new();
     for name in names {
-        let id: i64 = conn
-            .query_row(
-                "SELECT id FROM Activity WHERE name = ?1",
-                rusqlite::params![name],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        map.insert(name.clone(), id);
+        if name.is_empty() {
+            return Err("새로 만들 활동의 이름이 비어 있습니다. 활동 매칭을 확인한 뒤 다시 시도하세요.".to_string());
+        }
+        if map.contains_key(name) {
+            continue;
+        }
+        conn.execute("INSERT INTO Activity (name) VALUES (?1)", rusqlite::params![name])
+            .map_err(|e| constraint_err(&e, &taken_activity_names_message(std::slice::from_ref(name))))?;
+        map.insert(name.clone(), conn.last_insert_rowid());
     }
     Ok(map)
 }
@@ -239,18 +257,6 @@ pub fn delete_activity(id: i64, state: State<DbState>) -> Result<(), String> {
         .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     delete_activity_impl(conn, id)
-}
-
-#[tauri::command]
-pub fn create_activities_batch(
-    names: Vec<String>,
-    state: State<DbState>,
-) -> Result<HashMap<String, i64>, String> {
-    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-    let conn = guard
-        .as_mut()
-        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
-    create_activities_batch_impl(conn, &names)
 }
 
 

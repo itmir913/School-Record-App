@@ -64,7 +64,7 @@
 | 바이트 | `cellByteLength` | 초과 표시(막지 않음) |
 | 학생 upsert | `bulk_upsert_students_impl` → `upsert_students_in_tx` | 지금 impl 안·`with_transaction` 바깥에 있는 중복 검사(`student.rs`)까지 옮긴 BEGIN 없는 내부 함수. 기존 impl은 이것을 감싼다 |
 | 영역 생성 | `create_area_impl` | `validate_byte_limit` 포함, trim은 하지 않으므로 trim한 이름을 넘긴다 |
-| 활동 생성 | `create_activity_impl` | `create_activities_batch_impl`(`INSERT OR IGNORE`)은 쓰지 않는다 |
+| 활동 생성 | `create_activity_impl` | 같은 이름이면 UNIQUE로 실패한다. (당시의 `create_activities_batch_impl`은 2026-12-27에 없어졌다 — `import-new-activity-collision.md`) |
 | 기록 저장·히스토리 | `bulk_import_records_impl` | 자체 트랜잭션이 없다(명령 쪽이 감싼다) → 그대로 부른다 |
 
 빠른 시작 전용 코드는 **파일 → 영역 초안 만들기**와 화면뿐이다. **`with_transaction`은 중첩되지 않는다**(`BEGIN`, db.rs).

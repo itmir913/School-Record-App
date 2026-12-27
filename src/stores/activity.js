@@ -46,12 +46,6 @@ export const useActivityStore = defineStore('activity', () => {
         await fetchActivities()
     }
 
-    async function createActivitiesBatch(names) {
-        const nameToId = await invoke('create_activities_batch', {names})
-        await fetchActivities()
-        return nameToId
-    }
-
     async function createActivity(name) {
         const id = await invoke('create_activity', {name})
         await fetchActivities()
@@ -75,7 +69,7 @@ export const useActivityStore = defineStore('activity', () => {
 
     return {
         activities, loading, error,
-        fetchActivities, deleteActivity, saveActivity, createActivity, createActivitiesBatch,
+        fetchActivities, deleteActivity, saveActivity, createActivity,
         activityRecords, recordsLoading, recordsError, fetchActivityRecords,
     }
 })

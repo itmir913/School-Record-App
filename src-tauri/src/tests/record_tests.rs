@@ -753,13 +753,20 @@ fn test_preview_new_activity_without_name_is_error() {
     }
 }
 
+// 2026-12-27 설계 변경으로 뒤집었다: 적용이 새 활동(id 0 + 이름)을 받아 같은 트랜잭션 안에서 만든다
+// (docs/plans/import-new-activity-collision.md). 이름이 빈 새 활동은 여전히 거부한다.
 #[test]
-fn test_bulk_import_rejects_uncreated_activity() {
+fn test_bulk_import_creates_named_new_activity_and_rejects_nameless() {
     let conn = setup_test_db();
-    let err = bulk_import_records_impl(&conn, &[new_act(1, Some("가"), "새활동", "내용", &[2])], &[], None)
-        .err()
-        .expect("오류여야 한다");
-    assert!(err.contains("활동이 정해지지 않은 기록"), "에러 메시지: {err}");
+    bulk_import_records_impl(&conn, &[new_act(1, Some("가"), "새활동", "내용", &[2])], &[], None)
+        .expect("이름이 있는 새 활동은 만들어진다");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM Activity WHERE name='새활동'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+
+    let mut r = rec(2, Some("나"), 0, "내용", &[3]);
+    r.activity_name = Some("   ".to_string());
+    let err = bulk_import_records_impl(&conn, &[r], &[], None).err().expect("오류여야 한다");
+    assert!(err.contains("새로 만들 활동의 이름이 비어 있습니다"), "에러 메시지: {err}");
 }
 
 #[test]

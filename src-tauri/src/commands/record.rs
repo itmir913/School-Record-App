@@ -1,3 +1,4 @@
+use crate::commands::activity::{create_new_activities, taken_activity_names, taken_activity_names_message};
 use crate::commands::column_width::get_column_widths_impl;
 use crate::commands::crypto::resolve_data_key;
 use crate::commands::student::validate_student_identity;
@@ -478,6 +479,12 @@ fn activity_key(r: &ImportRecordInput) -> Result<String, String> {
     }
 }
 
+/// 새 활동(id 0)의 이름 키. **새 이름은 이 함수 하나로만 정규화한다** — 미리보기 판정, 적용의 이름 모으기·
+/// 만들기·찾기가 모두 이것을 쓴다. 한 곳이라도 트림하지 않으면 ' 축제'가 맵에서 빠진다.
+fn new_activity_name(r: &ImportRecordInput) -> String {
+    r.activity_name.as_deref().map(str::trim).unwrap_or_default().to_string()
+}
+
 /// 오류 문구에 보일 활동 이름. 기존 활동은 DB의 이름, 새 활동은 보낸 이름.
 fn activity_display_name(conn: &Connection, r: &ImportRecordInput) -> Result<String, String> {
     if r.activity_id > 0 {
@@ -671,8 +678,8 @@ pub fn bulk_import_records_impl(
     let mut students_updated: i64 = 0;
     let mut records_saved: i64 = 0;
 
-    // 적용은 새 활동을 받지 않는다. 프론트가 활동을 먼저 만들고 그 id를 보낸다.
-    if let Some(r) = records.iter().find(|r| r.activity_id <= 0) {
+    // 새 활동은 id 0 + 이름으로 받아, 판정 뒤 이 트랜잭션 안에서 만든다(아래). 음수 id는 잘못된 값이다.
+    if let Some(r) = records.iter().find(|r| r.activity_id < 0) {
         return Err(format!(
             "활동이 정해지지 않은 기록이 있습니다: {}. 활동 매칭을 확인한 뒤 다시 시도하세요.",
             identity_label((r.grade, r.class_num, r.number))
@@ -692,6 +699,26 @@ pub fn bulk_import_records_impl(
             "이름이 없는 새 학생이 있습니다: {list}. 이름을 채운 뒤 다시 시도해주세요."
         ));
     }
+
+    // 새 활동을 만든다. 같은 트랜잭션이라 뒤의 저장이 실패하면 함께 되돌아간다 — 예전에는 활동을 따로 만든 뒤
+    // 저장해, 실패하면 빈 활동이 남았다(2026-12-27 소유자 결정: 가져오기는 실패하면 전부 되돌아가야 한다).
+    let mut new_names: Vec<String> = Vec::new();
+    for r in records.iter().filter(|r| r.activity_id == 0) {
+        let n = new_activity_name(r);
+        if !new_names.contains(&n) {
+            new_names.push(n);
+        }
+    }
+    let new_ids = create_new_activities(conn, &new_names)?;
+    let activity_id_of = |r: &ImportRecordInput| -> Result<i64, String> {
+        if r.activity_id > 0 {
+            return Ok(r.activity_id);
+        }
+        new_ids
+            .get(&new_activity_name(r))
+            .copied()
+            .ok_or_else(|| "가져오기 판정 오류: 새 활동을 찾지 못했습니다.".to_string())
+    };
 
     let mut student_ids: HashMap<StudentKey, i64> = HashMap::new();
     for &k in &judged.order {
@@ -735,10 +762,11 @@ pub fn bulk_import_records_impl(
     let mut written: Vec<(StudentKey, i64)> = Vec::new();
     for r in records.iter() {
         let sk = (r.grade, r.class_num, r.number);
-        if written.contains(&(sk, r.activity_id)) {
+        let activity_id = activity_id_of(r)?;
+        if written.contains(&(sk, activity_id)) {
             continue;
         }
-        written.push((sk, r.activity_id));
+        written.push((sk, activity_id));
         let &student_id = student_ids
             .get(&sk)
             .ok_or_else(|| "가져오기 판정 오류: 학생을 찾지 못했습니다.".to_string())?;
@@ -751,7 +779,7 @@ pub fn bulk_import_records_impl(
         // 셀 편집은 히스토리를 만들지 않는 설계(CLAUDE.md)이므로, 손으로 고친 뒤
         // 재가져오기를 하면 그 내용이 복구 수단 없이 사라졌다.
         // 해당 기록이 아직 없으면 남길 것도 없으므로 no-op이 된다.
-        save_snapshot_internal(conn, r.activity_id, student_id, Some("가져오기 전"), key)?;
+        save_snapshot_internal(conn, activity_id, student_id, Some("가져오기 전"), key)?;
 
         conn.execute(
             "INSERT INTO ActivityRecord (activity_id, student_id, content, updated_at)
@@ -759,7 +787,7 @@ pub fn bulk_import_records_impl(
              ON CONFLICT(activity_id, student_id) DO UPDATE SET
                content = excluded.content,
                updated_at = excluded.updated_at",
-            rusqlite::params![r.activity_id, student_id, stored_content],
+            rusqlite::params![activity_id, student_id, stored_content],
         )
         .map_err(|e| constraint_err(&e, "이미 같은 기록이 있습니다."))?;
 
@@ -779,14 +807,14 @@ pub fn bulk_import_records_impl(
                                              WHERE h2.activity_record_id = r.id)
                                  AND h.content = r.content
                            )",
-                        rusqlite::params![r.activity_id, student_id, import_note],
+                        rusqlite::params![activity_id, student_id, import_note],
                     )
                     .map_err(|e| e.to_string())?;
                 }
                 Some(k) => {
                     insert_cell_history_if_changed_encrypted(
                         conn,
-                        r.activity_id,
+                        activity_id,
                         student_id,
                         Some(import_note.as_str()),
                         k,
@@ -839,6 +867,9 @@ pub fn preview_import_records_impl(
 
     let mut items = Vec::new();
     let mut activity_cache: HashMap<i64, String> = HashMap::new();
+    // 새로 만들 활동 이름(트림, 처음 나온 순서). 제외된 학생의 기록은 빼고 모은다 — 화면은 넣을 기록이
+    // 있는 새 활동만 만든다.
+    let mut new_names: Vec<String> = Vec::new();
 
     for (input_index, r) in records.iter().enumerate() {
         let sk = (r.grade, r.class_num, r.number);
@@ -847,7 +878,11 @@ pub fn preview_import_records_impl(
         }
         let activity_name = if r.activity_id == 0 {
             // judge_import(activity_key)가 이름이 비지 않았음을 이미 확인했다.
-            r.activity_name.as_deref().map(str::trim).unwrap_or_default().to_string()
+            let n = new_activity_name(r);
+            if !new_names.contains(&n) {
+                new_names.push(n.clone());
+            }
+            n
         } else if let Some(name) = activity_cache.get(&r.activity_id) {
             name.clone()
         } else {
@@ -911,7 +946,22 @@ pub fn preview_import_records_impl(
         });
     }
 
+    reject_new_activity_name_collisions(conn, &new_names)?;
+
     Ok(PreviewImportResult { items, excluded: judged.excluded })
+}
+
+/// 새로 만들 활동 이름이 기존 활동과 글자까지 같으면 거부한다.
+///
+/// 같은 이름을 '새로 만들기'로 보내면 미리보기는 기존 기록을 읽지 않아 그 칸을 '새 기록'으로 보이고,
+/// 적용은 기존 기록을 비교 없이 덮어썼다(2026-12-27 재감사). 판정은 이름 기준이다(그 활동에 기록이
+/// 있든 없든). 겹친 이름을 모두 알린다. 적용은 `create_new_activities`가 같은 판정을 다시 한다.
+fn reject_new_activity_name_collisions(conn: &Connection, new_names: &[String]) -> Result<(), ImportError> {
+    let taken = taken_activity_names(conn, new_names)?;
+    if taken.is_empty() {
+        return Ok(());
+    }
+    Err(ImportError::Rejected(taken_activity_names_message(&taken)))
 }
 
 #[tauri::command]

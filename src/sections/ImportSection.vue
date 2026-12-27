@@ -17,7 +17,7 @@ import {
   studentIdPreview,
 } from '../services/roster'
 import {useSheetFile} from '../composables/useSheetFile'
-import {activityNameKey, matchActivity} from '../services/notation'
+import {activityNameKey, matchActivity, sameNameActivityId} from '../services/notation'
 import {bufferToBase64} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFileCard from '../components/NeisFileCard.vue'
@@ -75,6 +75,8 @@ function activityLabel(name) {
 
 const importing = ref(false)
 const importResult = ref(null)
+// 가져오기 뒤 활동 목록 다시 읽기 실패(가져오기 자체는 성공). 결과 화면에 띄운다.
+const refreshWarning = ref('')
 const importError = ref('')
 const isNavigating = ref(false)
 
@@ -118,6 +120,8 @@ const canGoNext = computed(() => {
   if (step.value === 4) {
     // 이름 없는 열에 '새로 만들기'(0)가 남아 있으면 넘어가지 않는다(옵션은 막혀 있지만 방어).
     if (activityMatchMap.value[''] === 0) return false
+    // 기존 활동과 같은 이름을 '새로 만들기'로 두면 넘어가지 않는다(옵션은 막혀 있지만 방어). Rust도 거부한다.
+    if (extractedActivities.value.some(n => activityMatchMap.value[n] === 0 && sameNameIdOf(n) !== null)) return false
     return importedActivityNames.value.length > 0
   }
   // 미리보기가 실패하면 가져올 수 없다. 그대로 넣으면 제외할 행이 빠지지 않아 적용이 거부되고,
@@ -266,6 +270,14 @@ async function loadDbActivities() {
   }
 }
 
+// 이 열의 이름(나이스 양식이면 원문 표기까지)과 글자까지 같은 기존 활동. 있으면 '새로 만들기'를 막는다 —
+// 같은 이름으로 새로 만들면 기존 활동의 기록을 비교 없이 덮어썼다(2026-12-27 재감사).
+function sameNameIdOf(actName) {
+  if (actName === '') return null
+  const spellings = detectedNeisForm.value ? (neisSpellings.value[actName] ?? []) : []
+  return sameNameActivityId([actName, ...spellings], dbActivities.value)
+}
+
 function initActivityMatchMap() {
   // 이전 단계로 갔다 돌아와도 Step 4에서 고른 값은 유지한다. 새 파일을 넣으면
   // resetAfterFileStep이 비우므로 여기 남는 것은 같은 파일에서 고른 값뿐이다.
@@ -279,14 +291,17 @@ function initActivityMatchMap() {
       map[actName] = SKIP_ACTIVITY
       continue
     }
-    if (chosen === 0 || chosen === SKIP_ACTIVITY
-        || (chosen !== undefined && dbActivities.value.some(a => a.id === chosen))) {
+    // 이전 선택이 '새로 만들기'여도 그사이 같은 이름의 활동이 생겼으면 버리고 아래에서 다시 정한다.
+    if ((chosen === 0 && sameNameIdOf(actName) === null) || chosen === SKIP_ACTIVITY
+        || (chosen !== undefined && chosen !== 0 && dbActivities.value.some(a => a.id === chosen))) {
       map[actName] = chosen
       continue
     }
     // 글자까지 같은 활동 → 없으면 표기만 다른 활동이 하나일 때 → 아니면 '새로 만들기'(notation.ts).
     const spellings = detectedNeisForm.value ? (neisSpellings.value[actName] ?? [actName]) : [actName]
-    map[actName] = matchActivity(spellings, dbActivities.value) ?? 0
+    // 자동 연결이 없을 때 같은 이름의 활동이 있으면 그 활동으로 둔다(기록이 실제로 가던 곳). Step 5에서
+    // '변경' 비교로 보인다. 그것도 없으면 '새로 만들기'.
+    map[actName] = matchActivity(spellings, dbActivities.value) ?? sameNameIdOf(actName) ?? 0
   }
   activityMatchMap.value = map
 }
@@ -387,6 +402,7 @@ async function doImport() {
   importing.value = true
   importError.value = ''
   importResult.value = null
+  refreshWarning.value = ''
 
   try {
     // 미리보기를 마친 기록만 가져온다. 실패한 상태로는 Step 5에서 넘어오지 못하지만 방어한다.
@@ -395,8 +411,8 @@ async function doImport() {
       return
     }
 
-    // 넣을 기록을 먼저 고른다. 새 활동은 실제로 넣을 기록이 있는 것만 만든다 —
-    // 제외된 행이나 동일 항목만 있는 활동이 빈 채로 남지 않게.
+    // 넣을 기록을 먼저 고른다. Rust는 보낸 기록의 새 활동만 만들므로, 제외된 행이나 동일 항목만 있는
+    // 활동은 만들어지지 않는다.
     const included = []
     for (const pending of pendingRecords.value) {
       const previewItem = previewItems.value.find(p => p.key === pending.previewKey)
@@ -415,26 +431,24 @@ async function doImport() {
       return
     }
 
-    const newNames = [...new Set(included.filter(r => r.activity_id === 0).map(r => r.activity_name))]
-    const nameToId = newNames.length > 0 ? await activityStore.createActivitiesBatch(newNames) : {}
-
     const records = included.map(pending => ({
       grade: pending.grade,
       class_num: pending.class_num,
       number: pending.number,
       name: pending.name,
-      activity_id: pending.activity_id > 0 ? pending.activity_id : nameToId[pending.activity_name],
+      // 새 활동은 id 0 + 이름 그대로 보낸다. Rust가 같은 트랜잭션 안에서 만들어, 저장이 실패하면 함께 되돌린다.
+      activity_id: pending.activity_id,
       activity_name: pending.activity_name,
       content: pending.content,
       rows: pending.rows,
     }))
-    const missing = records.find(r => !(r.activity_id > 0))
-    if (missing) {
-      importError.value = `새 활동을 만들지 못했습니다: ${missing.activity_name}`
-      return
-    }
-
     importResult.value = await recordStore.bulkImportRecords(records, pendingNames.value)
+    // 새 활동이 생겼을 수 있으니 활동 목록을 다시 읽는다. 실패해도 가져오기는 끝났다 — 결과 화면에 경고로 알린다.
+    try {
+      await activityStore.fetchActivities()
+    } catch (e) {
+      refreshWarning.value = `가져오기는 끝났지만 활동 목록을 다시 읽지 못했습니다. 화면을 다시 열어 주세요. ${String(e)}`
+    }
     step.value++
   } catch (e) {
     importError.value = '가져오기 실패: ' + String(e)
@@ -519,6 +533,7 @@ function resetAfterFileStep() {
   activityMatchMap.value = {}
   dbActivities.value = []
   importResult.value = null
+  refreshWarning.value = ''
   importError.value = ''
   previewLoading.value = false
   previewError.value = ''
@@ -879,7 +894,9 @@ function resetAfterFileStep() {
             <select class="ui-input w-full cursor-pointer"
                     v-model="activityMatchMap[actName]"
                     :aria-label="`${activityLabel(actName)} — 연결할 활동`">
-              <option :value="0" :disabled="actName === ''">＋ 새로 만들기</option>
+              <option :value="0" :disabled="actName === '' || sameNameIdOf(actName) !== null">
+                ＋ 새로 만들기{{ actName !== '' && sameNameIdOf(actName) !== null ? ' (같은 이름의 활동이 있음)' : '' }}
+              </option>
               <option v-for="a in dbActivities" :key="a.id" :value="a.id">{{ a.name }}</option>
               <option disabled>──────────</option>
               <option :value="SKIP_ACTIVITY">가져오지 않음</option>
@@ -1054,6 +1071,11 @@ function resetAfterFileStep() {
              class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5]">
           <AlertTriangle :size="16" class="shrink-0 mt-1"/>
           <span>가져오지 않은 행: {{ excludedText }}</span>
+        </div>
+        <div v-if="refreshWarning" role="alert"
+             class="flex items-start gap-3 px-3 py-3 rounded-btn bg-amber/[8%] border border-amber-edge text-base text-amber leading-[1.5]">
+          <AlertTriangle :size="16" class="shrink-0 mt-1"/>
+          <span>{{ refreshWarning }}</span>
         </div>
         <button type="button"
             class="btn-secondary mt-2"

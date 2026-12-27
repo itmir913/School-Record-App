@@ -54,3 +54,23 @@ export function isAmbiguousActivityMatch(
   const keys = new Set(spellings.map(activityNameKey))
   return new Set(dbActivities.filter(a => keys.has(activityNameKey(a.name))).map(a => a.id)).size > 1
 }
+
+/**
+ * 새로 만들 활동 이름이 기존 활동과 글자까지 같은가. 같은 활동의 id, 없으면 null.
+ *
+ * `names`는 파일의 활동 이름과(나이스 양식이면) 그 열의 원문 표기들이다. 각 이름을 **트림해** DB 이름과
+ * 비교한다(Rust 미리보기·적용과 같은 기준). `names` 순서대로 처음 찾은 활동을 돌려준다.
+ * 같은 이름으로 '새로 만들기'를 보내면 Rust가 거부한다 — 화면이 그 선택을 미리 막는 데 쓴다
+ * (docs/plans/import-new-activity-collision.md). 화면은 원문 표기까지 봐서 Rust보다 엄격하다(의도).
+ */
+export function sameNameActivityId(
+    names: readonly string[],
+    dbActivities: readonly {id: number; name: string}[],
+): number | null {
+  for (const n of names) {
+    const t = n.trim()
+    const hit = dbActivities.find(a => a.name === t)
+    if (hit) return hit.id
+  }
+  return null
+}

@@ -29,14 +29,6 @@ describe('쓰기 실패는 목록 상태(error)를 건드리지 않는다', () =
     expect(store.activities).toEqual(listed)
   })
 
-  it('createActivitiesBatch 실패도 던지기만 한다', async () => {
-    invokeMock.mockRejectedValueOnce('DB 잠김')
-    const store = useActivityStore()
-
-    await expect(store.createActivitiesBatch(['새 활동'])).rejects.toBe('DB 잠김')
-    expect(store.error).toBe('')
-    expect(store.activities).toEqual(listed)
-  })
 
   it('목록 읽기 실패는 error에 담긴다', async () => {
     invokeMock.mockRejectedValueOnce('읽기 실패')
