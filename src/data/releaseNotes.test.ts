@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { getNotesToShow, RELEASE_NOTES, ReleaseNote } from './releaseNotes'
+import { releaseNotesMarkdown, SUMMARY_PLACEHOLDER } from '../../scripts/release-notes.mjs'
 
 const MOCK: ReleaseNote[] = [
   { version: '0.3.0',  date: '2026-06-01', features: ['F3'] },
@@ -83,5 +84,21 @@ describe('현재 앱 버전', () => {
   it('tauri.conf.json의 버전에 해당하는 노트가 맨 앞에 있다', async () => {
     const { default: conf } = await import('../../src-tauri/tauri.conf.json')
     expect(RELEASE_NOTES[0].version).toBe(conf.version)
+  })
+})
+
+describe('릴리스 본문 틀', () => {
+  const version = RELEASE_NOTES[0].version
+
+  it('제목 → 요약 자리 → 다운로드 → 변경 내역 순서', async () => {
+    const body = await releaseNotesMarkdown(version)
+    const order = [`# 🚀 v${version} 업데이트 안내`, SUMMARY_PLACEHOLDER, '## 다운로드', `${version}-macos-setup.dmg`, '\n- ' + (RELEASE_NOTES[0].bugFixes ?? RELEASE_NOTES[0].features ?? [])[0]]
+      .map(text => body.indexOf(text))
+    expect(order.every(i => i >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('macos: false면 macOS 파일을 안내하지 않는다', async () => {
+    expect(await releaseNotesMarkdown(version, {macos: false})).not.toContain('macos')
   })
 })
