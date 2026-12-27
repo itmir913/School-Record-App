@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './ipc.js'
 import { computed, reactive, ref } from 'vue'
 import { useProjectStore } from './project'
 import { useRecentStore } from './recentStore'

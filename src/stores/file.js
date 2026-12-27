@@ -1,5 +1,5 @@
 import {defineStore} from 'pinia'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 /**
  * 파일 쓰기의 유일한 통로. 내보내기·체크리스트·예시 양식이 모두 여기를 지난다.

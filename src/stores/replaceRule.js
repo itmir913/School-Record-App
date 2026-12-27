@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './ipc.js'
 import { ref } from 'vue'
 import { DEFAULT_REPLACE_RULES, DEFAULT_REPLACE_RULES_VERSION } from '../data/defaultReplaceRules'
 

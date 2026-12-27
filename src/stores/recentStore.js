@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 /**
  * 홈 화면의 최근 파일 목록.

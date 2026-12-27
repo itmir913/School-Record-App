@@ -1,9 +1,12 @@
 <script setup>
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted, ref, watch} from 'vue'
 import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
 import {useAreaStore} from '../stores/area'
+import {restoreCount} from '../stores/ipc.js'
+import {resetKeepAlive} from '../composables/keepAliveReset'
+import {KEEP_ALIVE} from './keepAlive.js'
 import WorkspaceSidebar from '../components/WorkspaceSidebar.vue'
 import TitleBar from '../components/TitleBar.vue'
 import AreaPicker from '../components/AreaPicker.vue'
@@ -50,8 +53,11 @@ const sectionMap = {
   update: UpdateSection,
 }
 
-// 컴포넌트 이름(<script setup>은 파일 이름)으로 고른다.
-const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection', 'QuickStartSection']
+const keptAlive = ref(KEEP_ALIVE)
+
+// 스냅샷을 복원하면 화면 캐시를 버려 복원된 데이터를 새로 읽게 한다. 복원 중에 화면을 옮겨도
+// 동작하도록 화면의 이벤트가 아니라 관문(ipc.js)의 번호를 본다. 스냅샷 화면은 key를 고정해 완료 안내가 남는다.
+watch(restoreCount, () => resetKeepAlive(keptAlive, sectionKey, KEEP_ALIVE))
 
 const currentSection = computed(() => sectionMap[activeSection.value])
 
@@ -133,18 +139,15 @@ onMounted(async () => {
             @click="project.openWarnings.splice(i, 1)"
         >닫기</button>
       </div>
-      <!-- 복원 뒤 sectionKey를 올려 다른 화면이 복원된 데이터를 새로 읽게 한다.
-           스냅샷 화면 자신은 키를 고정해 복원 완료 안내가 사라지지 않게 한다. -->
       <!-- 검증 결과를 만드는 화면(유사도·유의어 점검·치환·체크리스트)만 다른 화면에 다녀와도 상태를 기억한다.
            결과는 그 시점의 사진이라 다시 검증하면 되고, 목록은 들어올 때마다(onActivated) 다시 읽는다.
            다른 화면은 들어올 때 읽고 나갈 때 저장하는 일에 기대므로 넣지 않는다.
            캐시는 key로 구분되므로 화면 이름을 key에 넣는다. 복원 뒤 sectionKey가 오르면 새로 만든다. -->
-      <KeepAlive :include="KEEP_ALIVE" :max="KEEP_ALIVE.length">
+      <KeepAlive :include="keptAlive" :max="KEEP_ALIVE.length">
         <component
             :is="currentSection"
             :key="activeSection === 'snapshot' ? 'snapshot' : `${activeSection}-${sectionKey}`"
             @navigate="go"
-            @restored="sectionKey++"
         />
       </KeepAlive>
     </main>

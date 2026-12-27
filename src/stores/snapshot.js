@@ -1,5 +1,5 @@
 import {defineStore} from 'pinia'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 export const useSnapshotStore = defineStore('snapshot', () => {
     async function fetchSnapshots() {

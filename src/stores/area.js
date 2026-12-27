@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 export const useAreaStore = defineStore('area', () => {
     const areas = ref([])

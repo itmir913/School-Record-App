@@ -1,7 +1,7 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
 import {getVersion} from '@tauri-apps/api/app'
-import {Channel, invoke} from '@tauri-apps/api/core'
+import {Channel, invoke} from './ipc.js'
 
 const RELEASES_API = 'https://api.github.com/repos/itmir913/School-Record-App/releases/latest'
 // 다운로드 단추가 여는 주소. GitHub가 항상 최신 릴리즈 페이지로 넘겨 준다(조회 결과와 무관한 고정 주소).

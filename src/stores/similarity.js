@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 // 유사도 검증(#59). 계산은 모두 Rust(check_similarity·diff_records)가 한다 — 여기서는 호출과 상태만 둔다.
 export const useSimilarityStore = defineStore('similarity', () => {

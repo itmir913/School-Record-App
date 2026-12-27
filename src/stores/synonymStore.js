@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './ipc.js'
 import { ref } from 'vue'
 import { DEFAULT_SYNONYMS, DEFAULT_SYNONYMS_VERSION } from '../data/defaultSynonyms'
 
