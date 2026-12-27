@@ -58,7 +58,7 @@ if (capture('git', ['status', '--porcelain', '--untracked-files=no']).out) {
 // 릴리스 본문은 앱의 릴리즈 노트에서 만든다(워크플로와 같다). 노트가 없으면 굽기 전에 멈춘다.
 const notesFile = join(tmpdir(), 'school-record-app-release-notes-' + version + '.md')
 try {
-  writeFileSync(notesFile, await releaseNotesMarkdown(version))
+  writeFileSync(notesFile, await releaseNotesMarkdown(version, {macos: false}))
 } catch (e) {
   fail(e.message)
 }

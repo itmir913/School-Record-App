@@ -1,5 +1,6 @@
-// 릴리스 본문(마크다운)을 앱의 릴리즈 노트에서 만든다. **문구의 정의는 src/data/releaseNotes.ts
-// 하나다** — 앱의 새 소식 창과 GitHub 릴리스 본문이 같은 글을 보여 준다. GitHub 워크플로
+// 릴리스 본문(마크다운)을 만든다. **변경 내역 문구의 정의는 src/data/releaseNotes.ts
+// 하나다** — 앱의 새 소식 창과 GitHub 릴리스 본문이 같은 내역을 보여 준다. 제목·안내·다운로드
+// 틀은 릴리스 본문에만 있다. GitHub 워크플로
 // (publish.yml)와 로컬 릴리스(scripts/release.mjs)가 같이 부른다.
 //
 //   node scripts/release-notes.mjs <버전> <출력 파일>
@@ -17,18 +18,35 @@ const SECTIONS = [
   ['bugFixes', '버그 수정'],
 ]
 
-export async function releaseNotesMarkdown(version) {
+// 요약 문단은 노트에 없다. 초안에서 이 자리를 직접 고쳐 쓴 뒤 공개한다.
+export const SUMMARY_PLACEHOLDER = '(여기에 이번 업데이트 요약 문장을 적어 주세요)'
+
+// macos: 로컬 릴리스(release.mjs)는 macOS 파일을 굽지 않으므로 false를 넘긴다.
+export async function releaseNotesMarkdown(version, {macos = true} = {}) {
   const {RELEASE_NOTES} = await import(new URL('../src/data/releaseNotes.ts', import.meta.url).href)
   const note = RELEASE_NOTES.find(n => n.version === version)
   if (!note) {
     throw new Error(`src/data/releaseNotes.ts에 ${version}의 릴리즈 노트가 없습니다. 노트를 먼저 작성해 주세요.`)
   }
-  const parts = []
+  const file = suffix => `\`school-record-app-${version}-${suffix}\``
+  const downloads = [
+    ...(macos ? [`- **macOS:** ${file('macos-setup.dmg')}`] : []),
+    `- **Windows 설치형:** ${file('windows-x64-setup.zip')}`,
+    `- **Windows 무설치형:** ${file('windows-x64-portable.zip')}`,
+  ]
+  const sections = []
   for (const [key, title] of SECTIONS) {
     const items = note[key]
-    if (items?.length) parts.push(`## ${title}\n\n${items.map(s => `- ${s}`).join('\n')}`)
+    if (items?.length) sections.push(`## ${title}\n\n${items.map(s => `- ${s}`).join('\n')}`)
   }
-  if (!parts.length) throw new Error(`${version}의 릴리즈 노트에 항목이 하나도 없습니다.`)
+  if (!sections.length) throw new Error(`${version}의 릴리즈 노트에 항목이 하나도 없습니다.`)
+  const parts = [
+    `# 🚀 v${version} 업데이트 안내`,
+    SUMMARY_PLACEHOLDER,
+    '0.4.0 버전을 이미 설치하신 분께서는 프로그램 내에서 자동 업데이트가 가능합니다. 새 버전을 설치하기 전에는 **DB 파일을 반드시 안전한 곳에 백업**해 주세요. 기존 프로그램을 삭제한 후 새 버전을 설치하면 업데이트가 완료됩니다.',
+    `## 다운로드\n\n${downloads.join('\n')}`,
+    ...sections,
+  ]
   parts.push('---\n\n아래 Assets에서 운영체제에 맞는 파일을 내려받아 설치하세요.')
   return parts.join('\n\n') + '\n'
 }
