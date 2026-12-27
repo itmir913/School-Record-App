@@ -126,6 +126,16 @@ pub fn bulk_upsert_students_impl(
     students: &[StudentInput],
     key: Option<[u8; 32]>,
 ) -> Result<BulkUpsertResult, String> {
+    with_transaction(conn, || upsert_students_in_tx(conn, students, key))
+}
+
+/// 학생 일괄 등록의 본체. 트랜잭션을 열지 않는다 — 부르는 쪽이 감싼다(`with_transaction`은 중첩되지 않는다).
+/// 빠른 시작(`quick_start_impl`)이 자기 트랜잭션 안에서 같은 규칙으로 학생을 쓰려고 나눴다.
+pub(crate) fn upsert_students_in_tx(
+    conn: &Connection,
+    students: &[StudentInput],
+    key: Option<[u8; 32]>,
+) -> Result<BulkUpsertResult, String> {
     // 쓰기 전에 전부 검사한다. 같은 학번·같은 이름(앞뒤 공백 무시)은 하나로 친다. 같은 학번에
     // 이름이 다르면 뒤 줄이 앞 줄을 조용히 덮어쓰고 '수정됨'으로 집계되므로, 아무것도 쓰지 않고
     // 학번을 알려준다(docs/plans/roster-service.md 규칙 2). 이름은 암호화 전의 평문을 trim해 비교·저장한다.
@@ -159,7 +169,7 @@ pub fn bulk_upsert_students_impl(
         ));
     }
 
-    with_transaction(conn, || {
+    {
         let mut inserted: i64 = 0;
         let mut updated: i64 = 0;
         let mut unchanged: i64 = 0;
@@ -209,7 +219,7 @@ pub fn bulk_upsert_students_impl(
             }
         }
         Ok(BulkUpsertResult { inserted, updated, unchanged })
-    })
+    }
 }
 
 pub fn get_area_students_impl(conn: &Connection, area_id: i64) -> Result<Vec<i64>, String> {

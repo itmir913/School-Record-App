@@ -367,3 +367,63 @@ pub struct ImportResult {
     pub skipped: usize,
     pub blank: usize,
 }
+
+// ── 빠른 시작 ────────────────────────────────────────────────
+// 입력은 프론트가 판정을 끝낸 최종 계획이다(docs/plans/quick-start.md). Rust는 나이스 양식을 모른다.
+// 필드 이름은 다른 입력 타입과 같이 snake_case 그대로 받는다.
+
+/// 학번 하나.
+#[derive(Deserialize, Clone, Copy)]
+pub struct QuickStartStudentKey {
+    pub grade: i64,
+    pub class_num: i64,
+    pub number: i64,
+}
+
+/// 영역이 쓸 활동. `existing_id`(기존 활동에 연결)와 `new_name`(새로 만듦) 중 정확히 하나.
+#[derive(Deserialize)]
+pub struct QuickStartActivity {
+    pub key: String,
+    pub existing_id: Option<i64>,
+    pub new_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct QuickStartArea {
+    pub name: String,
+    pub byte_limit: i64,
+    pub activity_key: String,
+    /// 배정할 학생. 이름 없는 기존 학생도 들어온다(`students`에는 없고 DB에만 있다).
+    pub students: Vec<QuickStartStudentKey>,
+}
+
+/// 저장할 기록 하나(신규·변경만, 빈 칸은 보내지 않는다).
+#[derive(Deserialize)]
+pub struct QuickStartRecord {
+    pub grade: i64,
+    pub class_num: i64,
+    pub number: i64,
+    pub activity_key: String,
+    pub content: String,
+    pub rows: Vec<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct QuickStartInput {
+    /// 등록·이름 갱신할 학생(이름 있는 것만). 이름은 파일의 이름으로 덮어쓴다.
+    pub students: Vec<StudentInput>,
+    pub activities: Vec<QuickStartActivity>,
+    pub areas: Vec<QuickStartArea>,
+    pub records: Vec<QuickStartRecord>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct QuickStartResult {
+    pub area_ids: Vec<i64>,
+    pub activities_created: i64,
+    pub students_created: i64,
+    pub students_updated: i64,
+    /// 배정한 학생 수(여러 영역에 배정돼도 한 명).
+    pub students_assigned: i64,
+    pub records_saved: i64,
+}

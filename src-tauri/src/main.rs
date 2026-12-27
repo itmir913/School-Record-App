@@ -68,6 +68,7 @@ fn main() {
             update_history_note,
             bulk_import_records,
             preview_import_records,
+            quick_start,
             bulk_quick_replace,
             get_activity_records,
             check_similarity,
