@@ -55,6 +55,20 @@ const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'Re
 
 const currentSection = computed(() => sectionMap[activeSection.value])
 
+// 화면을 바꾸는 유일한 길(왼쪽 메뉴와 화면 안의 이동). 기록 화면을 떠날 때는 남은 저장을 먼저 끝낸다.
+async function go(section) {
+  if (section === activeSection.value) return
+  // 이미 떠나는 중(닫기 ✕, 앞선 메뉴 이동)이면 무시한다.
+  if (project.leaving) return
+  if (activeSection.value !== 'record') {
+    activeSection.value = section
+    return
+  }
+  if (!await recordStore.leaveByMenu()) return
+  activeSection.value = section
+  project.endLeave()
+}
+
 onMounted(async () => {
   // 창 크기는 tauri.conf.json이 처음부터 작업 화면 크기(1360×720, 최소 900×600)로 띄운다.
   // 홈과 같은 크기라 여기서 다시 맞추지 않는다 — 사용자가 바꾼 크기를 파일을 열 때마다 되돌리지 않기 위해서다.
@@ -90,7 +104,7 @@ onMounted(async () => {
         v-model:collapsed="collapsed"
         :active-section="activeSection"
         :file-path="project.filePath"
-        @select="activeSection = $event"
+        @select="go"
         @snapshot-error="project.openWarnings.push(`스냅샷을 저장하지 못했습니다. ${$event}`)"
     />
     <main class="flex-1 overflow-y-auto flex flex-col">
@@ -129,7 +143,7 @@ onMounted(async () => {
         <component
             :is="currentSection"
             :key="activeSection === 'snapshot' ? 'snapshot' : `${activeSection}-${sectionKey}`"
-            @navigate="activeSection = $event"
+            @navigate="go"
             @restored="sectionKey++"
         />
       </KeepAlive>

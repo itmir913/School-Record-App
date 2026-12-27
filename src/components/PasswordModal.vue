@@ -12,7 +12,7 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'cancel'])
 
-// ESC는 BaseModal이 받고, 진행 중에는 escape-disabled로 막는다 — ESC만 열어두면
+// ESC는 BaseModal이 받고, 진행 중에는 busy로 막는다 — ESC만 열어두면
 // 잠금 해제 도중에 파일이 닫혀 열기 절차가 중간에 끊긴다.
 
 const password = ref('')
@@ -132,7 +132,7 @@ function handleCancel() {
       max-width="520px"
       overlay-class="z-[100]"
       :show-close="false"
-      :escape-disabled="loading"
+      :busy="loading"
       @close="handleCancel"
   >
     <template #icon><Lock :size="20"/></template>

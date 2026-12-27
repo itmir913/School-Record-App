@@ -34,6 +34,18 @@ export const useRecordStore = defineStore('record', () => {
         if (leavingSave) await leavingSave
     }
 
+    // 기록 화면이 떠 있는 동안, 메뉴로 다른 화면에 가기 전에 부를 저장 관문. 없으면 null.
+    let menuLeaveHandler = null
+
+    function setMenuLeaveHandler(handler) {
+        menuLeaveHandler = handler
+    }
+
+    // 옮겨도 되면 true. true면 셀 입력은 막힌 채이므로 화면을 바꾼 같은 틱에 project.endLeave()를 부른다.
+    async function leaveByMenu() {
+        return menuLeaveHandler ? await menuLeaveHandler() : true
+    }
+
     // 그리드를 읽어 돌려주기만 한다. 체크리스트·내보내기처럼 자기 화면에 쓸 값만 필요한 곳이 쓴다.
     // gridData·차례 번호·loading은 기록 화면의 것이다. 다른 화면의 읽기가 이를 건드리면 기록 화면에
     // 다른 영역의 학생·활동이 빈 셀과 함께 보이고, 거기에 입력하면 실제 기록을 덮어쓴다.
@@ -147,5 +159,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, trackLeavingSave, waitLeavingSave, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, trackLeavingSave, waitLeavingSave, setMenuLeaveHandler, leaveByMenu, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

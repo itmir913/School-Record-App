@@ -5,6 +5,8 @@ import {getCurrentWindow} from '@tauri-apps/api/window'
 import {onBeforeRouteLeave} from 'vue-router'
 import {useProjectStore} from '../stores/project'
 import {createLeaveGuard} from '../composables/leaveGuard'
+import {createMenuLeaveGuard} from '../composables/menuLeaveGuard'
+import {flushCells} from '../composables/cellFlush'
 import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
@@ -184,6 +186,13 @@ const leaveGuard = createLeaveGuard({
   project,
   showError: (message) => { saveError.value = message },
 })
+// 메뉴로 다른 화면에 갈 때의 저장. WorkspaceView가 부른다(composables/menuLeaveGuard.js).
+const menuGuard = createMenuLeaveGuard({
+  flush: flushPendingDebounces,
+  project,
+  showError: (message) => { saveError.value = message },
+})
+recordStore.setMenuLeaveHandler(menuGuard.leave)
 // 열기 흐름이 끝나지 않았거나(닫는 중 포함) 떠나는 중이면 셀 입력을 받지 않는다. 그 사이 친 글은
 // 파일을 닫은 뒤에 저장이 나가 "DB not open"으로 실패해 잃는다.
 // 영역을 바꾸는 동안(areaStore.switching)도 막는다. 앞선 저장을 기다리는 사이 친 글은 새 영역의 그리드를 읽을 때
@@ -196,6 +205,7 @@ const cellsLocked = computed(() => !project.ready || project.leaving || areaStor
 function clearCloseWarning() {
   closeWarned = false
   leaveGuard.resetWarning()
+  menuGuard.resetWarning()
   // 다른 셀이 아직 실패 상태면 그 진단 메시지를 지우면 안 된다.
   // "디스크 가득참"과 "DB 잠김"을 구분할 유일한 단서다.
   if (failedSaves.size === 0) saveError.value = ''
@@ -297,10 +307,12 @@ onMounted(async () => {
 })
 
 // 기록 화면을 떠날 때의 저장(leaveGuard 참고).
-onBeforeRouteLeave(leaveGuard.leave)
+// 메뉴 이동이 저장을 기다리는 중이면 닫기(✕)는 무시한다(한 번에 한 길만).
+onBeforeRouteLeave(() => menuGuard.running ? false : leaveGuard.leave())
 
 onBeforeUnmount(() => {
   unmounted = true
+  recordStore.setMenuLeaveHandler(null)
   if (unlistenClose) unlistenClose()
   // 언마운트는 동기라 await할 수 없다. flush를 걸어두면 invoke는 이미 발행되므로
   // 컴포넌트가 사라져도 저장은 끝까지 진행된다(섹션 전환에서 확인된 동작).
@@ -379,48 +391,20 @@ async function switchArea(id, prevId) {
 // 디바운스 대기 중인 셀을 즉시 DB에 저장한다.
 // QuickReplace는 DB를 직접 읽어 교체하므로, 실행 전에 미저장 내용을 먼저 반영해야 한다.
 async function flushPendingDebounces() {
-  // 1) 대기 중인 타이머를 **먼저** 끈다. 키는 남기므로 아래에서 대상에 들어간다.
-  //    나중에 끄면 기다리는 동안 타이머가 발동해 그 셀이 대상에서 빠진다.
-  for (const timerId of debounceTimers.values()) clearTimeout(timerId)
-
-  // 2) 진행 중인 저장이 **하나도 없을 때까지** 기다린다. 한 번만 스냅샷을 뜨면
-  //    기다리는 사이에 시작된 저장을 놓친다. 타이머는 위에서 껐으므로 새 저장이
-  //    무한히 생기지 않는다.
-  while (inFlightSaves.size > 0) {
-    await Promise.allSettled([...inFlightSaves.values()])
-  }
-
-  // 3) 실패분을 먼저 넣고 대기분으로 덮어써, 더 나중에 친 내용이 이기게 한다.
-  //    기다리는 사이 새로 친 셀의 타이머도 여기서 끈다(발동해 같은 내용을 두 번 저장하지 않게).
-  //    이번에 맡은 항목을 따로 적어 둔다. 끝에서 통째로 비우면, 저장을 기다리는 사이 새로 친 셀까지
-  //    대기 목록에서 빠져 창 닫기 가드가 그 셀을 보지 못했다(2026-12-27 감사).
-  const handledTimers = new Map(debounceTimers)
-  const handledFailed = new Map(failedSaves)
-  for (const timerId of handledTimers.values()) clearTimeout(timerId)
-  const targets = new Map(failedSaves)
-  for (const key of handledTimers.keys()) {
-    if (cellContent.has(key)) targets.set(key, cellContent.get(key))
-  }
-  // 이번에 맡은 항목만 지운다. 그 뒤 같은 셀에 새 입력(새 타이머)·새 실패가 생겼으면 그대로 둔다.
-  const forgetHandled = () => {
-    for (const [key, timerId] of handledTimers) if (debounceTimers.get(key) === timerId) debounceTimers.delete(key)
-    for (const [key, content] of handledFailed) if (failedSaves.get(key) === content) failedSaves.delete(key)
-  }
-  if (targets.size === 0) {
-    forgetHandled()
-    clearCloseWarning()
-    return
-  }
-
-  const saves = []
-  for (const [key, content] of targets) {
-    const [actId, stuId] = key.split('-').map(Number)
-    checkedText.set(key, content)
-    saves.push(recordStore.upsertRecord(actId, stuId, content))
-  }
-  // 지우기는 await 성공 후에 실행 — 실패 시 재시도에서 다시 flush 가능하도록
-  await Promise.all(saves)
-  forgetHandled()
+  await flushCells({
+    debounceTimers, failedSaves, inFlightSaves, cellContent,
+    save: (key, content) => {
+      const [actId, stuId] = key.split('-').map(Number)
+      checkedText.set(key, content)
+      return recordStore.upsertRecord(actId, stuId, content)
+    },
+    onSettled: (saved, failed) => {
+      const next = new Map(savingState.value)
+      for (const key of saved) if (next.get(key) === 'error') next.delete(key)
+      for (const key of failed) next.set(key, 'error')
+      savingState.value = next
+    },
+  })
   clearCloseWarning()
 }
 
@@ -464,6 +448,7 @@ function onCellInput(activityId, studentId, event) {
   // 경고를 그대로 두면, 다음 X 클릭이 저장 시도 없이 이 내용을 버리고 종료한다.
   closeWarned = false
   leaveGuard.resetWarning()
+  menuGuard.resetWarning()
   const tr = event.target.closest('tr')
   if (tr) reflow.syncRow(tr)
 
@@ -520,6 +505,8 @@ async function saveCell(activityId, studentId, content) {
     failedSaves.delete(key)
     clearCloseWarning()
     setTimeout(() => {
+      // 그 사이 같은 셀에 켜진 'error'·'saving' 표시는 지우지 않는다.
+      if (savingState.value.get(key) !== 'saved') return
       const clear = new Map(savingState.value)
       clear.delete(key)
       savingState.value = clear

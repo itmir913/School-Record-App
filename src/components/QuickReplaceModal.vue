@@ -23,6 +23,8 @@ const replaceWith    = ref('')
 // 검색 버튼을 눌렀을 때 확정되는 검색어. 프리뷰는 이 값 기준으로만 갱신된다.
 const committedSearch = ref('')
 const isApplying     = ref(false)
+const isSearching    = ref(false)
+const busy           = computed(() => isApplying.value || isSearching.value)
 const applyError     = ref('')
 
 const studentMap = computed(() => {
@@ -67,7 +69,8 @@ const previewItems = computed(() => {
   const q = committedSearch.value
   return matchedItems.value.map(item => ({
     ...item,
-    after: item.before.replaceAll(q, replaceWith.value),
+    // 함수로 넘긴다. 글자로 넘기면 `$&`·`$'` 따위가 특수 패턴이 돼 실제 결과(Rust)와 달라진다.
+    after: item.before.replaceAll(q, () => replaceWith.value),
   }))
 })
 
@@ -75,7 +78,8 @@ const hasChanges = computed(() => previewItems.value.length > 0)
 
 async function commitSearch() {
   const q = searchText.value
-  if (!q) return
+  if (!q || busy.value) return
+  isSearching.value = true
   // flush가 실패했는데 그대로 진행하면, 미저장 내용이 빠진 DB를 대상으로
   // 치환하게 된다. 실패하면 검색을 멈추고 알린다.
   try {
@@ -83,19 +87,24 @@ async function commitSearch() {
   } catch (e) {
     applyError.value = `미저장 내용을 저장하지 못했습니다: ${String(e)}`
     return
+  } finally {
+    isSearching.value = false
   }
   committedSearch.value = q
   applyError.value = ''
 }
 
 async function applyReplace() {
-  if (!committedSearch.value || !hasPreview.value || !hasChanges.value || isApplying.value) return
+  if (!committedSearch.value || !hasPreview.value || !hasChanges.value || busy.value) return
   isApplying.value = true
   applyError.value = ''
+  // 미리 본 검색어·바꿀 글을 시작할 때 잡는다. 저장을 기다리는 사이 바뀌어도 본 것과 같게 바꾼다.
+  const search = committedSearch.value
+  const replacement = replaceWith.value
   try {
     // Rust는 DB를 직접 읽으므로, 미저장 셀을 먼저 flush해야 프리뷰와 결과가 일치한다.
     await props.flushPending()
-    const count = await recordStore.bulkQuickReplace(props.areaId, committedSearch.value, replaceWith.value)
+    const count = await recordStore.bulkQuickReplace(props.areaId, search, replacement)
     emit('done', count)
   } catch (e) {
     applyError.value = String(e)
@@ -111,6 +120,7 @@ async function applyReplace() {
     title="빠른 텍스트 교체"
     max-width="95vw"
     height="min(95vh, calc(100vh - 3rem))"
+    :busy="isApplying"
     @close="emit('close')"
   >
     <div class="quick-replace-body">
@@ -145,7 +155,7 @@ async function applyReplace() {
         <button
           type="button"
           class="btn-secondary self-end"
-          :disabled="!canSearch || isApplying"
+          :disabled="!canSearch || busy"
           @click="commitSearch"
         >
           <Search :size="16" />
@@ -199,11 +209,11 @@ async function applyReplace() {
         {{ hasPreview && hasChanges ? `${previewItems.length}개 항목 변경 예정` : '' }}
       </span>
       <div class="flex items-center gap-2">
-        <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+        <button type="button" class="btn-secondary" :disabled="isApplying" @click="emit('close')">취소</button>
         <button
           type="button"
           class="btn-primary"
-          :disabled="!hasPreview || !hasChanges || isApplying"
+          :disabled="!hasPreview || !hasChanges || busy"
           @click="applyReplace"
         >
           {{ isApplying ? '처리 중…' : '바꾸기' }}
