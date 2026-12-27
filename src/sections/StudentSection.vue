@@ -9,6 +9,13 @@ import StudentOverviewModal from "../components/StudentOverviewModal.vue"
 
 const overviewId = ref(null)
 
+// 미리보기에서 활동을 누르면 기록 화면으로 옮긴다. 이 화면은 KeepAlive라 모달 상태가 남으므로
+// 옮기기 전에 닫는다 — 닫지 않으면 학생 관리로 돌아왔을 때 모달이 그대로 떠 있다.
+function onOverviewNavigate(section) {
+  overviewId.value = null
+  emit('navigate', section)
+}
+
 const emit = defineEmits(['navigate'])
 const studentStore = useStudentStore()
 
@@ -359,7 +366,7 @@ async function handleDeleted() {
         :students="studentStore.students"
         :start-id="overviewId"
         @close="overviewId = null"
-        @navigate="emit('navigate', $event)"
+        @navigate="onOverviewNavigate"
     />
 
     <!-- 학생 추가/수정 모달 -->
