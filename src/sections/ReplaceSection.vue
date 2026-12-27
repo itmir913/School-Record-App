@@ -314,7 +314,7 @@ onActivated(async () => {
     <!-- 헤더 -->
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">텍스트 치환(Replace)</h2>
+        <h2 class="page-title">텍스트 일괄 치환(Batch Replace)</h2>
         <p class="page-desc">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
       </div>
       <div class="flex items-center gap-2 flex-shrink-0">

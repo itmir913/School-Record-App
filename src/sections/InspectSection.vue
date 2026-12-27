@@ -420,7 +420,7 @@ onActivated(() => {
     <!-- 헤더 -->
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">유의어 점검(Inspect)</h2>
+        <h2 class="page-title">기재 유의어 점검(Wording Check)</h2>
         <p class="page-desc">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
       <div class="flex items-center gap-2 flex-shrink-0">

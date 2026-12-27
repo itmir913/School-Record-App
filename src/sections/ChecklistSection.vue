@@ -335,7 +335,7 @@ async function doExport() {
     <!-- 헤더 -->
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">체크리스트 내보내기(Checklist Export)</h2>
+        <h2 class="page-title">활동 체크리스트 내보내기(Activity Checklist)</h2>
         <p class="page-desc">학교생활기록부 점검을 위해 활동(Activity)별 키워드 혹은 주제를 추출하여 내보냅니다.</p>
       </div>
     </div>

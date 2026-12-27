@@ -133,7 +133,7 @@ async function handlePasswordSubmit(payload) {
     <!-- 섹션 헤더 -->
     <div class="page-hdr">
       <div class="min-w-0">
-        <h2 class="page-title">설정(Settings)</h2>
+        <h2 class="page-title">프로그램 설정(Settings)</h2>
         <p class="page-desc">프로그램의 기본 설정을 관리합니다.</p>
       </div>
     </div>

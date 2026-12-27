@@ -559,7 +559,7 @@ function resetAfterFileStep() {
 
       <!-- Step 0: 가져올 수 있는 파일 안내 -->
       <div v-if="step === 0">
-          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 0. 가져오기(Import) 가능한 파일 안내</h3>
+          <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 0. 가져올 수 있는 파일 안내</h3>
           <p class="text-base text-ink-4 m-0 mb-6">가져올 수 있는 파일은 나이스에서 다운로드 받은 엑셀, 그리고 A타입·B타입 엑셀 파일입니다.</p>
 
           <!-- 나이스 엑셀: 양식 목록은 data/neisExcelForms.ts가 정본이다 -->

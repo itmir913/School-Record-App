@@ -1017,8 +1017,8 @@ function isNewGroup(students, index) {
           class="ui-fade-in flex items-center justify-center flex-1 min-h-75 p-12"
       >
         <p class="text-base text-ink-3 m-0 text-center leading-relaxed">
-          <template v-if="recordStore.gridData && recordStore.gridData.students.length === 0">이 영역에 배정된 학생이 없습니다. 영역(Area) 관리에서 <strong><u>학생 배정</u></strong> 버튼을 눌러 학생을 배정하세요.</template>
-          <template v-else-if="recordStore.gridData && recordStore.gridData.activities.length === 0">이 영역에 등록된 활동이 없습니다. 영역(Area) 관리에서 <strong><u>포함할 활동</u></strong>을 추가하세요.</template>
+          <template v-if="recordStore.gridData && recordStore.gridData.students.length === 0">이 영역에 배정된 학생이 없습니다. 영역 관리에서 <strong><u>학생 배정</u></strong> 버튼을 눌러 학생을 배정하세요.</template>
+          <template v-else-if="recordStore.gridData && recordStore.gridData.activities.length === 0">이 영역에 등록된 활동이 없습니다. 영역 관리에서 <strong><u>포함할 활동</u></strong>을 추가하세요.</template>
           <template v-else>데이터를 불러올 수 없습니다.</template>
         </p>
       </div>

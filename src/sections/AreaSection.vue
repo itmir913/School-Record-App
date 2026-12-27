@@ -204,7 +204,7 @@ async function handleStudentSaved(studentIds) {
         <div v-else-if="areaStore.areas.length === 0" class="ui-fade-in empty-state">
           <Layers :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 영역이 없습니다</p>
-          <p class="text-base text-ink-4 m-0 mb-2">영역을 추가하여 학생부 구성을 시작하세요.</p>
+          <p class="text-base text-ink-4 m-0 mb-2">영역을 추가하여 학교생활기록부 구성을 시작하세요.</p>
           <button
             class="btn-primary"
             @click="openAddModal"

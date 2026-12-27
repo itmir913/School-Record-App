@@ -121,7 +121,7 @@ async function handleNew() {
   error.value = ''
   try {
     const path = await save({
-      title: '새 학생부 파일 위치 선택',
+      title: '새 생기부 파일 위치 선택',
       defaultPath: 'school_record.db',
       filters: [{name: 'SQLite DB', extensions: ['db']}],
     })
@@ -155,7 +155,7 @@ async function openSelectedFile() {
   let path
   try {
     path = await open({
-      title: '기존 학생부 파일 선택',
+      title: '기존 생기부 파일 선택',
       filters: [{name: 'SQLite DB', extensions: ['db']}],
       multiple: false,
     })
@@ -223,7 +223,7 @@ async function showReleaseNotesOrNavigate() {
     if (config.purgePending) {
       project.openWarnings.push(
           '파일 정리가 끝나지 않아, 암호화되기 전의 내용이 파일 안에 남아 있을 수 있습니다. ' +
-          '설정 화면에서 "지금 정리"를 눌러 다시 시도하실 수 있습니다.'
+          '프로그램 설정 화면에서 "지금 정리"를 눌러 다시 시도하실 수 있습니다.'
       )
     }
   } catch (e) {
@@ -232,7 +232,7 @@ async function showReleaseNotesOrNavigate() {
     // 이 값을 다시 읽지 않는다. 못 읽었다는 사실 자체를 알린다.
     project.openWarnings.push(
         `파일 정리 상태를 확인하지 못했습니다. 암호화되기 전의 내용이 파일 안에 남아 ` +
-        `있을 수 있으니, 설정 화면에서 "지금 정리"를 한 번 눌러 주세요. ${e}`
+        `있을 수 있으니, 프로그램 설정 화면에서 "지금 정리"를 한 번 눌러 주세요. ${e}`
     )
   }
 
@@ -319,7 +319,7 @@ function handlePasswordCancel() {
             <img class="w-[72px] h-[72px] block" src="/app-icon.svg" alt="">
             <div>
               <h1 class="text-xl font-semibold text-ink m-0">All-in-One 학교생활기록부 에디터</h1>
-              <p class="text-base text-ink-4 mt-1 mb-0">학생부를 체계적으로 작성하기 위한 교육용 프로그램</p>
+              <p class="text-base text-ink-4 mt-1 mb-0">생기부를 체계적으로 작성하기 위한 교육용 프로그램</p>
             </div>
           </div>
 

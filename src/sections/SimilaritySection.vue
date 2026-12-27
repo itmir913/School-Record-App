@@ -329,7 +329,7 @@ onBeforeUnmount(() => sim.reset())
   <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">유사도 검증(Similarity)</h2>
+        <h2 class="page-title">문장 유사도 검증(Similarity Check)</h2>
         <p class="page-desc">같은 영역·활동 안에서 학생 간에 비슷한 문장과 반복되는 표현을 찾습니다.</p>
       </div>
     </div>

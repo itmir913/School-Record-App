@@ -254,7 +254,7 @@ async function goNext() {
   <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">빠른 시작</h2>
+        <h2 class="page-title">빠른 시작(Quick Start)</h2>
         <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 합니다.</p>
       </div>
     </div>
@@ -457,7 +457,7 @@ async function goNext() {
           </article>
         </div>
 
-        <p class="text-base text-ink-5 m-0 mt-6">변경되는 기록은 가져오기 전 상태가 히스토리에 저장됩니다. 학생 배정 취소는 '영역' 탭, 활동 추가는 '활동' 탭에서 하세요.</p>
+        <p class="text-base text-ink-5 m-0 mt-6">변경되는 기록은 가져오기 전 상태가 히스토리에 저장됩니다. 학생 배정 취소는 '영역 관리' 탭, 활동 추가는 '활동 관리' 탭에서 하세요.</p>
       </div>
 
       <!-- ── Step 3. 완료: 가져오기 완료 화면과 같은 모양 ─── -->

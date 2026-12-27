@@ -9,7 +9,8 @@ import {
   Check,
   CircleAlert,
   ClipboardList,
-  Download,
+  FileInput,
+  FileOutput,
   FolderOpen,
   GitBranch,
   Layers,
@@ -21,7 +22,6 @@ import {
   RefreshCw,
   Rocket,
   Settings,
-  Upload,
   Users,
 } from '@lucide/vue'
 import {WebviewWindow} from '@tauri-apps/api/webviewWindow'
@@ -121,28 +121,28 @@ const navGroups = [
   },
   {
     items: [
-      {id: 'student', hue: 'hue-student', label: '학생(Students)', icon: Users},
-      {id: 'area', hue: 'hue-area', label: '영역(Area)', icon: Layers},
-      {id: 'activity', hue: 'hue-activity', label: '활동(Activity)', icon: BookOpen},
+      {id: 'student', hue: 'hue-student', label: '학생 관리', icon: Users},
+      {id: 'area', hue: 'hue-area', label: '영역 관리', icon: Layers},
+      {id: 'activity', hue: 'hue-activity', label: '활동 관리', icon: BookOpen},
     ],
   },
   {
     items: [
-      {id: 'record', hue: 'hue-record', label: '생기부 작성(Write)', icon: PenLine},
+      {id: 'record', hue: 'hue-record', label: '생기부 작성', icon: PenLine},
     ],
   },
   {
     items: [
-      {id: 'replace', label: '텍스트 치환(Replace)', icon: Replace},
-      {id: 'inspect', label: '유의어 점검(Inspect)', icon: ScanSearch},
-      {id: 'similarity', label: '유사도 검증(Similarity)', icon: Blend},
-      {id: 'checklist', label: '체크리스트(Checklist)', icon: ClipboardList},
+      {id: 'replace', label: '텍스트 치환', icon: Replace},
+      {id: 'inspect', label: '기재 유의어 점검', icon: ScanSearch},
+      {id: 'similarity', label: '유사도 검증', icon: Blend},
+      {id: 'checklist', label: '활동 체크리스트', icon: ClipboardList},
     ],
   },
   {
     items: [
-      {id: 'import', label: '가져오기(Import)', icon: Download},
-      {id: 'export', label: '내보내기(Export)', icon: Upload},
+      {id: 'import', label: '가져오기', icon: FileInput},
+      {id: 'export', label: '내보내기', icon: FileOutput},
     ],
   },
 ]
@@ -211,10 +211,10 @@ const navGroups = [
             ]"
             :aria-current="activeSection === 'snapshot' ? 'page' : undefined"
             @click="select('snapshot')"
-            title="스냅샷(Snapshot)"
+            title="스냅샷"
         >
           <GitBranch :size="20" class="sb-icon shrink-0"/>
-          <span v-if="!collapsed" class="truncate">스냅샷(Snapshot)</span>
+          <span v-if="!collapsed" class="truncate">스냅샷</span>
         </button>
         <button
             v-if="!collapsed"
@@ -245,10 +245,10 @@ const navGroups = [
             activeSection === 'update' ? 'sb-item--active' : ''
           ]"
           @click="select('update')"
-          title="업데이트(Update)"
+          title="업데이트 및 정보"
       >
         <RefreshCw :size="20" class="sb-icon shrink-0"/>
-        <span v-if="!collapsed" class="truncate">업데이트(Update)</span>
+        <span v-if="!collapsed" class="truncate">업데이트 및 정보</span>
         <span
             v-if="!collapsed && update.status === 'found'"
             class="badge badge--amber badge--new ml-auto shrink-0"
@@ -267,10 +267,10 @@ const navGroups = [
             activeSection === 'settings' ? 'sb-item--active' : ''
           ]"
           @click="select('settings')"
-          title="설정(Settings)"
+          title="프로그램 설정"
       >
         <Settings :size="20" class="sb-icon shrink-0"/>
-        <span v-if="!collapsed" class="truncate">설정(Settings)</span>
+        <span v-if="!collapsed" class="truncate">프로그램 설정</span>
       </button>
     </div>
   </aside>
@@ -295,8 +295,11 @@ const navGroups = [
 .sb-item--active:hover {
   background-image: linear-gradient(var(--c-glass-hover), var(--c-glass-hover));
 }
+/* 선택한 항목은 아이콘과 글자를 같은 색으로: 영역 항목은 그 영역의 도메인 색조, 나머지는 강조색(파랑).
+   :hover까지 적어야 한다 — `.sb-item:hover`가 더 구체적이라 빠지면 호버 때 기본 글자색으로 돌아간다. */
+.sb-item--active,
+.sb-item--active:hover,
 .sb-item--active .sb-icon {
-  /* 영역 항목은 그 영역의 도메인 색조, 나머지는 강조색 */
-  color: var(--hue, var(--c-ink));
+  color: var(--hue, var(--c-blue-2));
 }
 </style>
