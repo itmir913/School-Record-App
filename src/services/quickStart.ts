@@ -253,7 +253,7 @@ export interface QsPlan {
 }
 
 const AREA_NAME_EMPTY = '영역 이름을 입력해 주세요.'
-const AREA_NAME_TAKEN = (n: string) => `'${n}' 영역이 이미 있습니다. 다른 이름을 입력해 주세요.`
+const AREA_NAME_TAKEN = (n: string) => `'${n}' 영역이 이미 있습니다. 기존 영역에 기록을 다시 가져오려면 '가져오기' 탭을 쓰세요. 새로운 영역으로 생성하려면 다른 이름을 입력해 주세요.`
 const AREA_NAME_DUPLICATE = '선택한 파일끼리 영역 이름이 같습니다. 다른 이름을 입력해 주세요.'
 const BYTES_INVALID = '바이트 수 제한을 1 이상의 정수로 입력해 주세요.'
 
