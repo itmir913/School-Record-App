@@ -38,8 +38,29 @@ describe('parseStudentId', () => {
   })
 
   it('숫자가 아닌 문자는 버리고 자릿수로 판단', () => {
-    expect(parseStudentId('1-2-34')).toEqual({grade: 1, classNum: 2, number: 34})
     expect(parseStudentId(' 1234 ')).toEqual({grade: 1, classNum: 2, number: 34})
+    expect(parseStudentId('1-1203')).toEqual({grade: 1, classNum: 12, number: 3})
+  })
+
+  it('구분자로 나눈 세 덩어리는 그대로 학년·반·번호다', () => {
+    // 자릿수로만 나누면 3학년 1반 27번이 되어 다른 학생을 덮었다(2026-12-27 감사).
+    expect(parseStudentId('3-12-7')).toEqual({grade: 3, classNum: 12, number: 7})
+    expect(parseStudentId('3학년 12반 7번')).toEqual({grade: 3, classNum: 12, number: 7})
+    expect(parseStudentId('1-10-5')).toEqual({grade: 1, classNum: 10, number: 5})
+    expect(parseStudentId('1-1-5')).toEqual({grade: 1, classNum: 1, number: 5})
+    // 자릿수 규칙과 같은 답이 나오던 표기는 그대로다
+    expect(parseStudentId('1-2-34')).toEqual({grade: 1, classNum: 2, number: 34})
+    expect(parseStudentId('1-12-003')).toEqual({grade: 1, classNum: 12, number: 3})
+  })
+
+  it('세 덩어리라도 자릿수 상한을 넘으면 null — 날짜·긴 수를 학생으로 받지 않는다', () => {
+    expect(parseStudentId('2026-12-27')).toBeNull()
+    expect(parseStudentId('2026. 12. 27.')).toBeNull()
+    expect(parseStudentId('10203 (2026 1)')).toBeNull()
+    expect(parseStudentId('1-2-99999999999999999999')).toBeNull()
+    expect(parseStudentId('12-3-4')).toBeNull()
+    expect(parseStudentId('1-123-4')).toBeNull()
+    expect(parseStudentId('1-2-1234')).toBeNull()
   })
 
   it('숫자로 들어와도 처리', () => {
