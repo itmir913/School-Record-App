@@ -151,13 +151,13 @@ onMounted(loadSnapshots)
         <p v-if="restoreDone" class="msg-success m-0" role="status">스냅샷 시점으로 복원했습니다.</p>
 
         <UiLoading v-if="loading"/>
-        <div v-else-if="loadError" class="state-box">
+        <div v-else-if="loadError" class="ui-fade-in state-box">
           <p class="msg-error m-0" role="alert">{{ loadError }}</p>
           <button type="button" class="btn-secondary" @click="loadSnapshots">다시 시도</button>
         </div>
-        <div v-else-if="snapshots.length === 0" class="state-box">저장된 스냅샷이 없습니다.</div>
+        <div v-else-if="snapshots.length === 0" class="ui-fade-in state-box">저장된 스냅샷이 없습니다.</div>
 
-        <ul v-else class="card p-0 m-0 list-none flex flex-col">
+        <ul v-else class="ui-fade-in card p-0 m-0 list-none flex flex-col">
           <li
               v-for="(snap, i) in snapshots"
               :key="snap.id"

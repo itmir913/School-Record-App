@@ -40,18 +40,18 @@ function isNewGroup(list, idx) {
 
       <!-- 에러 -->
       <div v-else-if="activityStore.recordsError"
-           class="mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red-edge rounded-btn">
+           class="ui-fade-in mx-5 my-4 px-4 py-3 bg-red/[8%] border border-red-edge rounded-btn">
         <p class="text-base text-red m-0">{{ activityStore.recordsError }}</p>
       </div>
 
       <!-- 빈 상태 -->
       <div v-else-if="activityStore.activityRecords.length === 0"
-           class="flex flex-col items-center justify-center py-20 gap-2">
+           class="ui-fade-in flex flex-col items-center justify-center py-20 gap-2">
         <p class="text-base text-ink-4 m-0">기록된 학생이 없습니다.</p>
       </div>
 
       <!-- 테이블 -->
-      <table v-else class="record-list-table border-separate border-spacing-0 w-full">
+      <table v-else class="ui-fade-in record-list-table border-separate border-spacing-0 w-full">
         <thead>
           <tr>
             <th class="tbl-th text-meta w-14 min-w-14 text-center">학년</th>

@@ -139,9 +139,9 @@ function scrollToArea(id) {
           <p class="text-base text-red m-0">{{ studentStore.overviewError }}</p>
         </div>
         <UiLoading v-else-if="!studentStore.overview && studentStore.overviewLoading" class="py-20"/>
-        <p v-else-if="areas.length === 0 && unassigned.length === 0" class="text-base text-ink-4 py-20 text-center m-0">이 학생의 기록이 없습니다.</p>
+        <p v-else-if="areas.length === 0 && unassigned.length === 0" class="ui-fade-in text-base text-ink-4 py-20 text-center m-0">이 학생의 기록이 없습니다.</p>
 
-        <div v-else class="flex flex-col gap-8" :class="{'opacity-60': studentStore.overviewLoading}">
+        <div v-else class="ui-fade-in flex flex-col gap-8" :class="{'opacity-60': studentStore.overviewLoading}">
           <p class="md:hidden text-base text-ink-4 m-0 -mb-4">
             작성 <span class="text-ink-2 font-semibold tabular-nums">{{ totals.written }}</span>
             / <span class="tabular-nums">{{ totals.all }}</span> 활동

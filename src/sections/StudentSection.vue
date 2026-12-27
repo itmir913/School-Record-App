@@ -224,13 +224,13 @@ async function handleDeleted() {
         <UiLoading v-if="studentStore.loading"/>
 
         <!-- 에러 -->
-        <div v-else-if="studentStore.error">
+        <div class="ui-fade-in" v-else-if="studentStore.error">
           <p class="text-base text-red m-0">{{ studentStore.error }}</p>
         </div>
 
         <!-- 빈 상태 -->
         <div v-else
-             class="empty-state">
+             class="ui-fade-in empty-state">
           <Users :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 학생이 없습니다</p>
           <p class="text-base text-ink-5 m-0 mb-2">학생을 추가한 후 영역에 배정하세요.</p>

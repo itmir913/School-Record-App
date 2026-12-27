@@ -518,15 +518,15 @@ onActivated(() => {
         <UiLoading v-if="store.loading"/>
 
         <!-- 에러 -->
-        <div v-else-if="store.error" role="alert" class="msg-error">{{ store.error }}</div>
+        <div v-else-if="store.error" role="alert" class="ui-fade-in msg-error">{{ store.error }}</div>
 
         <template v-else>
 
-          <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0">
+          <p v-if="store.groups.length === 0" class="ui-fade-in text-base text-ink-4 m-0">
             아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.
           </p>
           <!-- 그룹 카드 목록 -->
-          <div class="flex flex-col gap-4">
+          <div class="ui-fade-in flex flex-col gap-4">
             <div v-for="group in store.groups" :key="group.id"
                  class="card flex flex-col gap-3">
 

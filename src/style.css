@@ -697,8 +697,20 @@ input[type="password"]::-ms-clear {
 }
 
 /* ── 불러오는 중(UiLoading) ─────────────────────────── */
+/* 처음 0.4초는 투명하게 두고 0.2초 동안 나타난다. 대부분의 읽기는 그 전에 끝나므로 표시가
+ * 보이지 않은 채 내용으로 바뀐다(잔상 방지, 소유자 결정). 자리는 처음부터 차지해 화면이 밀리지 않는다. */
 .ui-loading {
   @apply flex items-center justify-center gap-2.5 py-12 text-base text-ink-4;
+  animation: ui-loading-in 200ms ease-out 400ms both;
+}
+@keyframes ui-loading-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+/* 불러오는 중 표시 대신 나오는 것(목록·빈 상태·오류)은 0.2초 동안 나타난다. fill을 두지 않는다 —
+ * 끝난 뒤에도 opacity 애니메이션이 남으면 그 요소가 쌓임 맥락이 되어 안의 팝오버 z-index가 갇힌다. */
+.ui-fade-in {
+  animation: ui-loading-in 200ms ease-out;
 }
 
 /* ── State box ────────────────────────────────────── */
