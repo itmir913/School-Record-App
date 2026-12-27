@@ -4,9 +4,9 @@
 // 판정과 집계는 services/quickStart.ts, invoke는 stores/quickStart.js. 여기는 표시와 상태만 둔다.
 // 초안은 이 화면의 지역 상태에만 둔다 — 다른 파일을 열면 WorkspaceView가 언마운트되어 사라진다.
 import {computed, onActivated, ref, watch} from 'vue'
-import {AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, X} from '@lucide/vue'
+import {AlertTriangle, ArrowRight, ChevronDown, ChevronUp, Download, FileSpreadsheet, Landmark, PenLine, X, Zap} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
-import NeisFileCard from '../components/NeisFileCard.vue'
+import NeisFormList from '../components/NeisFormList.vue'
 import {useSheetFile} from '../composables/useSheetFile'
 import {useQuickStartStore} from '../stores/quickStart'
 import {useStudentStore} from '../stores/student'
@@ -22,7 +22,7 @@ const studentStore = useStudentStore()
 const areaStore = useAreaStore()
 const activityStore = useActivityStore()
 
-const step = ref(1)
+const step = ref(0)
 
 // ── Step 1: 파일 ──────────────────────────────────────────────
 const files = ref([])      // 해석된 파일 + 영역 이름·바이트 초안
@@ -230,18 +230,22 @@ function startOver() {
 
 // ── 마법사 ────────────────────────────────────────────────────
 const canGoNext = computed(() => {
+  if (step.value === 0) return true
   if (step.value === 1) return files.value.length > 0 && badFiles.value.length === 0 && !reading.value
   if (step.value === 2) return previewReady.value && plan.value.blockers === 0 && !refreshing.value && !running.value
   return false
 })
 
 function goPrev() {
-  if (step.value === 2 && !running.value) step.value = 1
+  if (step.value === 1) step.value = 0
+  else if (step.value === 2 && !running.value) step.value = 1
 }
 
 async function goNext() {
   if (!canGoNext.value) return
-  if (step.value === 1) {
+  if (step.value === 0) {
+    step.value = 1
+  } else if (step.value === 1) {
     step.value = 2
     openKey.value = ''
     await refresh()
@@ -256,12 +260,13 @@ async function goNext() {
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">빠른 시작(Quick Start)</h2>
-        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 합니다.</p>
+        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 수행합니다.</p>
       </div>
     </div>
 
     <WizardLayout
-        :stepCount="3"
+        :stepCount="4"
+        :firstStep="0"
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="running || refreshing"
@@ -269,14 +274,78 @@ async function goNext() {
         @prev="goPrev"
         @next="goNext"
     >
+      <!-- ── Step 0. 빠른 시작 안내(가져오기 Step 0과 같은 자리) ── -->
+      <div v-if="step === 0">
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 0. 빠른 시작 안내</h3>
+        <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 그대로 가져오면, 생기부 작성 직전까지 준비가 끝납니다.</p>
+
+        <!-- 흐름: 넓은 창에서는 가로로 잇고(화살표), 좁으면 세로로 쌓는다(화살표 숨김) -->
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.15fr)_auto_minmax(0,1fr)] gap-3 items-stretch mb-8">
+          <div class="card flex flex-col gap-2">
+            <span class="hue-tile hue-blue size-9"><Landmark :size="20"/></span>
+            <span class="text-base font-semibold text-ink">나이스에서 내려받기</span>
+            <span class="text-base text-ink-4 leading-relaxed">아래 양식의 화면에서 [엑셀 내려받기]</span>
+          </div>
+          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
+          <div class="card flex flex-col gap-2">
+            <span class="hue-tile hue-blue size-9"><FileSpreadsheet :size="20"/></span>
+            <span class="text-base font-semibold text-ink">파일 그대로 넣기</span>
+            <span class="text-base text-ink-4 leading-relaxed">열거나 고치지 않아도 됩니다. 여러 개 한꺼번에.</span>
+          </div>
+          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
+          <div class="card flex flex-col gap-2">
+            <span class="hue-tile hue-blue size-9"><Zap :size="20"/></span>
+            <span class="text-base font-semibold text-ink">파일마다 자동으로</span>
+            <div class="flex flex-wrap gap-1.5">
+              <!-- badge: 만들어지는 대상 --><span class="badge hue-area hue-chip">영역 하나</span>
+              <!-- badge: 만들어지는 대상 --><span class="badge hue-activity hue-chip">활동 하나</span>
+              <!-- badge: 만들어지는 대상 --><span class="badge hue-student hue-chip">학생 등록·배정</span>
+              <!-- badge: 만들어지는 대상 --><span class="badge hue-record hue-chip">적힌 기록 채우기</span>
+            </div>
+          </div>
+          <div class="hidden lg:flex items-center text-ink-5" aria-hidden="true"><ArrowRight :size="18"/></div>
+          <div class="card flex flex-col gap-2">
+            <span class="hue-tile hue-record size-9"><PenLine :size="20"/></span>
+            <span class="text-base font-semibold text-ink">바로 생기부 작성</span>
+            <span class="text-base text-ink-4 leading-relaxed">'생기부 작성'에서 영역을 고르면 학생과 활동 칸이 준비되어 있습니다. 빈 칸은 이어서 쓰면 됩니다.</span>
+          </div>
+        </div>
+
+        <h4 class="text-base font-semibold text-ink m-0 mb-3">이렇게 진행됩니다</h4>
+        <ol class="list-none m-0 p-0 flex flex-col gap-4 mb-8">
+          <li class="flex items-start gap-3">
+            <span class="hue-num hue-neutral text-base">1</span>
+            <div class="flex flex-col gap-0.5">
+              <span class="flex items-center gap-2 text-base font-semibold text-ink">나이스 엑셀 파일 넣기<!-- badge: 하는 사람 --><span class="badge">선생님</span></span>
+              <span class="text-base text-ink-4">아래 양식의 파일을 여러 개 한꺼번에 넣어도 됩니다.</span>
+            </div>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="hue-num hue-neutral text-base">2</span>
+            <div class="flex flex-col gap-0.5">
+              <span class="flex items-center gap-2 text-base font-semibold text-ink">만들어질 내용 확인<!-- badge: 하는 사람 --><span class="badge">선생님</span></span>
+              <span class="text-base text-ink-4">파일마다 영역 이름과 바이트 수 제한을 확인하고, 바뀌는 기록이 있으면 미리 봅니다.</span>
+            </div>
+          </li>
+          <li class="flex items-start gap-3">
+            <span class="hue-num hue-blue text-base">3</span>
+            <div class="flex flex-col gap-0.5">
+              <span class="flex items-center gap-2 text-base font-semibold text-ink">한 번에 만들기<!-- badge: 하는 사람 --><span class="badge hue-blue hue-chip">앱</span></span>
+              <span class="text-base text-ink-4">영역·활동 생성, 학생 등록·배정, 기록 채우기를 한 번에 수행합니다. 하나라도 실패하면 아무것도 바뀌지 않습니다.</span>
+            </div>
+          </li>
+        </ol>
+
+        <!-- 위 두 묶음과 같은 짜임(굵은 제목 + 나열). 가져오기 Step 0은 다른 파일 형식 카드와 나란해서 카드(NeisFileCard)로 둔다. -->
+        <h4 class="text-base font-semibold text-ink m-0 mb-1.5">가져올 수 있는 나이스 엑셀</h4>
+        <p class="text-base text-ink-4 m-0 mb-4">나이스의 아래 화면에서 내려받은 파일입니다.</p>
+        <NeisFormList :screens="QUICK_START_FORM_SCREENS"/>
+      </div>
+
       <!-- ── Step 1. 파일 선택 ───────────────────────────── -->
-      <div v-if="step === 1">
+      <div v-else-if="step === 1">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 가져올 파일 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 선택하거나 드래그하세요. 여러 파일을 한 번에 선택할 수 있으며, 파일 하나마다 영역과 활동이 하나씩 만들어집니다. 기록 내용이 없는 파일도 가져올 수 있습니다.</p>
-
-        <NeisFileCard :screens="QUICK_START_FORM_SCREENS" class="mb-6">
-          나이스에서 다운로드 받은 아래 양식의 엑셀 파일을 넣으면, 파일 하나마다 영역과 활동이 하나씩 만들어지고 학생 배정과 기록까지 채워집니다.
-        </NeisFileCard>
 
         <input ref="fileInputRef" type="file" accept=".xlsx,.xls" multiple class="hidden" tabindex="-1" aria-hidden="true" @change="onPick"/>
 

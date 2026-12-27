@@ -133,9 +133,9 @@ const navGroups = [
   },
   {
     items: [
-      {id: 'replace', label: '텍스트 치환', icon: Replace},
-      {id: 'inspect', label: '기재 유의어 점검', icon: ScanSearch},
       {id: 'similarity', label: '유사도 검증', icon: Blend},
+      {id: 'inspect', label: '기재 유의어 점검', icon: ScanSearch},
+      {id: 'replace', label: '텍스트 치환', icon: Replace},
       {id: 'checklist', label: '활동 체크리스트', icon: ClipboardList},
     ],
   },
