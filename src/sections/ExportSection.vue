@@ -222,7 +222,7 @@ async function doExport() {
 
       <!-- Step 1: 내보내기 유형 선택 -->
       <div v-if="step === 1">
-        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 내보내기(Export) 유형 선택</h3>
+        <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 내보내기 유형 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 엑셀 파일의 유형을 선택하세요.</p>
 
         <h4 id="export-type-title" class="text-base font-semibold text-ink-2 m-0 mb-3">유형</h4>

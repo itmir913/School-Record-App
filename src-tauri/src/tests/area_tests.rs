@@ -77,9 +77,9 @@ fn test_update_area_duplicate_name_error() {
 
 #[test]
 fn test_delete_area_removes_row() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let id = create_area_impl(&conn, "미술", 250).unwrap();
-    delete_area_impl(&conn, id).unwrap();
+    delete_area_impl(&mut conn, id).unwrap();
 
     let areas = get_areas_impl(&conn).unwrap();
     assert!(areas.is_empty());
@@ -87,7 +87,7 @@ fn test_delete_area_removes_row() {
 
 #[test]
 fn test_delete_area_cascades_area_activity() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area_id = insert_area(&conn, "기술", 300);
     let act_id = insert_activity(&conn, "설계도");
     conn.execute(
@@ -96,7 +96,7 @@ fn test_delete_area_cascades_area_activity() {
     )
     .unwrap();
 
-    delete_area_impl(&conn, area_id).unwrap();
+    delete_area_impl(&mut conn, area_id).unwrap();
 
     let count: i64 = conn
         .query_row(
@@ -139,7 +139,7 @@ fn test_update_area_byte_limit_zero_rejected_in_korean() {
 
 #[test]
 fn test_delete_area_cascades_area_student() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area_id = insert_area(&conn, "가정", 300);
     let student_id = insert_student(&conn, 1, 1, 1, "홍길동");
     conn.execute(
@@ -148,7 +148,7 @@ fn test_delete_area_cascades_area_student() {
     )
     .unwrap();
 
-    delete_area_impl(&conn, area_id).unwrap();
+    delete_area_impl(&mut conn, area_id).unwrap();
 
     let count: i64 = conn
         .query_row(
@@ -184,11 +184,11 @@ fn area_links(conn: &rusqlite::Connection, area_id: i64) -> Vec<i64> {
 
 #[test]
 fn test_save_area_add_creates_area_with_activities() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_activity(&conn, "봉사");
     let a2 = insert_activity(&conn, "동아리");
 
-    let id = save_area_impl(&conn, None, "자율", 500, &[a1, a2]).unwrap();
+    let id = save_area_impl(&mut conn, None, "자율", 500, &[a1, a2]).unwrap();
 
     let areas = get_areas_impl(&conn).unwrap();
     assert_eq!(areas.len(), 1);
@@ -199,12 +199,12 @@ fn test_save_area_add_creates_area_with_activities() {
 
 #[test]
 fn test_save_area_edit_updates_and_replaces_links() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_activity(&conn, "봉사");
     let a2 = insert_activity(&conn, "동아리");
-    let id = save_area_impl(&conn, None, "자율", 500, &[a1]).unwrap();
+    let id = save_area_impl(&mut conn, None, "자율", 500, &[a1]).unwrap();
 
-    let returned = save_area_impl(&conn, Some(id), "자율(개정)", 700, &[a2]).unwrap();
+    let returned = save_area_impl(&mut conn, Some(id), "자율(개정)", 700, &[a2]).unwrap();
 
     assert_eq!(returned, id);
     let areas = get_areas_impl(&conn).unwrap();
@@ -215,11 +215,11 @@ fn test_save_area_edit_updates_and_replaces_links() {
 
 #[test]
 fn test_save_area_add_rolls_back_area_when_link_fails() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_activity(&conn, "봉사");
 
     // 없는 활동 id → 연결 INSERT가 FK에 걸린다. 영역 INSERT는 이미 실행된 뒤다.
-    let err = save_area_impl(&conn, None, "자율", 500, &[a1, 9999]);
+    let err = save_area_impl(&mut conn, None, "자율", 500, &[a1, 9999]);
     assert!(err.is_err());
 
     let count: i64 = conn
@@ -232,17 +232,17 @@ fn test_save_area_add_rolls_back_area_when_link_fails() {
     assert_eq!(links, 0);
 
     // 같은 이름으로 다시 저장할 수 있어야 한다(UNIQUE에 걸리지 않는다).
-    let id = save_area_impl(&conn, None, "자율", 500, &[a1]).unwrap();
+    let id = save_area_impl(&mut conn, None, "자율", 500, &[a1]).unwrap();
     assert_eq!(area_links(&conn, id), vec![a1]);
 }
 
 #[test]
 fn test_save_area_edit_rolls_back_all_when_link_fails() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_activity(&conn, "봉사");
-    let id = save_area_impl(&conn, None, "자율", 500, &[a1]).unwrap();
+    let id = save_area_impl(&mut conn, None, "자율", 500, &[a1]).unwrap();
 
-    let err = save_area_impl(&conn, Some(id), "자율(개정)", 700, &[9999]);
+    let err = save_area_impl(&mut conn, Some(id), "자율(개정)", 700, &[9999]);
     assert!(err.is_err());
 
     let areas = get_areas_impl(&conn).unwrap();
@@ -275,9 +275,9 @@ fn activity_count(conn: &rusqlite::Connection) -> i64 {
 
 #[test]
 fn test_apply_default_areas_creates_and_links_sample_activity() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
     )
     .unwrap();
@@ -290,10 +290,10 @@ fn test_apply_default_areas_creates_and_links_sample_activity() {
 
 #[test]
 fn test_apply_default_areas_existing_activity_is_neither_created_nor_linked() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_activity(&conn, "자율활동 - 학급자치회");
     crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
     )
     .unwrap();
@@ -304,10 +304,10 @@ fn test_apply_default_areas_existing_activity_is_neither_created_nor_linked() {
 
 #[test]
 fn test_apply_default_areas_skipped_area_creates_no_activity() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     create_area_impl(&conn, "자율활동", 900).unwrap();
     let added = crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_with_activity("자율활동", "자율활동 - 학급자치회")],
     )
     .unwrap();
@@ -317,9 +317,9 @@ fn test_apply_default_areas_skipped_area_creates_no_activity() {
 
 #[test]
 fn test_apply_default_areas_failure_rolls_back_activities_too() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let err = crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_with_activity("자율활동", "자율활동 - 학급자치회"), default_input("잘못", 0)],
     )
     .unwrap_err();
@@ -329,9 +329,9 @@ fn test_apply_default_areas_failure_rolls_back_activities_too() {
 
 #[test]
 fn test_apply_default_areas_inserts_all_when_empty() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let added = crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_input("자율활동", 1500), default_input("진로활동", 2100)],
     )
     .unwrap();
@@ -343,10 +343,10 @@ fn test_apply_default_areas_inserts_all_when_empty() {
 
 #[test]
 fn test_apply_default_areas_skips_existing_without_overwriting_limit() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     create_area_impl(&conn, "자율활동", 900).unwrap();
     let added = crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_input("자율활동", 1500), default_input("동아리활동", 1500)],
     )
     .unwrap();
@@ -359,9 +359,9 @@ fn test_apply_default_areas_skips_existing_without_overwriting_limit() {
 
 #[test]
 fn test_apply_default_areas_rejects_invalid_limit_and_inserts_nothing() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let err = crate::commands::area::apply_default_areas_impl(
-        &conn,
+        &mut conn,
         &[default_input("자율활동", 1500), default_input("잘못", 0)],
     )
     .unwrap_err();
@@ -380,9 +380,9 @@ fn test_update_area_missing_id_errors() {
 
 #[test]
 fn test_save_area_missing_id_errors_and_creates_no_links() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "봉사");
-    let err = save_area_impl(&conn, Some(9999), "유령", 500, &[act]).unwrap_err();
+    let err = save_area_impl(&mut conn, Some(9999), "유령", 500, &[act]).unwrap_err();
     assert!(err.contains("수정할 영역을 찾을 수 없습니다"), "에러 메시지: {err}");
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM AreaActivity", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
@@ -392,16 +392,16 @@ fn test_save_area_missing_id_errors_and_creates_no_links() {
 
 #[test]
 fn test_save_area_duplicate_activity_ids_collapse_to_one_row() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "봉사");
-    let id = save_area_impl(&conn, None, "자율", 500, &[act, act]).unwrap();
+    let id = save_area_impl(&mut conn, None, "자율", 500, &[act, act]).unwrap();
     assert_eq!(area_links(&conn, id), vec![act]);
 }
 
 #[test]
 fn test_save_area_missing_activity_does_not_create_area() {
-    let conn = setup_test_db();
-    let err = save_area_impl(&conn, None, "자율", 500, &[9999]).unwrap_err();
+    let mut conn = setup_test_db();
+    let err = save_area_impl(&mut conn, None, "자율", 500, &[9999]).unwrap_err();
     assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
     assert!(get_areas_impl(&conn).unwrap().is_empty());
 }
@@ -410,11 +410,11 @@ fn test_save_area_missing_activity_does_not_create_area() {
 
 #[test]
 fn test_get_areas_activities_sorted_by_name() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let da = insert_activity(&conn, "다");
     let ga = insert_activity(&conn, "가");
     let na = insert_activity(&conn, "나");
-    save_area_impl(&conn, None, "자율", 500, &[da, ga, na]).unwrap();
+    save_area_impl(&mut conn, None, "자율", 500, &[da, ga, na]).unwrap();
 
     let areas = get_areas_impl(&conn).unwrap();
     let names: Vec<&str> = areas[0].activities.iter().map(|a| a.name.as_str()).collect();

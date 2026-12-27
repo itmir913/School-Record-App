@@ -96,7 +96,7 @@ fn test_get_students_sorted_order_preserved_with_encryption() {
 
 #[test]
 fn test_bulk_upsert_students_with_key() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     let inputs = vec![
         StudentInput {
@@ -112,7 +112,7 @@ fn test_bulk_upsert_students_with_key() {
             name: "나".to_string(),
         },
     ];
-    let result = bulk_upsert_students_impl(&conn, &inputs, Some(key)).unwrap();
+    let result = bulk_upsert_students_impl(&mut conn, &inputs, Some(key)).unwrap();
     assert_eq!(result.inserted, 2);
 
     let students = get_students_impl(&conn, Some(key)).unwrap();
@@ -123,11 +123,11 @@ fn test_bulk_upsert_students_with_key() {
 
 #[test]
 fn test_bulk_upsert_students_update_overwrites_with_encryption() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     // 1차 삽입
     bulk_upsert_students_impl(
-        &conn,
+        &mut conn,
         &[StudentInput {
             grade: 1,
             class_num: 1,
@@ -139,7 +139,7 @@ fn test_bulk_upsert_students_update_overwrites_with_encryption() {
     .unwrap();
     // 2차 갱신
     bulk_upsert_students_impl(
-        &conn,
+        &mut conn,
         &[StudentInput {
             grade: 1,
             class_num: 1,
@@ -368,7 +368,7 @@ fn test_decrypt_plaintext_with_key_returns_error() {
 
 #[test]
 fn test_encrypt_then_decrypt_all_data_restores_plaintext() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
 
     // 1. 평문으로 데이터 삽입
@@ -378,7 +378,7 @@ fn test_encrypt_then_decrypt_all_data_restores_plaintext() {
     save_snapshot_internal(&conn, act_id, stu_id, Some("before encryption"), None).unwrap();
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let status = get_encryption_status_impl(&conn, &crypto).unwrap();
     assert!(status.enabled);
     assert!(status.unlocked);
@@ -414,7 +414,7 @@ fn test_encrypt_then_decrypt_all_data_restores_plaintext() {
     assert_eq!(students[0].name, "홍길동");
 
     // 3. 복호화 후 None 키로 읽으면 평문이 나와야 한다
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
     std::fs::remove_dir_all(&tmp_dir).ok();
     let status = get_encryption_status_impl(&conn, &crypto).unwrap();
     assert!(!status.enabled);
@@ -452,11 +452,11 @@ fn backup_exists(tmp_dir: &std::path::Path, suffix: &str) -> bool {
 
 #[test]
 fn test_enable_encryption_removes_plaintext_backup() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
 
     // 평문 사본이 DB 옆에 남으면 암호화를 켠 의미가 없다.
     assert!(
@@ -468,12 +468,12 @@ fn test_enable_encryption_removes_plaintext_backup() {
 
 #[test]
 fn test_change_password_removes_old_key_backup() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    change_encryption_password_impl(&conn, &crypto, &db_path, "password", "new-password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    change_encryption_password_impl(&mut conn, &crypto, &db_path, "password", "new-password").unwrap();
 
     // 이 백업은 옛 비밀번호로 계속 열리므로 남기면 비밀번호 변경이 무의미해진다.
     assert!(
@@ -485,12 +485,12 @@ fn test_change_password_removes_old_key_backup() {
 
 #[test]
 fn test_disable_encryption_keeps_backup() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
 
     // 암호문 사본이고 본 DB가 평문이 되므로, 실수 복구용 안전망으로 남긴다.
     assert!(
@@ -502,12 +502,12 @@ fn test_disable_encryption_keeps_backup() {
 
 #[test]
 fn test_disable_encryption_clears_key_from_memory() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
 
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
 
     assert!(
         crate::state::current_crypto_key(&crypto).unwrap().is_none(),
@@ -546,13 +546,13 @@ fn test_unlock_rejects_token_with_wrong_plaintext() {
 
 #[test]
 fn test_change_password_requires_new_password_afterward() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "old-password").unwrap();
-    change_encryption_password_impl(&conn, &crypto, &db_path, "old-password", "new-password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old-password").unwrap();
+    change_encryption_password_impl(&mut conn, &crypto, &db_path, "old-password", "new-password").unwrap();
     std::fs::remove_dir_all(&tmp_dir).ok();
 
     clear_crypto_state(&crypto).unwrap();
@@ -741,7 +741,7 @@ fn test_get_all_records_for_inspect_with_key_areas_scope() {
 
 #[test]
 fn test_restore_snapshot_with_encryption() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     let area_id = insert_area(&conn, "국어", 500);
     let act_id = insert_activity(&conn, "독서");
@@ -759,7 +759,7 @@ fn test_restore_snapshot_with_encryption() {
 
     // v1 내용 저장 후 스냅샷
     upsert_record_impl(&conn, act_id, stu_id, "v1 내용", Some(key)).unwrap();
-    let snapshot = create_snapshot_impl(&conn, Some("v1 스냅샷".to_string()), Some(key)).unwrap();
+    let snapshot = create_snapshot_impl(&mut conn, Some("v1 스냅샷".to_string()), Some(key)).unwrap();
 
     // v2로 덮어쓰기
     upsert_record_impl(&conn, act_id, stu_id, "v2 내용", Some(key)).unwrap();
@@ -767,7 +767,7 @@ fn test_restore_snapshot_with_encryption() {
     assert_eq!(grid_v2.records[0].content, "v2 내용");
 
     // 스냅샷 복원
-    restore_snapshot_impl(&conn, snapshot.id).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id).unwrap();
 
     // 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -807,7 +807,7 @@ fn test_preview_replace_with_key_shows_decrypted_content() {
 
 #[test]
 fn test_apply_replace_with_key_reencrypts_result() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     let area_id = insert_area(&conn, "국어", 500);
     let act_id = insert_activity(&conn, "발표");
@@ -827,7 +827,7 @@ fn test_apply_replace_with_key_reencrypts_result() {
     create_replace_rule_db(&conn, "가나다", "ABC", false, 1).unwrap();
 
     let mut cache = make_cache();
-    let result = apply_replace_impl(&conn, "all", &[], Some(key), &mut cache).unwrap();
+    let result = apply_replace_impl(&mut conn, "all", &[], Some(key), &mut cache).unwrap();
     assert_eq!(result.changed_count, 1);
 
     // DB에 재암호화된 값이 저장되어야 한다
@@ -854,14 +854,14 @@ fn test_apply_replace_with_key_reencrypts_result() {
 
 #[test]
 fn test_disable_encryption_with_blank_name_student() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
     let act_id = insert_activity(&conn, "발표");
 
     // 암호화 활성화
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap();
 
     // 암호화 활성화 후 빈 이름 학생 생성 (버그 시나리오)
@@ -869,7 +869,7 @@ fn test_disable_encryption_with_blank_name_student() {
     upsert_record_impl(&conn, act_id, stu_id, "기록 내용", key).unwrap();
 
     // disable_encryption이 실패 없이 완료되어야 한다 (이것이 수정된 버그)
-    let result = disable_encryption_impl(&conn, &crypto, &db_path);
+    let result = disable_encryption_impl(&mut conn, &crypto, &db_path);
     assert!(result.is_ok(), "빈 이름 학생이 있어도 disable_encryption이 성공해야 한다: {:?}", result);
 
     // 복호화 후 데이터 무결성 확인
@@ -893,7 +893,7 @@ fn test_disable_encryption_with_blank_name_student() {
 #[test]
 fn test_full_workflow_with_encryption() {
     // 전체 파이프라인: enable → import → replace → disable
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
@@ -906,7 +906,7 @@ fn test_full_workflow_with_encryption() {
     .unwrap();
 
     // 1. 암호화 활성화
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
 
     // 2. 암호화 상태에서 학생/기록 임포트
@@ -930,7 +930,7 @@ fn test_full_workflow_with_encryption() {
     // 3. 치환 규칙 적용 (가나다 → ABC)
     create_replace_rule_db(&conn, "가나다", "ABC", false, 1).unwrap();
     let mut cache = make_cache();
-    let replace_result = apply_replace_impl(&conn, "all", &[], Some(key), &mut cache).unwrap();
+    let replace_result = apply_replace_impl(&mut conn, "all", &[], Some(key), &mut cache).unwrap();
     assert_eq!(replace_result.changed_count, 1);
 
     // 4. 암호화 상태에서 치환된 결과 확인
@@ -949,7 +949,7 @@ fn test_full_workflow_with_encryption() {
     assert_ne!(raw, "ABC 발표 내용", "치환 결과가 평문으로 저장되면 안 된다");
 
     // 5. 암호화 비활성화
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
 
     // 6. None 키로 동일한 평문이 조회되어야 한다
     let grid_plain = get_area_grid_impl(&conn, area_id, None).unwrap();
@@ -962,7 +962,7 @@ fn test_full_workflow_with_encryption() {
 #[test]
 fn test_encrypt_state_transitions() {
     // 상태 A: 암호화 비활성화 → resolve_data_key → Ok(None)
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
@@ -970,7 +970,7 @@ fn test_encrypt_state_transitions() {
     assert!(key_a.is_none(), "암호화 비활성화 상태에서 key는 None이어야 한다");
 
     // 상태 B: 활성화 + 잠금 → resolve_data_key → Err("잠금")
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     clear_crypto_state(&crypto).unwrap(); // 잠금 상태로 전환
     let err = resolve_data_key(&conn, &crypto).unwrap_err();
     assert!(err.contains("잠금"), "잠금 상태 에러 메시지: {err}");
@@ -988,7 +988,7 @@ fn test_encrypt_state_transitions() {
 fn test_replace_then_history_roundtrip_with_encryption() {
     // apply_replace 후 get_record_history_impl로 history 평문 검증
     // (apply_replace는 치환된 새 content를 history에 저장)
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     let area_id = insert_area(&conn, "국어", 500);
     let act_id = insert_activity(&conn, "발표");
@@ -1008,7 +1008,7 @@ fn test_replace_then_history_roundtrip_with_encryption() {
 
     create_replace_rule_db(&conn, "ABC", "XYZ", false, 1).unwrap();
     let mut cache = make_cache();
-    apply_replace_impl(&conn, "all", &[], Some(key), &mut cache).unwrap();
+    apply_replace_impl(&mut conn, "all", &[], Some(key), &mut cache).unwrap();
 
     // 현재 content가 복호화되어야 한다
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -1119,7 +1119,7 @@ fn test_persist_and_reload_with_encryption() {
     let db_path = db_path_state.0.lock().unwrap().clone().unwrap();
 
     // 1. 파일 DB 초기화 및 데이터 삽입
-    let conn = Connection::open(&db_path).unwrap();
+    let mut conn = Connection::open(&db_path).unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     conn.execute_batch(include_str!("../schema.sql")).unwrap();
     // db::create_new와 같은 상태로 맞춘다 — resolve_data_key가 이 값으로
@@ -1147,7 +1147,7 @@ fn test_persist_and_reload_with_encryption() {
 
     // 2. 암호화 활성화
     let crypto = crypto_state(None);
-    enable_encryption_impl(&conn, &crypto, &db_path_state, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path_state, "password").unwrap();
 
     // 3. Connection 닫기 (재시작 시뮬레이션)
     drop(conn);
@@ -1183,7 +1183,7 @@ fn test_change_password_then_reload() {
     let db_path = db_path_state.0.lock().unwrap().clone().unwrap();
 
     // 1. 파일 DB 초기화 및 암호화 활성화
-    let conn = Connection::open(&db_path).unwrap();
+    let mut conn = Connection::open(&db_path).unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     conn.execute_batch(include_str!("../schema.sql")).unwrap();
     // db::create_new와 같은 상태로 맞춘다 — resolve_data_key가 이 값으로
@@ -1210,10 +1210,10 @@ fn test_change_password_then_reload() {
     .unwrap();
 
     let crypto = crypto_state(None);
-    enable_encryption_impl(&conn, &crypto, &db_path_state, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path_state, "password").unwrap();
 
     // 2. 비밀번호 변경
-    change_encryption_password_impl(&conn, &crypto, &db_path_state, "password", "new-password")
+    change_encryption_password_impl(&mut conn, &crypto, &db_path_state, "password", "new-password")
         .unwrap();
 
     // 3. Connection 닫기 (재시작 시뮬레이션)
@@ -1254,10 +1254,10 @@ fn test_change_password_then_reload() {
 
 #[test]
 fn test_enable_encryption_rejects_empty_password() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    let result = enable_encryption_impl(&conn, &crypto, &db_path, "");
+    let result = enable_encryption_impl(&mut conn, &crypto, &db_path, "");
     assert!(result.is_err());
     assert!(result.unwrap_err().contains("비밀번호"));
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1265,11 +1265,11 @@ fn test_enable_encryption_rejects_empty_password() {
 
 #[test]
 fn test_change_password_rejects_empty_new_password() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    let result = change_encryption_password_impl(&conn, &crypto, &db_path, "password", "");
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    let result = change_encryption_password_impl(&mut conn, &crypto, &db_path, "password", "");
     assert!(result.is_err());
     assert!(result.unwrap_err().contains("비밀번호"));
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1277,11 +1277,11 @@ fn test_change_password_rejects_empty_new_password() {
 
 #[test]
 fn test_enable_encryption_rejects_password_below_minimum() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    let result = enable_encryption_impl(&conn, &crypto, &db_path, "123");
+    let result = enable_encryption_impl(&mut conn, &crypto, &db_path, "123");
 
     assert!(result.is_err(), "3자는 거부되어야 한다");
     // 검사에서 막혔으면 백업도 만들지 않아야 한다.
@@ -1295,11 +1295,11 @@ fn test_enable_encryption_rejects_password_below_minimum() {
 #[test]
 fn test_enable_encryption_accepts_exactly_minimum_length() {
     // 하한은 4자 "미만"을 막는다. 4자(핀 번호 길이)는 허용이다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    enable_encryption_impl(&conn, &crypto, &db_path, "1234").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "1234").unwrap();
 
     assert!(get_encryption_status_impl(&conn, &crypto).unwrap().enabled);
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1307,12 +1307,12 @@ fn test_enable_encryption_accepts_exactly_minimum_length() {
 
 #[test]
 fn test_change_password_rejects_new_password_below_minimum() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
 
-    let result = change_encryption_password_impl(&conn, &crypto, &db_path, "password", "abc");
+    let result = change_encryption_password_impl(&mut conn, &crypto, &db_path, "password", "abc");
 
     assert!(result.is_err(), "새 비밀번호 3자는 거부되어야 한다");
     // 거부됐으면 옛 비밀번호가 그대로 살아 있어야 한다.
@@ -1325,15 +1325,15 @@ fn test_change_password_rejects_new_password_below_minimum() {
 fn test_password_minimum_counts_characters_not_bytes() {
     // "가나다"는 UTF-8로 9바이트지만 3글자다. 바이트 길이로 세면 통과해버려
     // 한글 사용자에게만 하한이 사라진다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
     assert!(
-        enable_encryption_impl(&conn, &crypto, &db_path, "가나다").is_err(),
+        enable_encryption_impl(&mut conn, &crypto, &db_path, "가나다").is_err(),
         "한글 3글자도 거부되어야 한다"
     );
-    enable_encryption_impl(&conn, &crypto, &db_path, "가나다라").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "가나다라").unwrap();
 
     std::fs::remove_dir_all(&tmp_dir).ok();
 }
@@ -1368,11 +1368,11 @@ fn test_unlock_accepts_short_password_created_before_minimum() {
 
 #[test]
 fn test_enable_encryption_clears_purge_pending_on_success() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
 
     assert!(
         !is_purge_pending(&conn).unwrap(),
@@ -1383,12 +1383,12 @@ fn test_enable_encryption_clears_purge_pending_on_success() {
 
 #[test]
 fn test_change_password_clears_purge_pending_on_success() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    change_encryption_password_impl(&conn, &crypto, &db_path, "password", "new-password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    change_encryption_password_impl(&mut conn, &crypto, &db_path, "password", "new-password").unwrap();
 
     assert!(!is_purge_pending(&conn).unwrap());
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1420,14 +1420,14 @@ fn test_resume_pending_purge_clears_flag_and_freelist() {
 
 #[test]
 fn test_resume_pending_purge_keeps_encrypted_data_readable() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "활동 기록", None).unwrap();
 
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     std::fs::remove_dir_all(&tmp_dir).ok();
 
     // 정리가 밀린 상태를 만들고 이어받는다.
@@ -1533,9 +1533,9 @@ fn file_db_with_vacuum_blocked(pending: &str) -> (Connection, Connection, std::p
 #[test]
 fn test_with_purge_marked_transaction_commits_flag_with_the_change() {
     // 표시는 호출부가 고르는 것이 아니라 이 헬퍼가 항상 함께 커밋한다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
 
-    with_purge_marked_transaction(&conn, "암호화", || {
+    with_purge_marked_transaction(&mut conn, "암호화", |conn| {
         insert_activity(&conn, "발표");
         Ok(())
     })
@@ -1548,9 +1548,9 @@ fn test_with_purge_marked_transaction_commits_flag_with_the_change() {
 fn test_purge_mark_rolls_back_with_the_change() {
     // 데이터 변경이 롤백되면 표시도 함께 사라져야 한다. 남으면 멀쩡한 파일에
     // 쓸데없는 VACUUM이 걸리고, "정리가 밀렸다"는 경고까지 뜬다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
 
-    let err = with_purge_marked_transaction(&conn, "암호화", || {
+    let err = with_purge_marked_transaction(&mut conn, "암호화", |conn| {
         insert_activity(&conn, "발표");
         Err("일부러 실패".to_string())
     })
@@ -1600,13 +1600,13 @@ fn test_retry_pending_purge_keeps_flag_when_vacuum_fails() {
 fn test_disable_encryption_keeps_purge_pending_flag() {
     // 암호화를 켜다 만 파일을 해제해도 잔재는 남아 있을 수 있다.
     // 표시를 남겨두면 다음에 열 때 정리된다. 손해는 VACUUM 한 번뿐이다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     set_config_impl(&conn, "encryption_purge_pending", "암호화").unwrap();
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
 
     assert!(is_purge_pending(&conn).unwrap());
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1626,7 +1626,7 @@ fn test_disable_encryption_keeps_purge_pending_flag() {
 
 #[test]
 fn test_restore_plaintext_snapshot_after_encryption_enabled() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
@@ -1646,14 +1646,14 @@ fn test_restore_plaintext_snapshot_after_encryption_enabled() {
 
     // 1. 암호화 없이 v1 기록 및 스냅샷 생성 (레거시 동작)
     upsert_record_impl(&conn, act_id, stu_id, "v1 내용", None).unwrap();
-    let snapshot = create_snapshot_impl(&conn, Some("v1 스냅샷".to_string()), None).unwrap();
+    let snapshot = create_snapshot_impl(&mut conn, Some("v1 스냅샷".to_string()), None).unwrap();
 
     // 2. 암호화 없이 v2로 덮어쓰기
     upsert_record_impl(&conn, act_id, stu_id, "v2 내용", None).unwrap();
 
     // 3. 암호화 활성화
     //    → ActivityRecord.content AND ActivityRecordHistory.content 모두 암호화됨
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
 
     // 4. 암호화 상태에서 현재 값이 v2인지 확인
@@ -1662,7 +1662,7 @@ fn test_restore_plaintext_snapshot_after_encryption_enabled() {
 
     // 5. 암호화 전 생성된 스냅샷으로 복원
     //    restore_snapshot_impl은 암호화된 history에서 읽어 ActivityRecord에 복사
-    restore_snapshot_impl(&conn, snapshot.id).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id).unwrap();
 
     // 6. 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -1692,11 +1692,11 @@ fn test_restore_plaintext_snapshot_after_encryption_enabled() {
 
 #[test]
 fn test_enable_encryption_when_already_enabled_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    let result = enable_encryption_impl(&conn, &crypto, &db_path, "password");
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    let result = enable_encryption_impl(&mut conn, &crypto, &db_path, "password");
     assert!(result.is_err());
     assert!(
         result.unwrap_err().contains("이미 암호화가 활성화"),
@@ -1707,10 +1707,10 @@ fn test_enable_encryption_when_already_enabled_returns_error() {
 
 #[test]
 fn test_disable_encryption_when_not_enabled_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    let result = disable_encryption_impl(&conn, &crypto, &db_path);
+    let result = disable_encryption_impl(&mut conn, &crypto, &db_path);
     assert!(result.is_err());
     assert!(
         result.unwrap_err().contains("암호화가 활성화되어 있지 않습니다"),
@@ -1721,12 +1721,12 @@ fn test_disable_encryption_when_not_enabled_returns_error() {
 
 #[test]
 fn test_disable_encryption_twice_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
-    let result = disable_encryption_impl(&conn, &crypto, &db_path);
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
+    let result = disable_encryption_impl(&mut conn, &crypto, &db_path);
     assert!(result.is_err());
     assert!(
         result.unwrap_err().contains("암호화가 활성화되어 있지 않습니다"),
@@ -1739,10 +1739,10 @@ fn test_disable_encryption_twice_returns_error() {
 
 #[test]
 fn test_unlock_with_wrong_password_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "correct_password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "correct_password").unwrap();
     clear_crypto_state(&crypto).unwrap();
     let result = unlock_encryption_impl(&conn, &crypto, "wrong_password");
     assert!(result.is_err());
@@ -1868,13 +1868,13 @@ fn test_record_content_with_newline_tab_roundtrip() {
 
 #[test]
 fn test_change_password_same_password_succeeds() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    enable_encryption_impl(&conn, &crypto, &db_path, "same_password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "same_password").unwrap();
     let result =
-        change_encryption_password_impl(&conn, &crypto, &db_path, "same_password", "same_password");
+        change_encryption_password_impl(&mut conn, &crypto, &db_path, "same_password", "same_password");
     assert!(result.is_ok(), "동일 비밀번호 변경도 성공해야 한다: {:?}", result);
     clear_crypto_state(&crypto).unwrap();
     unlock_encryption_impl(&conn, &crypto, "same_password").unwrap();
@@ -1886,12 +1886,12 @@ fn test_change_password_same_password_succeeds() {
 
 #[test]
 fn test_change_password_wrong_old_password_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "correct_password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "correct_password").unwrap();
     let result = change_encryption_password_impl(
-        &conn,
+        &mut conn,
         &crypto,
         &db_path,
         "wrong_password",
@@ -1909,7 +1909,7 @@ fn test_change_password_wrong_old_password_returns_error() {
 
 #[test]
 fn test_multiple_snapshots_restore_integrity_after_encryption() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let area_id = insert_area(&conn, "국어", 500);
@@ -1933,7 +1933,7 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
         "UPDATE ActivityRecord SET updated_at = '2024-01-01 00:00:01' WHERE activity_id=?1 AND student_id=?2",
         rusqlite::params![act_id, stu_id],
     ).unwrap();
-    let snap1 = create_snapshot_impl(&conn, Some("v1".to_string()), None).unwrap();
+    let snap1 = create_snapshot_impl(&mut conn, Some("v1".to_string()), None).unwrap();
     conn.execute(
         "UPDATE Snapshot SET created_at = '2024-01-01 00:00:01' WHERE id=?1",
         rusqlite::params![snap1.id],
@@ -1944,7 +1944,7 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
         "UPDATE ActivityRecord SET updated_at = '2024-01-01 00:00:02' WHERE activity_id=?1 AND student_id=?2",
         rusqlite::params![act_id, stu_id],
     ).unwrap();
-    let snap2 = create_snapshot_impl(&conn, Some("v2".to_string()), None).unwrap();
+    let snap2 = create_snapshot_impl(&mut conn, Some("v2".to_string()), None).unwrap();
     conn.execute(
         "UPDATE Snapshot SET created_at = '2024-01-01 00:00:02' WHERE id=?1",
         rusqlite::params![snap2.id],
@@ -1955,22 +1955,22 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
         "UPDATE ActivityRecord SET updated_at = '2024-01-01 00:00:03' WHERE activity_id=?1 AND student_id=?2",
         rusqlite::params![act_id, stu_id],
     ).unwrap();
-    let snap3 = create_snapshot_impl(&conn, Some("v3".to_string()), None).unwrap();
+    let snap3 = create_snapshot_impl(&mut conn, Some("v3".to_string()), None).unwrap();
     conn.execute(
         "UPDATE Snapshot SET created_at = '2024-01-01 00:00:03' WHERE id=?1",
         rusqlite::params![snap3.id],
     ).unwrap();
     // 암호화 활성화 → 모든 history / record 암호화
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 순서를 섞어 복원해도 올바른 내용이 나와야 한다
-    restore_snapshot_impl(&conn, snap1.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap1.id).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v1 내용", "snap1 복원 후 v1이어야 한다");
-    restore_snapshot_impl(&conn, snap3.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap3.id).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v3 내용", "snap3 복원 후 v3이어야 한다");
-    restore_snapshot_impl(&conn, snap2.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap2.id).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v2 내용", "snap2 복원 후 v2이어야 한다");
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -1980,7 +1980,7 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
 
 #[test]
 fn test_large_dataset_enable_disable_roundtrip() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let area_id = insert_area(&conn, "국어", 5000);
@@ -2002,14 +2002,14 @@ fn test_large_dataset_enable_disable_roundtrip() {
                 .unwrap();
         }
     }
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     let students = get_students_impl(&conn, Some(key)).unwrap();
     assert_eq!(students.len(), 10);
     for (i, s) in students.iter().enumerate() {
         assert_eq!(s.name, format!("학생{:02}", i + 1));
     }
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
     let students_plain = get_students_impl(&conn, None).unwrap();
     assert_eq!(students_plain.len(), 10);
     for (i, s) in students_plain.iter().enumerate() {
@@ -2055,10 +2055,10 @@ fn test_upsert_record_multiple_times_each_decryptable() {
 
 #[test]
 fn test_locked_state_prevents_resolve_data_key() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     clear_crypto_state(&crypto).unwrap();
     let err = resolve_data_key(&conn, &crypto).unwrap_err();
     assert!(err.contains("잠금"), "잠금 에러 메시지: {err}");
@@ -2076,16 +2076,16 @@ fn test_locked_state_prevents_resolve_data_key() {
 
 #[test]
 fn test_enable_disable_reenable_works() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    enable_encryption_impl(&conn, &crypto, &db_path, "password1").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password1").unwrap();
     let key1 = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     assert_eq!(get_students_impl(&conn, Some(key1)).unwrap()[0].name, "홍길동");
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
     assert_eq!(get_students_impl(&conn, None).unwrap()[0].name, "홍길동");
-    enable_encryption_impl(&conn, &crypto, &db_path, "password2").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password2").unwrap();
     let key2 = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     assert_ne!(key1, key2, "새 활성화는 새 키를 생성해야 한다");
     let students2 = get_students_impl(&conn, Some(key2)).unwrap();
@@ -2097,14 +2097,14 @@ fn test_enable_disable_reenable_works() {
 
 #[test]
 fn test_change_password_while_locked_succeeds() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old_pw").unwrap();
     clear_crypto_state(&crypto).unwrap();
     // 잠금 상태에서도 구 비밀번호로 change_password 성공 (salt/token 직접 검증)
-    let result = change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw");
+    let result = change_encryption_password_impl(&mut conn, &crypto, &db_path, "old_pw", "new_pw");
     assert!(result.is_ok(), "잠금 상태에서도 비밀번호 변경 가능해야 한다: {:?}", result);
     clear_crypto_state(&crypto).unwrap();
     unlock_encryption_impl(&conn, &crypto, "new_pw").unwrap();
@@ -2118,10 +2118,10 @@ fn test_change_password_while_locked_succeeds() {
 
 #[test]
 fn test_unlock_when_already_unlocked_succeeds() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     // enable 직후 이미 해제 상태 – 재호출도 성공 (set_crypto_state 덮어쓰기)
     let result = unlock_encryption_impl(&conn, &crypto, "password");
     assert!(result.is_ok(), "이미 해제 상태에서 unlock 재호출도 성공해야 한다: {:?}", result);
@@ -2182,7 +2182,7 @@ fn test_record_content_spaces_only_saved_as_empty() {
 
 #[test]
 fn test_enable_encryption_creates_config_entries() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let before: i64 = conn
@@ -2193,7 +2193,7 @@ fn test_enable_encryption_creates_config_entries() {
         )
         .unwrap();
     assert_eq!(before, 0);
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let after: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM APP_CONFIGS WHERE config_key LIKE 'encryption%'",
@@ -2207,11 +2207,11 @@ fn test_enable_encryption_creates_config_entries() {
 
 #[test]
 fn test_disable_encryption_removes_config_entries() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
     let count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM APP_CONFIGS WHERE config_key LIKE 'encryption%'",
@@ -2259,7 +2259,7 @@ fn test_record_history_multiple_entries_all_decryptable() {
 
 #[test]
 fn test_apply_replace_regex_with_encryption() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = test_key();
     let area_id = insert_area(&conn, "국어", 500);
     let act_id = insert_activity(&conn, "발표");
@@ -2278,7 +2278,7 @@ fn test_apply_replace_regex_with_encryption() {
     // 정규식으로 숫자 → N 치환
     create_replace_rule_db(&conn, r"\d+", "N", true, 1).unwrap();
     let mut cache = make_cache();
-    let result = apply_replace_impl(&conn, "all", &[], Some(key), &mut cache).unwrap();
+    let result = apply_replace_impl(&mut conn, "all", &[], Some(key), &mut cache).unwrap();
     assert_eq!(result.changed_count, 1);
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "홍길동은 N점을 받았다");
@@ -2296,12 +2296,12 @@ fn test_apply_replace_regex_with_encryption() {
 
 #[test]
 fn test_get_encryption_status_all_states() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let s = get_encryption_status_impl(&conn, &crypto).unwrap();
     assert!(!s.enabled && !s.unlocked, "비활성 상태: enabled=false, unlocked=false");
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let s = get_encryption_status_impl(&conn, &crypto).unwrap();
     assert!(s.enabled && s.unlocked, "활성+해제: enabled=true, unlocked=true");
     clear_crypto_state(&crypto).unwrap();
@@ -2317,10 +2317,10 @@ fn test_get_encryption_status_all_states() {
 
 #[test]
 fn test_multiple_wrong_then_correct_unlock() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "correct_pw").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "correct_pw").unwrap();
     clear_crypto_state(&crypto).unwrap();
     for _ in 0..3 {
         assert!(unlock_encryption_impl(&conn, &crypto, "wrong_pw").is_err());
@@ -2334,12 +2334,12 @@ fn test_multiple_wrong_then_correct_unlock() {
 
 #[test]
 fn test_change_password_when_not_enabled_returns_error() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     // 길이 하한에 걸리지 않는 비밀번호를 써야 "설정이 없다"는 판정을 검증할 수 있다.
     let result =
-        change_encryption_password_impl(&conn, &crypto, &db_path, "old-password", "new-password");
+        change_encryption_password_impl(&mut conn, &crypto, &db_path, "old-password", "new-password");
     assert!(result.is_err());
     assert!(result.unwrap_err().contains("암호화 설정이 없습니다"));
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -2349,13 +2349,13 @@ fn test_change_password_when_not_enabled_returns_error() {
 
 #[test]
 fn test_record_empty_content_preserved_through_enable_disable() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "", None).unwrap();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let after_enable: String = conn
         .query_row(
             "SELECT content FROM ActivityRecord WHERE activity_id=?1 AND student_id=?2",
@@ -2364,7 +2364,7 @@ fn test_record_empty_content_preserved_through_enable_disable() {
         )
         .unwrap();
     assert_eq!(after_enable, "", "빈 content는 enable 후에도 빈 문자열이어야 한다 (skip_empty=true)");
-    disable_encryption_impl(&conn, &crypto, &db_path).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
     let after_disable: String = conn
         .query_row(
             "SELECT content FROM ActivityRecord WHERE activity_id=?1 AND student_id=?2",
@@ -2416,7 +2416,7 @@ fn test_bulk_import_large_batch_all_decryptable() {
 
 #[test]
 fn test_snapshot_after_change_password_still_restorable() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let area_id = insert_area(&conn, "국어", 500);
@@ -2432,17 +2432,17 @@ fn test_snapshot_after_change_password_still_restorable() {
         rusqlite::params![area_id, stu_id],
     )
     .unwrap();
-    enable_encryption_impl(&conn, &crypto, &db_path, "old_password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old_password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     upsert_record_impl(&conn, act_id, stu_id, "v1 기록", Some(key)).unwrap();
-    let snap = create_snapshot_impl(&conn, Some("v1".to_string()), Some(key)).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("v1".to_string()), Some(key)).unwrap();
     upsert_record_impl(&conn, act_id, stu_id, "v2 기록", Some(key)).unwrap();
     // 비밀번호 변경 → 모든 데이터 재암호화
-    change_encryption_password_impl(&conn, &crypto, &db_path, "old_password", "new_password")
+    change_encryption_password_impl(&mut conn, &crypto, &db_path, "old_password", "new_password")
         .unwrap();
     let new_key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 스냅샷 복원 → v1 기록이 새 키로 복호화되어야 한다
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(new_key)).unwrap();
     assert_eq!(
         grid.records[0].content, "v1 기록",
@@ -2463,15 +2463,15 @@ fn test_snapshot_after_change_password_still_restorable() {
 
 #[test]
 fn test_inspect_after_change_password_decryptable() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old_pw").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     upsert_record_impl(&conn, act_id, stu_id, "검사 내용", Some(key)).unwrap();
-    change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw").unwrap();
+    change_encryption_password_impl(&mut conn, &crypto, &db_path, "old_pw", "new_pw").unwrap();
     let new_key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 새 키로 inspect → 복호화된 원문
     let records = get_all_records_for_inspect_impl(&conn, "all", vec![], Some(new_key)).unwrap();
@@ -2551,23 +2551,23 @@ fn poison_crypto(crypto: &CryptoStateHandle) {
 
 #[test]
 fn test_enable_encryption_normal_path_has_no_warnings() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    let warnings = enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    let warnings = enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     assert!(warnings.is_empty(), "경고: {warnings:?}");
     std::fs::remove_dir_all(&tmp_dir).ok();
 }
 
 #[test]
 fn test_enable_encryption_post_commit_failure_is_ok_with_warning() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "홍길동");
     let crypto = crypto_state(None);
     poison_crypto(&crypto);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
-    let warnings = enable_encryption_impl(&conn, &crypto, &db_path, "password")
+    let warnings = enable_encryption_impl(&mut conn, &crypto, &db_path, "password")
         .expect("커밋 뒤 키 적용 실패는 작업 실패가 아니다");
 
     assert!(!warnings.is_empty());
@@ -2578,26 +2578,26 @@ fn test_enable_encryption_post_commit_failure_is_ok_with_warning() {
 
 #[test]
 fn test_change_password_normal_path_has_no_warnings() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old_pw").unwrap();
     let warnings =
-        change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw").unwrap();
+        change_encryption_password_impl(&mut conn, &crypto, &db_path, "old_pw", "new_pw").unwrap();
     assert!(warnings.is_empty(), "경고: {warnings:?}");
     std::fs::remove_dir_all(&tmp_dir).ok();
 }
 
 #[test]
 fn test_change_password_post_commit_failure_is_ok_with_warning() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "old_pw").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "old_pw").unwrap();
     poison_crypto(&crypto);
 
-    let warnings = change_encryption_password_impl(&conn, &crypto, &db_path, "old_pw", "new_pw")
+    let warnings = change_encryption_password_impl(&mut conn, &crypto, &db_path, "old_pw", "new_pw")
         .expect("커밋 뒤 키 적용 실패는 작업 실패가 아니다");
 
     assert!(warnings.iter().any(|w| w.contains("완료했지만")), "경고: {warnings:?}");
@@ -2657,7 +2657,7 @@ fn test_enable_encryption_purges_free_pages() {
     // UPDATE가 freelist에서 페이지를 가져다 쓴다. 그래서 긴 기록을 많이 만들었다
     // 지워 free page를 크게 만들고, 남겨서 암호화할 대상은 적게 둔다.
     // 그러지 않으면 purge_free_pages를 호출하지 않아도 통과하는 허수 테스트가 된다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = crypto_state(None);
     let (db_path, tmp_dir) = setup_temp_db_path_state();
 
@@ -2679,7 +2679,7 @@ fn test_enable_encryption_purges_free_pages() {
     let before = freelist_count(&conn);
     assert!(before > 100, "암호화 전 free page가 충분해야 한다: {before}");
 
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
 
     assert_eq!(
         freelist_count(&conn),
@@ -2711,12 +2711,12 @@ fn test_unlock_with_malformed_base64_salt_returns_decode_error() {
 
 #[test]
 fn test_unlock_with_wrong_length_salt_fails_as_wrong_password() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let db_path = setup_temp_db_path_state();
     let crypto = crypto_state(None);
 
     // 정상적으로 암호화를 켠 뒤
-    enable_encryption_impl(&conn, &crypto, &db_path.0, "correct_password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path.0, "correct_password").unwrap();
     clear_crypto_state(&crypto).unwrap();
 
     // salt만 길이가 다른 값으로 바꿔치기한다 (base64로는 멀쩡히 디코딩된다)
@@ -2761,12 +2761,12 @@ fn test_is_encryption_enabled_matches_only_exact_true() {
 
 #[test]
 fn test_non_true_flag_leaves_data_readable_as_plaintext_path() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let db_path = setup_temp_db_path_state();
     let crypto = crypto_state(None);
 
     create_student_impl(&conn, 1, 1, 1, "홍길동", None).unwrap();
-    enable_encryption_impl(&conn, &crypto, &db_path.0, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path.0, "password").unwrap();
 
     // 플래그만 망가뜨리면 앱은 "암호화 꺼짐"으로 보고 키를 요구하지 않는다.
     // 이때 조회 결과는 평문이 아니라 암호문이어야 한다 — 즉 복호화된 척하지 않는다.
@@ -2819,8 +2819,8 @@ fn test_disable_encryption_backup_is_valid_and_readable() {
     .unwrap();
 
     {
-        let guard = db.0.lock().unwrap();
-        let conn = guard.as_ref().unwrap();
+        let mut guard = db.0.lock().unwrap();
+        let conn = guard.as_mut().unwrap();
         create_student_impl(conn, 1, 1, 1, "홍길동", None).unwrap();
         // 암호화를 켜면 -pre-encrypt 백업이 만들어지고, 성공 시 삭제된다.
         // 삭제 전 상태를 보기 위해 백업 함수 대신 전체 흐름을 쓰되,
@@ -2951,12 +2951,12 @@ fn test_backup_makes_nothing_when_the_path_cannot_be_written() {
 /// 평문 전체 사본만 디스크에 남는다. 게다가 매번 새 이름이라 누를 때마다 쌓인다.
 #[test]
 fn test_enable_encryption_on_old_file_leaves_no_plaintext_backup() {
-    let (conn, dir) = file_db_for_backup();
+    let (mut conn, dir) = file_db_for_backup();
     insert_student(&conn, 1, 1, 1, "홍길동");
     conn.execute_batch("DROP TABLE APP_CONFIGS").unwrap();
 
     let path_state = DbPathState(std::sync::Mutex::new(Some(dir.join("test.db"))));
-    let err = enable_encryption_impl(&conn, &crypto_state(None), &path_state, "password")
+    let err = enable_encryption_impl(&mut conn, &crypto_state(None), &path_state, "password")
         .unwrap_err();
 
     assert!(err.contains("옛 형식"), "실제 오류: {err}");

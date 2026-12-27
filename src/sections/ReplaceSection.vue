@@ -314,7 +314,7 @@ onActivated(async () => {
     <!-- 헤더 -->
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">텍스트 치환(Replace)</h2>
+        <h2 class="page-title">텍스트 일괄 치환(Batch Replace)</h2>
         <p class="page-desc">학교생활기록부 문장의 특수문자, 텍스트 등을 일괄 교체합니다.</p>
       </div>
       <div class="flex items-center gap-2 flex-shrink-0">
@@ -431,8 +431,9 @@ onActivated(async () => {
           <p v-if="operationError" role="alert" class="msg-error m-0 my-2">{{ operationError }}</p>
 
           <!-- 규칙 테이블 -->
-          <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="text-ink-4 text-base py-3 text-center">
-            규칙이 없습니다. 추가 버튼으로 새 규칙을 만드세요.
+          <div v-if="ruleStore.rules.length === 0 && !ruleStore.loading" class="empty-state">
+            <p class="text-lg font-semibold text-ink-3 m-0">규칙이 없습니다</p>
+            <p class="text-base text-ink-5 m-0">추가 버튼으로 새 규칙을 만드세요.</p>
           </div>
 
           <!-- 행마다 hover 바탕(px-3·py-2)이 있어 글자가 카드 여백보다 안쪽에 놓인다. 목록을 그만큼 밖으로 당겨
@@ -667,16 +668,16 @@ onActivated(async () => {
 
         <!-- 0건 결과 -->
         <div v-else-if="hasRanPreview && previewItems.length === 0 && applyResult === null && !previewError"
-             class="flex flex-col items-center gap-2 py-9 px-4 text-center border border-dashed border-line-2 rounded-card">
-          <SearchX :size="36" class="text-green/40"/>
-          <p class="text-base font-semibold text-green m-0">변경될 항목이 없습니다</p>
+             class="empty-state">
+          <SearchX :size="40" class="text-green/40"/>
+          <p class="text-lg font-semibold text-green m-0">변경될 항목이 없습니다</p>
           <p class="text-base text-ink-4 m-0">활성화된 규칙과 일치하는 텍스트를 찾지 못했습니다.</p>
         </div>
 
         <!-- 초기 안내 -->
         <div v-else-if="!hasRanPreview && !isPreviewing && applyResult === null && !previewError"
-             class="text-ink-4 text-base py-9 px-4 text-center border border-dashed border-line-2 rounded-card">
-          미리보기를 실행하면 변경될 항목이 표시됩니다.
+             class="empty-state">
+          <p class="text-base text-ink-4 m-0">미리보기를 실행하면 변경될 항목이 표시됩니다.</p>
         </div>
       </div>
 

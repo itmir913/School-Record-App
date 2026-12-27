@@ -13,6 +13,8 @@ pub mod activity_tests;
 pub mod config_tests;
 pub mod student_tests;
 pub mod record_tests;
+pub mod quick_start_tests;
+pub mod transaction_bypass_tests;
 pub mod snapshot_tests;
 pub mod replace_tests;
 pub mod synonym_tests;

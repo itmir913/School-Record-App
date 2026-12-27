@@ -1,4 +1,5 @@
 ﻿<script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
@@ -998,34 +999,32 @@ function isNewGroup(students, index) {
       </div>
 
       <!-- 빈 상태: 영역 미선택. 영역 목록을 못 읽었을 때도 미선택이므로, 그때는 아래 에러에 자리를 내준다. -->
-      <div v-if="!selectedAreaId && !loadError" class="flex items-center justify-center flex-1 min-h-75 p-12">
-        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">제목 표시줄의 영역 선택에서 영역(Area)을 고르세요.</p>
+      <div v-if="!selectedAreaId && !loadError" class="ui-fade-in flex items-center justify-center flex-1 min-h-75 p-12">
+        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">제목 표시줄의 영역(Area) 선택에서 영역을 고르세요.</p>
       </div>
 
       <!-- 로딩 -->
-      <div v-else-if="recordStore.loading" class="flex items-center justify-center flex-1 min-h-75 p-12">
-        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">불러오는 중...</p>
-      </div>
+      <UiLoading v-else-if="recordStore.loading" class="flex-1 min-h-75"/>
 
       <!-- 에러 -->
-      <div v-else-if="loadError" class="flex items-center justify-center flex-1 min-h-75 p-12">
+      <div v-else-if="loadError" class="ui-fade-in flex items-center justify-center flex-1 min-h-75 p-12">
         <p class="text-base text-red m-0 text-center leading-relaxed">{{ loadError }}</p>
       </div>
 
       <!-- 그리드 없음 -->
       <div
           v-else-if="!recordStore.gridData || recordStore.gridData.students.length === 0 || recordStore.gridData.activities.length === 0"
-          class="flex items-center justify-center flex-1 min-h-75 p-12"
+          class="ui-fade-in flex items-center justify-center flex-1 min-h-75 p-12"
       >
         <p class="text-base text-ink-3 m-0 text-center leading-relaxed">
-          <template v-if="recordStore.gridData && recordStore.gridData.students.length === 0">이 영역에 배정된 학생이 없습니다. 영역(Area) 관리에서 <strong><u>학생 배정</u></strong> 버튼을 눌러 학생을 배정하세요.</template>
-          <template v-else-if="recordStore.gridData && recordStore.gridData.activities.length === 0">이 영역에 등록된 활동이 없습니다. 영역(Area) 관리에서 <strong><u>포함할 활동</u></strong>을 추가하세요.</template>
+          <template v-if="recordStore.gridData && recordStore.gridData.students.length === 0">이 영역에 배정된 학생이 없습니다. 영역 관리에서 <strong><u>학생 배정</u></strong> 버튼을 눌러 학생을 배정하세요.</template>
+          <template v-else-if="recordStore.gridData && recordStore.gridData.activities.length === 0">이 영역에 등록된 활동이 없습니다. 영역 관리에서 <strong><u>포함할 활동</u></strong>을 추가하세요.</template>
           <template v-else>데이터를 불러올 수 없습니다.</template>
         </p>
       </div>
 
       <!-- 그리드 -->
-      <div
+      <div class="ui-fade-in"
           v-else
           :class="freezeColumns ? 'flex-1 overflow-auto bg-surface' : 'overflow-x-auto bg-surface'"
           @wheel="onGridWheel"

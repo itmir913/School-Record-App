@@ -147,10 +147,10 @@ pub fn delete_replace_rule_impl(conn: &Connection, id: i64) -> Result<(), String
 }
 
 pub fn apply_default_replace_rules_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     rules: &[serde_json::Value],
 ) -> Result<(), String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         for rule in rules {
             let old_text = rule["oldText"].as_str().ok_or("oldText 누락")?;
             let new_text = rule["newText"].as_str().ok_or("newText 누락")?;
@@ -254,9 +254,9 @@ pub fn apply_default_replace_rules(
     state: State<DbState>,
     cache: State<ReplaceCacheState>,
 ) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
 
     apply_default_replace_rules_impl(conn, &rules)?;
@@ -339,7 +339,7 @@ pub fn preview_replace_impl(
 }
 
 pub fn apply_replace_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     scope_type: &str,
     area_ids: &[i64],
     key: Option<[u8; 32]>,
@@ -368,7 +368,7 @@ pub fn apply_replace_impl(
         return Ok(ReplaceApplyResult { changed_count: 0, total_count });
     }
 
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         for (activity_id, student_id, plain_content) in &changes {
             save_snapshot_internal(conn, *activity_id, *student_id, Some("치환 적용 전"), key)?;
 
@@ -412,9 +412,9 @@ pub fn apply_replace(
     cache: State<ReplaceCacheState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<ReplaceApplyResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     let mut cache_guard = cache.lock().map_err(|e| e.to_string())?;

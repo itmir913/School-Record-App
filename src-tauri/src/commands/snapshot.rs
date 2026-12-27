@@ -23,13 +23,13 @@ fn history_upto_key(snapshot_id: i64) -> String {
 /// `memo`는 평문으로 받는다. 저장은 암호화해서 하고, 반환하는 SnapshotItem에는
 /// 평문을 그대로 담는다 — 프론트엔드가 이 값을 목록에 바로 꽂기 때문이다.
 pub fn create_snapshot_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     memo: Option<String>,
     key: Option<[u8; 32]>,
 ) -> Result<SnapshotItem, String> {
     let stored_memo = memo.as_deref().map(|m| maybe_encrypt(m, key)).transpose()?;
 
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         match key {
             None => {
                 conn.execute(
@@ -153,7 +153,7 @@ pub fn update_snapshot_memo_impl(
     Ok(())
 }
 
-pub fn restore_snapshot_impl(conn: &Connection, snapshot_id: i64) -> Result<i64, String> {
+pub fn restore_snapshot_impl(conn: &mut Connection, snapshot_id: i64) -> Result<i64, String> {
     // 암호화 컬럼(ActivityRecord.content)에 쓰면서 키를 받지 않는 유일한 경로다.
     // 지금은 암호문을 암호문 그대로 옮기므로 표현이 섞이지 않지만, 그건 이 함수가
     // 값을 건드리지 않는 동안에만 참이다. 변환이나 note/memo 쓰기가 여기에 붙는
@@ -187,7 +187,7 @@ pub fn restore_snapshot_impl(conn: &Connection, snapshot_id: i64) -> Result<i64,
         })
         .transpose()?;
 
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         let rows = conn
             .execute(
                 "UPDATE ActivityRecord SET
@@ -213,9 +213,9 @@ pub fn create_snapshot(
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<SnapshotItem, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     create_snapshot_impl(conn, memo, key)
@@ -254,9 +254,9 @@ pub fn restore_snapshot(
     snapshot_id: i64,
     state: State<DbState>,
 ) -> Result<i64, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     restore_snapshot_impl(conn, snapshot_id)
 }

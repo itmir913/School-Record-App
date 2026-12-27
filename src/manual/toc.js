@@ -10,6 +10,7 @@ export const PARTS = [
     {file: 'concepts', t: '기본 개념: 영역과 활동'},
   ]},
   {part: '제2부 — 준비하기', chs: [
+    {file: 'quickstart', t: '빠른 시작'},
     {file: 'students', t: '학생 관리'},
     {file: 'areas', t: '영역 구성'},
     {file: 'activities', t: '활동 관리'},
@@ -21,16 +22,16 @@ export const PARTS = [
     {file: 'snapshot', t: '스냅샷'},
   ]},
   {part: '제4부 — 점검하기', chs: [
-    {file: 'replace', t: '텍스트 치환'},
-    {file: 'inspect', t: '유의어 점검'},
-    {file: 'similarity', t: '유사도 검증'},
+    {file: 'similarity', t: '문장 유사도 검증'},
+    {file: 'inspect', t: '기재 유의어 점검'},
+    {file: 'replace', t: '텍스트 일괄 치환'},
   ]},
   {part: '제5부 — 내보내기', chs: [
     {file: 'export', t: 'NEIS 입력용 내보내기'},
-    {file: 'checklist', t: '체크리스트 내보내기'},
+    {file: 'checklist', t: '활동 체크리스트 내보내기'},
   ]},
   {part: '부록', chs: [
-    {file: 'settings', t: '설정'},
+    {file: 'settings', t: '프로그램 설정'},
     {file: 'shortcuts', t: '단축키'},
     {file: 'faq', t: '자주 묻는 질문'},
   ]},

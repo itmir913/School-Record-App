@@ -1,4 +1,5 @@
 ﻿<script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {save} from '@tauri-apps/plugin-dialog'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
@@ -419,7 +420,7 @@ onActivated(() => {
     <!-- 헤더 -->
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">유의어 점검(Inspect)</h2>
+        <h2 class="page-title">기재 유의어 점검(Wording Check)</h2>
         <p class="page-desc">중·고등학교 학교생활기록부 기재요령에 근거하여 유의어 및 금지어를 점검합니다.</p>
       </div>
       <div class="flex items-center gap-2 flex-shrink-0">
@@ -514,21 +515,19 @@ onActivated(() => {
         <div v-if="editError" role="alert" class="msg-error mb-3">{{ editError }}</div>
 
         <!-- 로딩 -->
-        <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">
-          <Loader2 :size="22" class="animate-spin"/>
-          불러오는 중...
-        </div>
+        <UiLoading v-if="store.loading"/>
 
         <!-- 에러 -->
-        <div v-else-if="store.error" role="alert" class="msg-error">{{ store.error }}</div>
+        <div v-else-if="store.error" role="alert" class="ui-fade-in msg-error">{{ store.error }}</div>
 
         <template v-else>
 
-          <p v-if="store.groups.length === 0" class="text-base text-ink-4 m-0">
-            아직 유의어 그룹이 없습니다. [그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.
-          </p>
+          <div v-if="store.groups.length === 0" class="ui-fade-in empty-state">
+            <p class="text-lg font-semibold text-ink-3 m-0">아직 유의어 그룹이 없습니다</p>
+            <p class="text-base text-ink-5 m-0">[그룹 추가]로 직접 만들거나 [기본 유의어 갱신]으로 기본 목록을 불러오세요.</p>
+          </div>
           <!-- 그룹 카드 목록 -->
-          <div class="flex flex-col gap-4">
+          <div class="ui-fade-in flex flex-col gap-4">
             <div v-for="group in store.groups" :key="group.id"
                  class="card flex flex-col gap-3">
 
@@ -734,8 +733,7 @@ onActivated(() => {
 
         <div v-if="exportError" role="alert" class="msg-error mb-3">{{ exportError }}</div>
 
-        <div v-if="inspectResults.length === 0"
-             class="flex flex-col items-center gap-2 py-16 px-4 text-center border border-dashed border-line-2 rounded-card">
+        <div v-if="inspectResults.length === 0" class="empty-state">
           <ScanSearch :size="40" class="text-green/40"/>
           <p class="text-lg font-semibold text-green m-0">탐지된 유의어가 없습니다</p>
           <p class="text-base text-ink-4 m-0">유의어가 발견되지 않았습니다.</p>

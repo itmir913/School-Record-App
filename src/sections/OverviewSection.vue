@@ -7,7 +7,7 @@ const steps = [
   {
     num: 1,
     icon: Users,
-    title: '학생(Students) 등록',
+    title: '학생 등록',
     desc: '학년 · 반 · 번호 · 이름을 등록합니다. 엑셀 파일로 명렬표를 일괄 불러올 수 있습니다.',
     section: 'student',
     hue: 'hue-student',
@@ -197,7 +197,7 @@ const subjectExamples = [
           담임교사는 <strong class="text-ink-2 font-semibold">자율활동 · 동아리활동 · 진로활동</strong> 3개 영역(Area)의 생기부를 작성합니다.
           각 영역은 학생이 참여한 개별 행사 혹은 프로그램, 즉 <strong class="text-ink-2 font-semibold">활동(Activity)</strong>의 기록을
           하나로 합쳐서 완성됩니다. 지도교사들이 엑셀로 제공한 기재 문장을
-          <strong class="text-ink-2 font-semibold">가져오기(Import)</strong> 탭으로 불러오면, 활동별 문장이 자동으로 채워지고
+          <strong class="text-ink-2 font-semibold">가져오기</strong> 탭으로 불러오면, 활동별 문장이 자동으로 채워지고
           합산 바이트를 실시간으로 확인하며 영역 제한을 맞출 수 있습니다.
         </p>
 
@@ -235,7 +235,7 @@ const subjectExamples = [
         </div>
 
         <div class="text-base text-ink-3 bg-base rounded-btn px-4 py-3 leading-relaxed border border-line">
-          지도교사에게 기재 문장을 <strong class="text-ink-2 font-semibold">엑셀 파일</strong>로 받아 <strong class="text-ink-2 font-semibold">가져오기(Import)</strong> 탭에서
+          지도교사에게 기재 문장을 <strong class="text-ink-2 font-semibold">엑셀 파일</strong>로 받아 <strong class="text-ink-2 font-semibold">가져오기</strong> 탭에서
           불러오면 활동별 문장이 자동으로 채워집니다. 영역 바이트를 초과하는 항목은 즉시 표시되므로
           빠르게 파악하고 조절할 수 있습니다.
         </div>

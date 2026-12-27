@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
         <span v-if="groups.length" class="text-base text-ink-5 tabular-nums">{{ activeCount }}/{{ groups.length }}</span>
       </div>
       <p v-if="groups.length === 0" class="text-base text-ink-5 leading-relaxed px-4 py-4 m-0">
-        유의어 그룹이 없습니다.<br>유의어 점검에서 그룹을 먼저 만드세요.
+        유의어 그룹이 없습니다.<br>기재 유의어 점검에서 그룹을 먼저 만드세요.
       </p>
       <template v-else>
         <div class="syn-pop-list">

@@ -70,7 +70,7 @@ fn user_version(conn: &Connection) -> u32 {
 
 /// 기록 하나 + 히스토리 두 줄(note 있는 것/NULL) + 스냅샷 두 개(memo 있는 것/NULL).
 /// 전부 평문 상태다.
-fn seed_plaintext(conn: &Connection) -> (i64, i64) {
+fn seed_plaintext(conn: &mut Connection) -> (i64, i64) {
     let stu = insert_student(conn, 1, 1, 1, "홍길동");
     let area = insert_area(conn, "자율활동", 500);
     let act = insert_activity(conn, "학급회의");
@@ -106,7 +106,7 @@ fn seed_plaintext(conn: &Connection) -> (i64, i64) {
 /// 현재 코드의 `enable_encryption_impl`은 note/memo까지 암호화하므로(v2 동작),
 /// 그 둘만 평문으로 되돌리고 user_version을 1로 내려 v1 파일을 재현한다.
 fn make_v1_encrypted(
-    conn: &Connection,
+    conn: &mut Connection,
     crypto: &CryptoStateHandle,
     path_state: &DbPathState,
     password: &str,
@@ -140,11 +140,11 @@ fn make_v1_encrypted(
 
 #[test]
 fn test_v1_encrypted_migrates_note_and_memo() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    let (act, stu) = seed_plaintext(&conn);
-    let key = make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    let (act, stu) = seed_plaintext(&mut conn);
+    let key = make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     // since_version=1 컬럼은 마이그레이션이 건드리면 안 된다(이중 암호화 방지).
     // 그 증거는 "바이트가 그대로인가"뿐이다.
@@ -195,10 +195,10 @@ fn test_v1_encrypted_migrates_note_and_memo() {
 
 #[test]
 fn test_v1_plaintext_file_only_bumps_version() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (_path_state, dir) = setup_temp_db_path_state();
     conn.pragma_update(None, "user_version", 1u32).unwrap();
-    seed_plaintext(&conn);
+    seed_plaintext(&mut conn);
     let before_notes = raw_col(&conn, "ActivityRecordHistory", "note");
     let before_memos = raw_col(&conn, "Snapshot", "memo");
 
@@ -217,11 +217,11 @@ fn test_v1_plaintext_file_only_bumps_version() {
 
 #[test]
 fn test_v2_file_is_untouched() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    enable_encryption_impl(&conn, &crypto, &path_state, "password").unwrap();
+    seed_plaintext(&mut conn);
+    enable_encryption_impl(&mut conn, &crypto, &path_state, "password").unwrap();
 
     let before_notes = raw_col(&conn, "ActivityRecordHistory", "note");
     let before_memos = raw_col(&conn, "Snapshot", "memo");
@@ -249,11 +249,11 @@ fn test_v2_file_is_untouched() {
 
 #[test]
 fn test_locked_file_refuses_to_migrate() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    seed_plaintext(&mut conn);
+    make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     // 잠금 상태 재현 — 키를 잊은 CryptoState로 마이그레이션을 시도한다.
     let locked = crypto_state(None);
@@ -285,9 +285,9 @@ fn test_existing_orphan_rows_do_not_block_a_no_ddl_migration() {
     // (커밋 후 실패 경로가 이것뿐이었으므로, "user_version 승격이 트랜잭션 안에
     //  있다"는 것을 직접 겨냥하는 테스트는 더 이상 만들 수 없다. db.rs 주석 참고 —
     //  그쪽은 구조로 막는다. 훅이 실패하는 경우는 아래 테스트가 지킨다.)
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     conn.pragma_update(None, "user_version", 1u32).unwrap();
-    seed_plaintext(&conn);
+    seed_plaintext(&mut conn);
 
     // 외부 도구로 FK를 끄고 편집한 파일을 흉내낸다.
     conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
@@ -313,11 +313,11 @@ fn test_existing_orphan_rows_do_not_block_a_no_ddl_migration() {
 fn test_migration_is_idempotent_when_already_ciphertext() {
     // 마이그레이션이 실패해 v1에 머무른 파일은 닫히지 않는다. 그 사이에 새 표현으로
     // 쓰인 행이 다음 열기에서 한 번 더 변환되면 이중 암호화가 된다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    let key = make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    seed_plaintext(&mut conn);
+    let key = make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     // v1 파일에 이미 암호문인 메모가 섞인 상태를 만든다.
     let already = crate::crypto::encrypt("이미 암호문", &key).unwrap();
@@ -359,15 +359,15 @@ fn test_migration_is_idempotent_when_already_ciphertext() {
 /// 빠짐없이 암호문이라는 뜻이기도 하다 — decrypt_all_data가 전부를 훑기 때문이다.
 #[test]
 fn test_writes_after_migration_do_not_block_disable() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    let (act, stu) = seed_plaintext(&conn);
-    make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    let (act, stu) = seed_plaintext(&mut conn);
+    make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     let mut conn = conn;
     migrate_schema_impl(&mut conn, &crypto).unwrap();
-    let conn = conn;
+    let mut conn = conn;
     let key = resolve_data_key(&conn, &crypto).unwrap();
 
     // 마이그레이션 이후 새로 쓰는 메모들 — 화면에서 오는 모든 경로를 흉내낸다.
@@ -375,7 +375,7 @@ fn test_writes_after_migration_do_not_block_disable() {
     save_snapshot_internal(&conn, act, stu, Some("마이그레이션 뒤 메모"), key).unwrap();
     // 반환값도 본다. 프론트엔드는 이 값을 그대로 목록에 꽂으므로, 저장한 암호문을
     // 돌려주면 사용자 화면에 `nonce:cipher`가 그대로 뜬다.
-    let created = create_snapshot_impl(&conn, Some("마이그레이션 뒤 스냅샷".to_string()), key).unwrap();
+    let created = create_snapshot_impl(&mut conn, Some("마이그레이션 뒤 스냅샷".to_string()), key).unwrap();
     assert_eq!(
         created.memo.as_deref(),
         Some("마이그레이션 뒤 스냅샷"),
@@ -390,7 +390,7 @@ fn test_writes_after_migration_do_not_block_disable() {
         .unwrap();
 
     // 여기가 핵심 — 평문이 하나라도 섞였다면 복호화가 실패해 Err가 된다.
-    disable_encryption_impl(&conn, &crypto, &path_state).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &path_state).unwrap();
 
     let notes: Vec<String> = raw_col(&conn, "ActivityRecordHistory", "note")
         .into_iter()
@@ -410,17 +410,17 @@ fn test_writes_after_migration_do_not_block_disable() {
 
 #[test]
 fn test_change_password_roundtrip_keeps_note_and_memo() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    let (act, stu) = seed_plaintext(&conn);
-    make_v1_encrypted(&conn, &crypto, &path_state, "old_password");
+    let (act, stu) = seed_plaintext(&mut conn);
+    make_v1_encrypted(&mut conn, &crypto, &path_state, "old_password");
 
     let mut conn = conn;
     migrate_schema_impl(&mut conn, &crypto).unwrap();
-    let conn = conn;
+    let mut conn = conn;
 
-    change_encryption_password_impl(&conn, &crypto, &path_state, "old_password", "new_password")
+    change_encryption_password_impl(&mut conn, &crypto, &path_state, "old_password", "new_password")
         .unwrap();
 
     let new_key = resolve_data_key(&conn, &crypto).unwrap();
@@ -436,11 +436,11 @@ fn test_change_password_roundtrip_keeps_note_and_memo() {
 fn test_import_and_replace_notes_are_encrypted() {
     // 앱이 자동으로 붙이는 note("import", "치환 적용 전" 등)도 암호화 대상이다.
     // 하나라도 평문으로 남으면 위 테스트가 말하는 상태가 된다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    let (act, stu) = seed_plaintext(&conn);
-    enable_encryption_impl(&conn, &crypto, &path_state, "password").unwrap();
+    let (act, stu) = seed_plaintext(&mut conn);
+    enable_encryption_impl(&mut conn, &crypto, &path_state, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap();
 
     crate::commands::record::bulk_import_records_impl(
@@ -486,11 +486,11 @@ fn test_migration_marks_purge_when_rows_change() {
     // 들어가는 것은 호출부 구조가 보장한다(db::migrate가 트랜잭션을 연다) — 그쪽은
     // test_data_step_error_rolls_back_its_own_writes가 지킨다. 여기서 고정하는 것은
     // "호출부가 따로 표시를 남겨 줘야 하는 게 아니다"라는 사실이다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    let key = make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    seed_plaintext(&mut conn);
+    let key = make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     let changed = encrypt_columns_introduced_in(&conn, Some(key), 2).unwrap();
     assert!(changed > 0);
@@ -503,8 +503,8 @@ fn test_migration_marks_purge_when_rows_change() {
 
 #[test]
 fn test_encrypt_columns_introduced_in_is_noop_without_key() {
-    let conn = setup_test_db();
-    seed_plaintext(&conn);
+    let mut conn = setup_test_db();
+    seed_plaintext(&mut conn);
     let before = raw_col(&conn, "Snapshot", "memo");
     assert_eq!(encrypt_columns_introduced_in(&conn, None, 2).unwrap(), 0);
     assert_eq!(raw_col(&conn, "Snapshot", "memo"), before);
@@ -523,11 +523,11 @@ fn test_v2_step_does_not_touch_v1_columns() {
     // 시행 복호화는 "이미 이 키로 암호화된 값"을 걸러낸다. 그래서 v1 컬럼이 암호문인
     // 평범한 상태에서는 필터를 지워도 아무 일이 일어나지 않아 회귀가 드러나지 않는다.
     // 시행 복호화가 걸러내지 못하는 상태 — v1 컬럼이 **평문**인 상태 — 를 일부러 만든다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    let key = make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    seed_plaintext(&mut conn);
+    let key = make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     for (id, value) in raw_col(&conn, "Student", "name") {
         let plain = decrypt(&value.unwrap(), &key).unwrap();
@@ -555,24 +555,24 @@ fn test_data_key_is_refused_until_migration_finishes() {
     // 마이그레이션이 끝나지 않은 파일에 새 표현으로 쓰는 것을 막는 가드.
     // 암호화 경로 셋과 데이터 키 조회가 **모두** 같은 가드를 지나야 한다 —
     // 하나만 열려 있으면 그 경로로 정확히 "v1인데 메모는 암호문"인 파일이 만들어진다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let (path_state, dir) = setup_temp_db_path_state();
     let crypto = crypto_state(None);
-    seed_plaintext(&conn);
-    make_v1_encrypted(&conn, &crypto, &path_state, "password");
+    seed_plaintext(&mut conn);
+    make_v1_encrypted(&mut conn, &crypto, &path_state, "password");
 
     const GUARD: &str = "파일 형식 업데이트가 끝나지 않았습니다";
     let err = resolve_data_key(&conn, &crypto).unwrap_err();
     assert!(err.contains(GUARD), "resolve_data_key: {err}");
 
-    let err = disable_encryption_impl(&conn, &crypto, &path_state).unwrap_err();
+    let err = disable_encryption_impl(&mut conn, &crypto, &path_state).unwrap_err();
     assert!(err.contains(GUARD), "disable: {err}");
 
-    let err = enable_encryption_impl(&conn, &crypto, &path_state, "password").unwrap_err();
+    let err = enable_encryption_impl(&mut conn, &crypto, &path_state, "password").unwrap_err();
     assert!(err.contains(GUARD), "enable: {err}");
 
     let err =
-        change_encryption_password_impl(&conn, &crypto, &path_state, "password", "newpassword")
+        change_encryption_password_impl(&mut conn, &crypto, &path_state, "password", "newpassword")
             .unwrap_err();
     assert!(err.contains(GUARD), "change_password: {err}");
 
@@ -588,9 +588,9 @@ fn test_data_key_is_refused_until_migration_finishes() {
 #[test]
 fn test_data_step_error_rolls_back_its_own_writes() {
     // 훅이 몇 행을 바꾼 뒤 실패하는 경우 — 프로덕션에서 가장 있을 법한 실패다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     conn.pragma_update(None, "user_version", 1u32).unwrap();
-    seed_plaintext(&conn);
+    seed_plaintext(&mut conn);
     let before = raw_col(&conn, "Snapshot", "memo");
 
     let mut conn = conn;
@@ -676,7 +676,7 @@ fn file_v1_encrypted(
 ) -> (Connection, std::path::PathBuf) {
     let db_path = dir.join("test.db");
     let _ = std::fs::remove_file(&db_path);
-    let conn = Connection::open(&db_path).unwrap();
+    let mut conn = Connection::open(&db_path).unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     conn.execute_batch(include_str!("../schema.sql")).unwrap();
     conn.pragma_update(None, "user_version", db::SCHEMA_VERSION)
@@ -691,11 +691,11 @@ fn file_v1_encrypted(
     // 정리되면서 옛 평문이 그대로 덮어써져, 정리(VACUUM)를 빼도 테스트가 통과한다.
     // 그러면 이 테스트가 이름이 약속한 것을 지키지 못한다.
     for i in 0..200 {
-        create_snapshot_impl(&conn, Some(format!("{marker}{i}")), None).unwrap();
+        create_snapshot_impl(&mut conn, Some(format!("{marker}{i}")), None).unwrap();
     }
 
     let crypto = crypto_state(None);
-    make_v1_encrypted(&conn, &crypto, path_state, "password");
+    make_v1_encrypted(&mut conn, &crypto, path_state, "password");
     (conn, db_path)
 }
 
@@ -813,14 +813,14 @@ fn test_backup_is_refused_before_migration() {
 
 #[test]
 fn test_plaintext_v1_migrates_then_encrypts_when_enabled_later() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     conn.pragma_update(None, "user_version", 1u32).unwrap();
     let (path_state, dir) = setup_temp_db_path_state();
-    let (act, stu) = seed_plaintext(&conn);
+    let (act, stu) = seed_plaintext(&mut conn);
 
     let mut conn = conn;
     migrate_schema_impl(&mut conn, &crypto_state(None)).unwrap();
-    let conn = conn;
+    let mut conn = conn;
 
     // 1) 마이그레이션은 버전만 올린다. 암호화를 안 쓰니 바꿀 것이 없다.
     assert_eq!(user_version(&conn), db::SCHEMA_VERSION);
@@ -832,7 +832,7 @@ fn test_plaintext_v1_migrates_then_encrypts_when_enabled_later() {
 
     // 2) 사용자가 이제 암호화를 켠다. 이때 note/memo도 함께 암호화되어야 한다.
     let crypto = crypto_state(None);
-    enable_encryption_impl(&conn, &crypto, &path_state, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &path_state, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap();
 
     for (table, column, plain) in [
@@ -860,8 +860,8 @@ fn test_plaintext_v1_migrates_then_encrypts_when_enabled_later() {
 
     // 4) 켠 뒤에 새로 쓰는 메모도 암호문이라 암호화 해제가 막히지 않는다.
     save_snapshot_internal(&conn, act, stu, Some("켠 뒤 메모"), key).unwrap();
-    create_snapshot_impl(&conn, Some("켠 뒤 스냅샷".to_string()), key).unwrap();
-    disable_encryption_impl(&conn, &crypto, &path_state).unwrap();
+    create_snapshot_impl(&mut conn, Some("켠 뒤 스냅샷".to_string()), key).unwrap();
+    disable_encryption_impl(&mut conn, &crypto, &path_state).unwrap();
 
     let notes: Vec<String> = raw_col(&conn, "ActivityRecordHistory", "note")
         .into_iter()
@@ -886,7 +886,7 @@ fn test_enabling_encryption_after_migration_leaves_no_plaintext_in_the_file() {
     let (path_state, dir) = setup_temp_db_path_state();
     const MARKER: &str = "평문마커_나중에암호화";
     let db_path = dir.join("test.db");
-    let conn = Connection::open(&db_path).unwrap();
+    let mut conn = Connection::open(&db_path).unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     conn.execute_batch(include_str!("../schema.sql")).unwrap();
     conn.pragma_update(None, "user_version", 1u32).unwrap();
@@ -896,19 +896,19 @@ fn test_enabling_encryption_after_migration_leaves_no_plaintext_in_the_file() {
     insert_record(&conn, act, stu, "학급 회의를 주도함");
     save_snapshot_internal(&conn, act, stu, Some(MARKER), None).unwrap();
     for i in 0..200 {
-        create_snapshot_impl(&conn, Some(format!("{MARKER}{i}")), None).unwrap();
+        create_snapshot_impl(&mut conn, Some(format!("{MARKER}{i}")), None).unwrap();
     }
 
     let mut conn = conn;
     migrate_schema_impl(&mut conn, &crypto_state(None)).unwrap();
-    let conn = conn;
+    let mut conn = conn;
     assert!(
         file_contains(&db_path, MARKER),
         "아직 암호화 전이므로 평문이 있어야 한다 (테스트 전제)"
     );
 
     let crypto = crypto_state(None);
-    enable_encryption_impl(&conn, &crypto, &path_state, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &path_state, "password").unwrap();
     drop(conn);
 
     assert!(

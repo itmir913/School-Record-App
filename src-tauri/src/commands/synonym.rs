@@ -92,11 +92,11 @@ pub fn add_synonym_word_impl(conn: &Connection, group_id: i64, word: &str) -> Re
 }
 
 pub fn add_synonym_words_batch_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     group_id: i64,
     words: &[String],
 ) -> Result<(), String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         for word in words {
             conn.execute(
                 "INSERT OR IGNORE INTO SynonymItem (group_id, word) VALUES (?1, ?2)",
@@ -115,10 +115,10 @@ pub fn delete_synonym_word_impl(conn: &Connection, id: i64) -> Result<(), String
 }
 
 pub fn apply_default_synonyms_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     groups: &[SeedGroupInput],
 ) -> Result<(), String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         for group in groups {
             let existing_id: Option<i64> = conn
                 .query_row(
@@ -332,9 +332,9 @@ pub fn add_synonym_words_batch(
     words: Vec<String>,
     state: State<DbState>,
 ) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     add_synonym_words_batch_impl(conn, group_id, &words)
 }
@@ -353,9 +353,9 @@ pub fn apply_default_synonyms(
     groups: Vec<SeedGroupInput>,
     state: State<DbState>,
 ) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     apply_default_synonyms_impl(conn, &groups)
 }

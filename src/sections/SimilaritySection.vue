@@ -329,7 +329,7 @@ onBeforeUnmount(() => sim.reset())
   <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title">유사도 검증(Similarity)</h2>
+        <h2 class="page-title">문장 유사도 검증(Similarity Check)</h2>
         <p class="page-desc">같은 영역·활동 안에서 학생 간에 비슷한 문장과 반복되는 표현을 찾습니다.</p>
       </div>
     </div>
@@ -468,7 +468,10 @@ onBeforeUnmount(() => sim.reset())
         <!-- 비슷한 문장: 왼쪽 그룹 목록(이름·점수만이라 폭 고정), 오른쪽 고른 그룹의 기록 전부(남은 폭 전부).
              기록은 장문이라 넓은 화면에서는 두 열로 놓아 대표와 나란히 읽게 한다. -->
         <div v-if="tab === 'groups'" class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
-          <p v-if="!groups.length" class="text-base text-ink-5 m-0">기준 이상인 비슷한 문장이 없습니다.</p>
+          <div v-if="!groups.length" class="empty-state lg:col-span-2">
+            <Blend :size="40" class="text-green/40"/>
+            <p class="text-lg font-semibold text-green m-0">기준 이상인 비슷한 문장이 없습니다</p>
+          </div>
           <div v-else class="flex flex-col gap-5">
            <div v-for="s in scopes" :key="s.scope.id" class="flex flex-col gap-2">
             <!-- 범위 제목: 이 아래 그룹은 모두 이 활동(영역) 안에서만 비교한 결과다 -->
@@ -570,7 +573,10 @@ onBeforeUnmount(() => sim.reset())
         <!-- 반복 표현 -->
         <!-- 왼쪽 표현 목록(누르면 고름), 오른쪽 그 표현이 든 기록 전부(그 표현만 노랑) — 비슷한 문장 탭과 같은 짜임 -->
         <div v-else class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
-          <p v-if="!phrases.length" class="text-base text-ink-5 m-0">여러 학생에게 반복된 표현이 없습니다.</p>
+          <div v-if="!phrases.length" class="empty-state lg:col-span-2">
+            <Blend :size="40" class="text-green/40"/>
+            <p class="text-lg font-semibold text-green m-0">여러 학생에게 반복된 표현이 없습니다</p>
+          </div>
           <div v-else class="card overflow-hidden">
             <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
                     :aria-pressed="pi === selectedPhrase" @click="selectedPhrase = pi; revealPanel()">

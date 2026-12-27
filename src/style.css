@@ -140,7 +140,7 @@ html {
   --c-violet:       var(--c-hue-area);
   /* 흰 면 위 4.5:1 이상 */
   --c-hue-student:  #0e7490;
-  --c-hue-area:     #6d28d9;
+  --c-hue-area:     #6325cc;
   --c-hue-activity: #a3168f;
   --c-hue-record:   #b4470f;
   --c-glow-yellow:  #d99a00;
@@ -534,6 +534,10 @@ input[type="password"]::-ms-clear {
   @apply flex-1 overflow-y-auto px-10 py-8;
   scrollbar-gutter: stable;
 }
+/* 안의 상자가 남은 높이를 채울 수 있게 세로 flex로 둔다(.empty-state). */
+.page-body--fill {
+  @apply flex flex-col;
+}
 
 /* 학생 명단(#75): 왼쪽 목차 + 오른쪽 반별 카드. 두 열이 각자 스크롤한다. */
 .roster-body {
@@ -692,12 +696,33 @@ input[type="password"]::-ms-clear {
   border-color: var(--c-focus);
 }
 
+/* ── 불러오는 중(UiLoading) ─────────────────────────── */
+/* 처음 0.4초는 투명하게 두고 0.2초 동안 나타난다. 대부분의 읽기는 그 전에 끝나므로 표시가
+ * 보이지 않은 채 내용으로 바뀐다(잔상 방지, 소유자 결정). 자리는 처음부터 차지해 화면이 밀리지 않는다. */
+.ui-loading {
+  @apply flex items-center justify-center gap-2.5 py-12 text-base text-ink-4;
+  animation: ui-loading-in 200ms ease-out 400ms both;
+}
+@keyframes ui-loading-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+/* 불러오는 중 표시 대신 나오는 것(목록·빈 상태·오류)은 0.2초 동안 나타난다. fill을 두지 않는다 —
+ * 끝난 뒤에도 opacity 애니메이션이 남으면 그 요소가 쌓임 맥락이 되어 안의 팝오버 z-index가 갇힌다. */
+.ui-fade-in {
+  animation: ui-loading-in 200ms ease-out;
+}
+
 /* ── State box ────────────────────────────────────── */
 .state-box {
   @apply flex items-center justify-center flex-col p-10 border border-line rounded-card bg-surface;
 }
 .state-box--error {
   border-color: var(--c-red-edge);
+}
+/* 목록이 비었을 때의 점선 상자(학생·영역·활동). 부모 .page-body--fill 안에서 남은 높이를 다 채운다. */
+.empty-state {
+  @apply flex-1 flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-modal;
 }
 
 /* ── Vue 모달 트랜지션 ────────────────────────────── */

@@ -83,7 +83,7 @@ fn sum(add: usize, update: usize, same: usize, error: usize, blank: usize) -> Im
 }
 
 /// 미리보기 요약과 저장 결과가 같은지 확인하고 결과를 돌려준다(계획 §8 마지막 항목).
-fn import_rules_checked(conn: &Connection, rows: &[RuleImportRow]) -> ImportResult {
+fn import_rules_checked(conn: &mut Connection, rows: &[RuleImportRow]) -> ImportResult {
     let (_, s) = preview_rules(conn, rows);
     let r = import_replace_rules_impl(conn, rows).unwrap();
     assert_eq!((r.added, r.updated, r.same, r.skipped, r.blank), (s.add, s.update, s.same, s.error, s.blank));
@@ -189,12 +189,12 @@ fn 추가_갱신_변경없음과_바뀌는_항목() {
 
 #[test]
 fn 파일에서_정규식을_끄면_기존_규칙의_정규식이_꺼진다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "a+", "$1", true, true, 0);
     let (items, _) = preview_rules(&conn, &[rr(2, "a+", "$1", "FALSE", "", "")]);
     assert_eq!(items[0].status, "update");
     assert!(items[0].warnings.iter().any(|w| w.contains('$')));
-    import_rules_checked(&conn, &[rr(2, "a+", "$1", "FALSE", "", "")]);
+    import_rules_checked(&mut conn, &[rr(2, "a+", "$1", "FALSE", "", "")]);
     assert_eq!(rules_in_db(&conn), vec![("a+".into(), "$1".into(), false, true, 0)]);
 }
 
@@ -220,9 +220,9 @@ fn 찾을_텍스트가_같은_후보가_여럿이면_오류() {
 
 #[test]
 fn 찾을_텍스트가_같은_후보가_하나면_바꿀_텍스트를_갱신한다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "a", "b", false, true, 0);
-    import_rules_checked(&conn, &[rr(2, "a", "z", "", "", "")]);
+    import_rules_checked(&mut conn, &[rr(2, "a", "z", "", "", "")]);
     assert_eq!(rules_in_db(&conn), vec![("a".into(), "z".into(), false, true, 0)]);
 }
 
@@ -272,14 +272,14 @@ fn 꺼진_규칙의_깨진_정규식은_허용하고_켜진_것은_오류() {
 
 #[test]
 fn 지금_검증에_걸리는_기존_규칙을_왕복하면_오류로_보고되고_db는_그대로다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "(", "x", true, true, 0); // 켜진 채 깨진 정규식
     rule(&conn, "same", "same", false, true, 1); // 찾을 == 바꿀
     let rows = [rr(2, "(", "x", "TRUE", "TRUE", "0"), rr(3, "same", "same", "FALSE", "TRUE", "1")];
     let (items, _) = preview_rules(&conn, &rows);
     assert_eq!(statuses(&items), vec!["error", "error"]);
     let before = rules_in_db(&conn);
-    let r = import_rules_checked(&conn, &rows);
+    let r = import_rules_checked(&mut conn, &rows);
     assert_eq!(r.skipped, 2);
     assert_eq!(rules_in_db(&conn), before);
 }
@@ -345,14 +345,14 @@ fn 빈_행은_blank로_세고_오류가_아니다() {
 
 #[test]
 fn 저장은_오류_행을_건너뛰고_나머지를_쓴다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "keep", "k", false, true, 0);
     let rows = [
         rr(2, "a", "b", "TRUE", "FALSE", "5"),
         rr(3, "bad", "x", "몰라", "", ""),
         rr(4, "keep", "k2", "", "", ""),
     ];
-    let r = import_rules_checked(&conn, &rows);
+    let r = import_rules_checked(&mut conn, &rows);
     assert_eq!(r, ImportResult { added: 1, updated: 1, same: 0, skipped: 1, blank: 0 });
     assert_eq!(rules_in_db(&conn), vec![
         ("a".into(), "b".into(), true, false, 5),
@@ -362,16 +362,16 @@ fn 저장은_오류_행을_건너뛰고_나머지를_쓴다() {
 
 #[test]
 fn 다시_넣으면_전부_변경_없음() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rows = [rr(2, "a", "b", "", "", ""), rr(3, "c", "d", "TRUE", "FALSE", "")];
-    import_rules_checked(&conn, &rows);
+    import_rules_checked(&mut conn, &rows);
     let (_, s) = preview_rules(&conn, &rows);
     assert_eq!(s, sum(0, 0, 2, 0, 0));
 }
 
 #[test]
 fn 내보내기_모양_그대로_넣으면_전부_same() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "a", "b", false, true, 0);
     rule(&conn, "a", "c", false, true, 0);
     rule(&conn, "(", "x", true, false, 2); // 꺼진 깨진 정규식
@@ -385,18 +385,18 @@ fn 내보내기_모양_그대로_넣으면_전부_same() {
     let (items, s) = preview_rules(&conn, &rows);
     assert_eq!(s, sum(0, 0, 4, 0, 0), "{items:?}");
     let before = rules_in_db(&conn);
-    import_rules_checked(&conn, &rows);
+    import_rules_checked(&mut conn, &rows);
     assert_eq!(rules_in_db(&conn), before);
 }
 
 #[test]
 fn 미리보기_뒤_db가_바뀌면_저장_시점으로_판정한다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rows = [rr(2, "a", "b", "", "", "")];
     let (_, s) = preview_rules(&conn, &rows);
     assert_eq!(s.add, 1);
     rule(&conn, "a", "b", false, true, 0); // 그사이 다른 경로로 생김
-    let r = import_replace_rules_impl(&conn, &rows).unwrap();
+    let r = import_replace_rules_impl(&mut conn, &rows).unwrap();
     assert_eq!((r.added, r.same), (0, 1));
 }
 
@@ -411,14 +411,14 @@ fn 행_라벨은_연속_구간을_줄인다() {
 
 #[test]
 fn 유의어_입력은_trim해서_저장하고_행을_그룹으로_모은다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rows = [sr(2, " 성실 ", " 근면 "), sr(3, "적극", "능동"), sr(4, "성실", "꾸준")];
     let (items, s) = preview_syn(&conn, &rows);
     assert_eq!(s, sum(2, 0, 0, 0, 0));
     assert_eq!(items[0].group, "성실");
     assert_eq!(items[0].row_label, "2, 4");
     assert_eq!(items[0].added, vec!["근면", "꾸준"]);
-    import_synonyms_impl(&conn, &rows).unwrap();
+    import_synonyms_impl(&mut conn, &rows).unwrap();
     assert_eq!(groups_in_db(&conn), vec![
         ("성실".into(), vec!["근면".into(), "꾸준".into()]),
         ("적극".into(), vec!["능동".into()]),
@@ -427,26 +427,26 @@ fn 유의어_입력은_trim해서_저장하고_행을_그룹으로_모은다() {
 
 #[test]
 fn 공백_붙은_기존_그룹_단어와_trim해서_비교한다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     group(&conn, " 성실 ", &[" 근면 "]);
     let (items, s) = preview_syn(&conn, &[sr(2, "성실", "근면"), sr(3, "성실", "꾸준")]);
     assert_eq!(s, sum(0, 1, 0, 0, 0));
     assert_eq!(items[0].added, vec!["꾸준"]);
-    import_synonyms_impl(&conn, &[sr(2, "성실", "근면"), sr(3, "성실", "꾸준")]).unwrap();
+    import_synonyms_impl(&mut conn, &[sr(2, "성실", "근면"), sr(3, "성실", "꾸준")]).unwrap();
     // DB 값은 고치지 않는다 — 기존 그룹 이름·단어는 그대로
     assert_eq!(groups_in_db(&conn), vec![(" 성실 ".into(), vec![" 근면 ".into(), "꾸준".into()])]);
 }
 
 #[test]
 fn trim하면_같은_그룹이_여럿이면_하나로_보고_새_단어는_trim된_이름의_그룹에() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     group(&conn, " 성실 ", &["근면"]);
     let trimmed = group(&conn, "성실", &["꾸준"]);
     // 두 그룹을 내보낸 그대로 다시 넣으면 same
     let (items, s) = preview_syn(&conn, &[sr(2, " 성실 ", "근면"), sr(3, "성실", "꾸준")]);
     assert_eq!(s, sum(0, 0, 1, 0, 0));
     assert_eq!(items[0].warnings.len(), 1);
-    import_synonyms_impl(&conn, &[sr(2, "성실", "새말")]).unwrap();
+    import_synonyms_impl(&mut conn, &[sr(2, "성실", "새말")]).unwrap();
     let n: i64 = conn
         .query_row("SELECT COUNT(*) FROM SynonymItem WHERE group_id = ?1 AND word = '새말'", [trimmed], |r| r.get(0))
         .unwrap();
@@ -455,10 +455,10 @@ fn trim하면_같은_그룹이_여럿이면_하나로_보고_새_단어는_trim�
 
 #[test]
 fn trim된_이름의_그룹이_없으면_id가_가장_작은_그룹에() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let first = group(&conn, " 성실", &[]);
     group(&conn, "성실 ", &[]);
-    import_synonyms_impl(&conn, &[sr(2, "성실", "새말")]).unwrap();
+    import_synonyms_impl(&mut conn, &[sr(2, "성실", "새말")]).unwrap();
     let gid: i64 = conn.query_row("SELECT group_id FROM SynonymItem WHERE word = '새말'", [], |r| r.get(0)).unwrap();
     assert_eq!(gid, first);
 }
@@ -475,25 +475,25 @@ fn 그룹_이름이_비면_그_행만_오류() {
 
 #[test]
 fn 단어_칸이_비면_그룹만_보장한다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     group(&conn, "있음", &["a"]);
     let rows = [sr(2, "새 그룹", ""), sr(3, "있음", "   ")];
     let (items, s) = preview_syn(&conn, &rows);
     assert_eq!(s, sum(1, 0, 1, 0, 0));
     assert_eq!(items[1].words, vec!["a"]);
-    import_synonyms_impl(&conn, &rows).unwrap();
+    import_synonyms_impl(&mut conn, &rows).unwrap();
     assert_eq!(groups_in_db(&conn), vec![("있음".into(), vec!["a".into()]), ("새 그룹".into(), vec![])]);
 }
 
 #[test]
 fn 중복_단어는_무시하고_기존_단어는_지우지_않는다() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     group(&conn, "성실", &["근면", "꾸준"]);
     let rows = [sr(2, "성실", "근면"), sr(3, "성실", "끈기"), sr(4, "성실", "끈기")];
     let (items, s) = preview_syn(&conn, &rows);
     assert_eq!(s, sum(0, 1, 0, 0, 0));
     assert_eq!(items[0].added, vec!["끈기"]);
-    import_synonyms_impl(&conn, &rows).unwrap();
+    import_synonyms_impl(&mut conn, &rows).unwrap();
     assert_eq!(groups_in_db(&conn), vec![("성실".into(), vec!["근면".into(), "꾸준".into(), "끈기".into()])]);
 }
 
@@ -506,26 +506,26 @@ fn 유의어_빈_행은_blank() {
 
 #[test]
 fn 유의어_왕복은_전부_same() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     group(&conn, "성실", &["근면", "꾸준"]);
     group(&conn, "빈 그룹", &[]);
     // 내보내기 모양: 한 행에 단어 하나, 빈 그룹은 단어 칸이 빈 한 행
     let rows = [sr(2, "성실", "근면"), sr(3, "성실", "꾸준"), sr(4, "빈 그룹", "")];
     let (_, s) = preview_syn(&conn, &rows);
     assert_eq!(s, sum(0, 0, 2, 0, 0));
-    let r = import_synonyms_impl(&conn, &rows).unwrap();
+    let r = import_synonyms_impl(&mut conn, &rows).unwrap();
     assert_eq!(r, ImportResult { added: 0, updated: 0, same: 2, skipped: 0, blank: 0 });
 }
 
 #[test]
 fn 값_해석에_실패한_행도_자기_쌍을_잡아_기존_규칙을_지킨다() {
     // DB a→b, 파일 2행 a→b(정규식 값 오타), 3행 a→c: 3행이 a→b를 a→c로 바꾸면 안 된다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     rule(&conn, "a", "b", false, true, 0);
     let rows = [rr(2, "a", "b", "네", "", ""), rr(3, "a", "c", "", "", "")];
     let (items, _) = preview_rules(&conn, &rows);
     assert_eq!(statuses(&items), vec!["error", "add"]);
-    import_rules_checked(&conn, &rows);
+    import_rules_checked(&mut conn, &rows);
     assert_eq!(rules_in_db(&conn), vec![
         ("a".into(), "b".into(), false, true, 0),
         ("a".into(), "c".into(), false, true, 1),

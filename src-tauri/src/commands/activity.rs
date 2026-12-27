@@ -115,9 +115,9 @@ pub fn update_activity_impl(conn: &Connection, id: i64, name: &str) -> Result<()
     Ok(())
 }
 
-pub fn delete_activity_impl(conn: &Connection, id: i64) -> Result<(), String> {
+pub fn delete_activity_impl(conn: &mut Connection, id: i64) -> Result<(), String> {
     // 활동 삭제와 영역별 열 너비 항목 정리는 한 트랜잭션이다.
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         prune_activity_column_widths(conn, id)?;
         conn.execute(
             "DELETE FROM Activity WHERE id = ?1",
@@ -129,10 +129,10 @@ pub fn delete_activity_impl(conn: &Connection, id: i64) -> Result<(), String> {
 }
 
 pub fn create_activities_batch_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     names: &[String],
 ) -> Result<HashMap<String, i64>, String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         for name in names {
             conn.execute(
                 "INSERT OR IGNORE INTO Activity (name) VALUES (?1)",
@@ -188,12 +188,12 @@ pub(crate) fn replace_activity_areas(
 /// 따로 부르면 추가는 됐는데 연결에서 실패할 때 영역 없는 활동이 남고, 같은 모달에서
 /// 다시 저장하면 이름 UNIQUE에 걸려 되돌릴 방법이 없었다. 저장된 활동 id를 돌려준다.
 pub fn save_activity_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     id: Option<i64>,
     name: &str,
     area_ids: &[i64],
 ) -> Result<i64, String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         let activity_id = match id {
             Some(id) => {
                 update_activity_impl(conn, id, name)?;
@@ -234,9 +234,9 @@ pub fn create_activity(name: String, state: State<DbState>) -> Result<i64, Strin
 
 #[tauri::command]
 pub fn delete_activity(id: i64, state: State<DbState>) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     delete_activity_impl(conn, id)
 }
@@ -246,9 +246,9 @@ pub fn create_activities_batch(
     names: Vec<String>,
     state: State<DbState>,
 ) -> Result<HashMap<String, i64>, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     create_activities_batch_impl(conn, &names)
 }
@@ -261,9 +261,9 @@ pub fn save_activity(
     area_ids: Vec<i64>,
     state: State<DbState>,
 ) -> Result<i64, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     save_activity_impl(conn, id, &name, &area_ids)
 }

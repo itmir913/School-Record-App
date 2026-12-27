@@ -122,6 +122,16 @@ pub fn delete_student_impl(conn: &Connection, id: i64) -> Result<(), String> {
 }
 
 pub fn bulk_upsert_students_impl(
+    conn: &mut Connection,
+    students: &[StudentInput],
+    key: Option<[u8; 32]>,
+) -> Result<BulkUpsertResult, String> {
+    with_transaction(conn, |conn| upsert_students_in_tx(conn, students, key))
+}
+
+/// 학생 일괄 등록의 본체. 트랜잭션을 열지 않는다 — 부르는 쪽이 감싼다(`with_transaction`은 중첩되지 않는다).
+/// 빠른 시작(`quick_start_impl`)이 자기 트랜잭션 안에서 같은 규칙으로 학생을 쓰려고 나눴다.
+pub(crate) fn upsert_students_in_tx(
     conn: &Connection,
     students: &[StudentInput],
     key: Option<[u8; 32]>,
@@ -159,7 +169,7 @@ pub fn bulk_upsert_students_impl(
         ));
     }
 
-    with_transaction(conn, || {
+    {
         let mut inserted: i64 = 0;
         let mut updated: i64 = 0;
         let mut unchanged: i64 = 0;
@@ -209,7 +219,7 @@ pub fn bulk_upsert_students_impl(
             }
         }
         Ok(BulkUpsertResult { inserted, updated, unchanged })
-    })
+    }
 }
 
 pub fn get_area_students_impl(conn: &Connection, area_id: i64) -> Result<Vec<i64>, String> {
@@ -227,11 +237,11 @@ pub fn get_area_students_impl(conn: &Connection, area_id: i64) -> Result<Vec<i64
 }
 
 pub fn set_area_students_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     area_id: i64,
     student_ids: &[i64],
 ) -> Result<(), String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         // 목록이 비어 있으면 INSERT가 없어 FK가 영역 부재를 잡지 못한다. 먼저 확인한다.
         let exists: bool = conn
             .query_row(
@@ -355,9 +365,9 @@ pub fn bulk_upsert_students(
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<BulkUpsertResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
     bulk_upsert_students_impl(conn, &students, key)
@@ -378,9 +388,9 @@ pub fn set_area_students(
     student_ids: Vec<i64>,
     state: State<DbState>,
 ) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     set_area_students_impl(conn, area_id, &student_ids)
 }

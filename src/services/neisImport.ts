@@ -115,6 +115,39 @@ function formReader(form: NeisExcelForm, fileHeaderRow: readonly unknown[]) {
   return {col, read, eachRow}
 }
 
+/** 파일에 나온 활동 이름(통일 표기, 나온 순서)과 원문 표기들, 활동 이름 칸이 빈 행. */
+export interface ActivityNames {
+  names: string[]
+  spellings: Record<string, string[]>
+  emptyRows: number[]
+}
+
+/**
+ * 양식의 활동 이름 칸을 모두 읽는다(빠른 시작: 파일 하나 = 활동 하나 판정). 기록 양식은
+ * `recordFields.activityNameHeader`, 출결처럼 기록이 없는 양식은 `activityNameHeader`가 그 칸이다.
+ * 표기 통일은 `toTypeB`와 같다(`unifyNotation`). 빈 행은 건너뛴다.
+ */
+export function readActivityNames(form: NeisExcelForm, fileHeaderRow: readonly unknown[], dataRows: readonly unknown[][], firstRow: number): ActivityNames {
+  const header = form.recordFields?.activityNameHeader ?? form.activityNameHeader
+  if (!header) throw new Error(`'${form.displayName}' 양식에는 활동 이름 칸이 없습니다.`)
+  const {read, eachRow} = formReader(form, fileHeaderRow)
+  const names: string[] = []
+  const spellings: Record<string, string[]> = {}
+  const emptyRows: number[] = []
+  eachRow(dataRows, firstRow, (row, rowNo) => {
+    const raw = read(header, row).trim()
+    const name = unifyNotation(raw)
+    if (!name) {
+      emptyRows.push(rowNo)
+      return
+    }
+    if (!names.includes(name)) names.push(name)
+    const seen = spellings[name] ??= []
+    if (!seen.includes(raw)) seen.push(raw)
+  })
+  return {names, spellings, emptyRows}
+}
+
 export interface RosterTable {
   /** ['학년', '반', '번호', '이름'] */
   headers: string[]

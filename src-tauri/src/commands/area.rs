@@ -107,13 +107,13 @@ pub fn update_area_impl(conn: &Connection, id: i64, name: &str, byte_limit: i64)
 /// 따로 부르면 추가는 됐는데 연결에서 실패할 때 활동 없는 영역이 남고, 같은 모달에서
 /// 다시 저장하면 이름 UNIQUE에 걸려 되돌릴 방법이 없었다. 저장된 영역 id를 돌려준다.
 pub fn save_area_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     id: Option<i64>,
     name: &str,
     byte_limit: i64,
     activity_ids: &[i64],
 ) -> Result<i64, String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         let area_id = match id {
             Some(id) => {
                 update_area_impl(conn, id, name, byte_limit)?;
@@ -135,13 +135,13 @@ pub fn save_area_impl(
 /// 활동이 이미 있으면 **만들지도 연결하지도 않는다** — 사용자가 쓰고 있는 활동을 기본 영역에
 /// 몰래 끌어오지 않기 위해서다(소유자 결정). 영역·활동·연결은 모두 한 트랜잭션이다.
 pub fn apply_default_areas_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     areas: &[DefaultAreaInput],
 ) -> Result<usize, String> {
     for area in areas {
         validate_byte_limit(area.byte_limit)?;
     }
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         let mut added = 0;
         for area in areas {
             let inserted = conn
@@ -178,9 +178,9 @@ pub fn apply_default_areas_impl(
     })
 }
 
-pub fn delete_area_impl(conn: &Connection, id: i64) -> Result<(), String> {
+pub fn delete_area_impl(conn: &mut Connection, id: i64) -> Result<(), String> {
     // 영역 삭제와 열 너비 키 삭제는 한 트랜잭션이다.
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         conn.execute("DELETE FROM Area WHERE id = ?1", rusqlite::params![id])
             .map_err(|e| e.to_string())?;
         delete_area_column_widths(conn, id)
@@ -203,18 +203,18 @@ pub fn apply_default_areas(
     areas: Vec<DefaultAreaInput>,
     state: State<DbState>,
 ) -> Result<usize, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     apply_default_areas_impl(conn, &areas)
 }
 
 #[tauri::command]
 pub fn delete_area(id: i64, state: State<DbState>) -> Result<(), String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     delete_area_impl(conn, id)
 }
@@ -227,9 +227,9 @@ pub fn save_area(
     activity_ids: Vec<i64>,
     state: State<DbState>,
 ) -> Result<i64, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     save_area_impl(conn, id, &name, byte_limit, &activity_ids)
 }

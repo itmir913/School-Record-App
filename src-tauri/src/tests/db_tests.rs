@@ -183,8 +183,8 @@ fn transaction_is_open(conn: &Connection) -> bool {
 
 #[test]
 fn test_with_transaction_commits_on_ok() {
-    let conn = crate::tests::setup_test_db();
-    db::with_transaction(&conn, || {
+    let mut conn = crate::tests::setup_test_db();
+    db::with_transaction(&mut conn, |conn| {
         conn.execute("INSERT INTO Activity (name) VALUES ('발표')", [])
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -200,8 +200,8 @@ fn test_with_transaction_commits_on_ok() {
 
 #[test]
 fn test_with_transaction_rolls_back_on_err() {
-    let conn = crate::tests::setup_test_db();
-    let result: Result<(), String> = db::with_transaction(&conn, || {
+    let mut conn = crate::tests::setup_test_db();
+    let result: Result<(), String> = db::with_transaction(&mut conn, |conn| {
         conn.execute("INSERT INTO Activity (name) VALUES ('발표')", [])
             .map_err(|e| e.to_string())?;
         Err("중간 실패".to_string())
@@ -218,8 +218,8 @@ fn test_with_transaction_rolls_back_on_err() {
 fn test_with_transaction_leaves_no_open_transaction_after_err() {
     // 트랜잭션이 열린 채 남으면 이후 모든 쓰기가 그 트랜잭션에 묶여
     // 앱 종료 시 통째로 사라진다. 실패 경로에서도 반드시 닫혀야 한다.
-    let conn = crate::tests::setup_test_db();
-    let _: Result<(), String> = db::with_transaction(&conn, || Err("실패".to_string()));
+    let mut conn = crate::tests::setup_test_db();
+    let _: Result<(), String> = db::with_transaction(&mut conn, |_conn| Err("실패".to_string()));
 
     assert!(
         !transaction_is_open(&conn),
@@ -230,8 +230,8 @@ fn test_with_transaction_leaves_no_open_transaction_after_err() {
 #[test]
 fn test_with_transaction_early_return_inside_closure_rolls_back() {
     // 클로저 안에서 `?`로 조기 반환해도 ROLLBACK을 거친다.
-    let conn = crate::tests::setup_test_db();
-    let result: Result<(), String> = db::with_transaction(&conn, || {
+    let mut conn = crate::tests::setup_test_db();
+    let result: Result<(), String> = db::with_transaction(&mut conn, |conn| {
         conn.execute("INSERT INTO Activity (name) VALUES ('발표')", [])
             .map_err(|e| e.to_string())?;
         let _missing: &str = None::<&str>.ok_or("필드 누락")?;
@@ -250,8 +250,8 @@ fn test_with_transaction_early_return_inside_closure_rolls_back() {
 fn test_with_transaction_rolls_back_when_commit_fails() {
     // COMMIT 자체가 실패해도 트랜잭션은 열린 채 남는다. 되돌리지 않으면 이후 모든
     // 쓰기가 그 트랜잭션에 묶인다. 지연된 외래키 위반으로 COMMIT을 실패시킨다.
-    let conn = crate::tests::setup_test_db();
-    let result: Result<(), String> = db::with_transaction(&conn, || {
+    let mut conn = crate::tests::setup_test_db();
+    let result: Result<(), String> = db::with_transaction(&mut conn, |conn| {
         conn.execute_batch(
             "PRAGMA defer_foreign_keys = ON;
              INSERT INTO Activity (name) VALUES ('발표');

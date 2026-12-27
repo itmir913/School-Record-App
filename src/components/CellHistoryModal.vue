@@ -1,4 +1,5 @@
 ﻿<script setup>
+import UiLoading from './ui/UiLoading.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
 import { Check, Copy, Pin } from '@lucide/vue'
@@ -302,7 +303,7 @@ async function saveManualSnapshot() {
           </div>
         </div>
 
-        <div v-if="loading" class="text-base text-ink-5 text-center py-6">불러오는 중...</div>
+        <UiLoading v-if="loading" class="py-6"/>
 
         <button
             type="button"

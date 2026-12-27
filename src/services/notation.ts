@@ -39,3 +39,18 @@ export function matchActivity(
   const near = new Set(dbActivities.filter(a => keys.has(activityNameKey(a.name))).map(a => a.id))
   return near.size === 1 ? [...near][0] : null
 }
+
+/**
+ * `matchActivity`가 null을 돌려준 까닭이 '후보가 여럿'인가. 후보가 없으면(새 활동) false.
+ * 받는 화면이 고를 수 없을 때(빠른 시작) 그 파일을 막는 데 쓴다. 판정 규칙은 `matchActivity`와 같다.
+ */
+export function isAmbiguousActivityMatch(
+    spellings: readonly string[],
+    dbActivities: readonly {id: number; name: string}[],
+): boolean {
+  if (matchActivity(spellings, dbActivities) !== null) return false
+  const exact = new Set(dbActivities.filter(a => spellings.includes(a.name)).map(a => a.id))
+  if (exact.size > 1) return true
+  const keys = new Set(spellings.map(activityNameKey))
+  return new Set(dbActivities.filter(a => keys.has(activityNameKey(a.name))).map(a => a.id)).size > 1
+}

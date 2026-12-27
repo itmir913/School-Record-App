@@ -21,6 +21,7 @@ import SimilaritySection from '../sections/SimilaritySection.vue'
 import SnapshotSection from '../sections/SnapshotSection.vue'
 import SettingsSection from '../sections/SettingsSection.vue'
 import UpdateSection from '../sections/UpdateSection.vue'
+import QuickStartSection from '../sections/QuickStartSection.vue'
 
 const project = useProjectStore()
 const config = useConfigStore()
@@ -33,6 +34,7 @@ const sectionKey = ref(0)
 
 const sectionMap = {
   overview: OverviewSection,
+  quickstart: QuickStartSection,
   area: AreaSection,
   activity: ActivitySection,
   student: StudentSection,
@@ -49,7 +51,7 @@ const sectionMap = {
 }
 
 // 컴포넌트 이름(<script setup>은 파일 이름)으로 고른다.
-const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection']
+const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection', 'QuickStartSection']
 
 const currentSection = computed(() => sectionMap[activeSection.value])
 
@@ -63,7 +65,7 @@ onMounted(async () => {
     // 오는 것은 암호화 상태 조회 실패다. 새로 만든 파일은 홈에서 이 값을 읽지
     // 않으므로, 알리지 않으면 설정 화면이 이전 파일의 암호화 상태를 그대로 보여준다.
     project.openWarnings.push(
-        `암호화 상태를 확인하지 못했습니다. 설정 화면의 암호화 표시가 실제와 다를 수 ` +
+        `암호화 상태를 확인하지 못했습니다. 프로그램 설정 화면의 암호화 표시가 실제와 다를 수 ` +
         `있으니 파일을 다시 열어 주세요. ${e}`
     )
   }

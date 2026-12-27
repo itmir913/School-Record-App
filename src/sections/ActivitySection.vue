@@ -1,4 +1,5 @@
 <script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {onMounted, ref} from 'vue'
 import {BookOpen, Plus} from '@lucide/vue'
 import {useActivityStore} from '../stores/activity'
@@ -115,21 +116,19 @@ async function handleDeleted() {
         </button>
       </div>
 
-      <div class="page-body">
+      <div class="page-body page-body--fill">
         <div v-if="areaLoadError" role="alert" class="msg-error mb-3">{{ areaLoadError }}</div>
 
         <!-- 로딩 -->
-        <div v-if="activityStore.loading" class="state-box">
-          <p class="text-base text-ink-3 m-0">불러오는 중...</p>
-        </div>
+        <UiLoading v-if="activityStore.loading"/>
 
         <!-- 에러 -->
-        <div v-else-if="activityStore.error" class="state-box state-box--error">
+        <div v-else-if="activityStore.error" class="ui-fade-in state-box state-box--error">
           <p class="text-base text-ink-3 m-0">{{ activityStore.error }}</p>
         </div>
 
         <!-- 빈 상태 -->
-        <div v-else-if="activityStore.activities.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-modal">
+        <div v-else-if="activityStore.activities.length === 0" class="ui-fade-in empty-state">
           <BookOpen :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 활동이 없습니다</p>
           <p class="text-base text-ink-4 m-0 mb-2">활동을 추가한 후 영역에 연결하세요.</p>
@@ -143,7 +142,7 @@ async function handleDeleted() {
         </div>
 
         <!-- 카드 그리드 -->
-        <div v-else class="grid grid-quad-card gap-4">
+        <div v-else class="ui-fade-in grid grid-quad-card gap-4">
           <ActivityCard
               v-for="activity in activityStore.activities"
               :key="activity.id"
