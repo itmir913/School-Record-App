@@ -8,12 +8,12 @@ use super::{insert_activity, insert_student, setup_test_db};
 
 #[test]
 fn test_create_snapshot_creates_history_for_records() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "훌륭한 발표", None).unwrap();
 
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
@@ -23,13 +23,13 @@ fn test_create_snapshot_creates_history_for_records() {
 
 #[test]
 fn test_create_snapshot_no_duplicate_same_updated_at() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
 
-    create_snapshot_impl(&conn, None, None).unwrap();
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
@@ -39,15 +39,15 @@ fn test_create_snapshot_no_duplicate_same_updated_at() {
 
 #[test]
 fn test_create_snapshot_empty_db_ok() {
-    let conn = setup_test_db();
-    let result = create_snapshot_impl(&conn, Some("메모".to_string()), None);
+    let mut conn = setup_test_db();
+    let result = create_snapshot_impl(&mut conn, Some("메모".to_string()), None);
     assert!(result.is_ok());
 }
 
 #[test]
 fn test_create_snapshot_returns_item_with_id() {
-    let conn = setup_test_db();
-    let item = create_snapshot_impl(&conn, Some("테스트".to_string()), None).unwrap();
+    let mut conn = setup_test_db();
+    let item = create_snapshot_impl(&mut conn, Some("테스트".to_string()), None).unwrap();
     assert!(item.id > 0);
     assert!(!item.created_at.is_empty());
     assert_eq!(item.memo, Some("테스트".to_string()));
@@ -55,9 +55,9 @@ fn test_create_snapshot_returns_item_with_id() {
 
 #[test]
 fn test_create_snapshot_none_memo_returns_none() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
 
-    let item = create_snapshot_impl(&conn, None, None).unwrap();
+    let item = create_snapshot_impl(&mut conn, None, None).unwrap();
 
     assert!(item.id > 0);
     assert!(item.memo.is_none(), "None으로 생성한 스냅샷의 memo는 None이어야 함");
@@ -74,8 +74,8 @@ fn test_get_snapshots_empty_db() {
 
 #[test]
 fn test_get_snapshots_ordered_desc() {
-    let conn = setup_test_db();
-    create_snapshot_impl(&conn, Some("첫번째".to_string()), None).unwrap();
+    let mut conn = setup_test_db();
+    create_snapshot_impl(&mut conn, Some("첫번째".to_string()), None).unwrap();
     // 동일 시각 방지를 위해 updated_at 강제 차이 — Snapshot.created_at은 DEFAULT datetime('now')
     // 두 INSERT 사이에 실제 시간 차이가 없을 수 있으므로 직접 삽입으로 보장
     conn.execute(
@@ -91,10 +91,10 @@ fn test_get_snapshots_ordered_desc() {
 
 #[test]
 fn test_get_snapshots_none_memo() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
 
-    create_snapshot_impl(&conn, None, None).unwrap();
-    create_snapshot_impl(&conn, Some("메모있음".to_string()), None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, Some("메모있음".to_string()), None).unwrap();
 
     let items = get_snapshots_impl(&conn, None).unwrap();
 
@@ -109,16 +109,16 @@ fn test_get_snapshots_none_memo() {
 
 #[test]
 fn test_restore_snapshot_reverts_content() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "초기 내용", None).unwrap();
 
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
 
     upsert_record_impl(&conn, act_id, stu_id, "수정된 내용", None).unwrap();
 
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     let content: String = conn
         .query_row(
@@ -133,16 +133,16 @@ fn test_restore_snapshot_reverts_content() {
 #[test]
 fn test_restore_snapshot_refused_before_migration() {
     // 다른 쓰기 경로와 같은 가드다. 마이그레이션이 끝나지 않은 파일에는 쓰지 않는다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "초기 내용", None).unwrap();
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
     upsert_record_impl(&conn, act_id, stu_id, "수정된 내용", None).unwrap();
     conn.pragma_update(None, "user_version", crate::db::SCHEMA_VERSION - 1)
         .unwrap();
 
-    let err = restore_snapshot_impl(&conn, snap.id).unwrap_err();
+    let err = restore_snapshot_impl(&mut conn, snap.id).unwrap_err();
 
     assert!(err.contains("파일 형식 업데이트"), "오류: {err}");
     let content: String = conn
@@ -157,9 +157,9 @@ fn test_restore_snapshot_refused_before_migration() {
 
 #[test]
 fn test_restore_snapshot_sets_empty_when_no_history() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     // 빈 DB에서 스냅샷 생성 (히스토리 없음)
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
 
     // 스냅샷 이후에 기록 추가
     let act_id = insert_activity(&conn, "발표");
@@ -170,7 +170,7 @@ fn test_restore_snapshot_sets_empty_when_no_history() {
     )
     .unwrap();
 
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     let content: String = conn
         .query_row(
@@ -184,8 +184,8 @@ fn test_restore_snapshot_sets_empty_when_no_history() {
 
 #[test]
 fn test_restore_nonexistent_snapshot_error() {
-    let conn = setup_test_db();
-    let result = restore_snapshot_impl(&conn, 9999);
+    let mut conn = setup_test_db();
+    let result = restore_snapshot_impl(&mut conn, 9999);
     assert!(result.is_err());
     let msg = result.unwrap_err();
     assert!(msg.contains("스냅샷을 찾을 수 없습니다"), "에러 메시지: {msg}");
@@ -193,22 +193,22 @@ fn test_restore_nonexistent_snapshot_error() {
 
 #[test]
 fn test_restore_returns_affected_row_count() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu1 = insert_student(&conn, 1, 1, 1, "홍길동");
     let stu2 = insert_student(&conn, 1, 1, 2, "김철수");
     upsert_record_impl(&conn, act_id, stu1, "내용1", None).unwrap();
     upsert_record_impl(&conn, act_id, stu2, "내용2", None).unwrap();
 
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
-    let count = restore_snapshot_impl(&conn, snap.id).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
+    let count = restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     assert_eq!(count, 2, "기록 2개가 업데이트되어야 함");
 }
 
 #[test]
 fn test_restore_snapshot_correct_version_with_multiple_histories() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
 
@@ -254,7 +254,7 @@ fn test_restore_snapshot_correct_version_with_multiple_histories() {
     )
     .unwrap();
 
-    restore_snapshot_impl(&conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id).unwrap();
 
     let content: String = conn
         .query_row(
@@ -296,7 +296,7 @@ fn set_updated_at(conn: &rusqlite::Connection, act: i64, stu: i64, at: &str) {
 
 #[test]
 fn test_snapshot_captures_current_content_despite_same_second_history() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
 
@@ -305,7 +305,7 @@ fn test_snapshot_captures_current_content_despite_same_second_history() {
     set_updated_at(&conn, act, stu, "2026-01-01 09:00:00");
     insert_history_at(&conn, act, stu, "옛 내용", "2026-01-01 09:00:00");
 
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
 
     // 현재 내용이 히스토리에 반드시 담겨야 한다.
     let captured: i64 = conn
@@ -347,14 +347,14 @@ fn test_snapshot_does_not_relabel_stale_row_as_if_saved() {
 
 #[test]
 fn test_snapshot_still_dedupes_identical_content_at_same_time() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "그대로", None).unwrap();
 
     // 변경 없이 두 번 스냅샷하면 히스토리는 하나여야 한다(기존 동작 유지).
-    create_snapshot_impl(&conn, None, None).unwrap();
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
@@ -378,7 +378,7 @@ fn test_restore_returns_current_content_after_same_second_aba() {
     use crate::commands::record::bulk_import_records_impl;
     use crate::types::ImportRecordInput;
 
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
 
     let row = |content: &str| ImportRecordInput {
@@ -410,9 +410,9 @@ fn test_restore_returns_current_content_after_same_second_aba() {
     assert_eq!(current, "A 내용", "가져오기 직후 현재 내용은 마지막 행이어야 한다");
 
     // 스냅샷을 찍고, 이후 내용을 바꾼 뒤 되돌린다.
-    let snap = create_snapshot_impl(&conn, Some("복원 기준".to_string()), None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("복원 기준".to_string()), None).unwrap();
     upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     let restored: String = conn
         .query_row(
@@ -437,7 +437,7 @@ fn test_restore_returns_current_content_after_same_second_aba() {
 
 #[test]
 fn test_restore_on_legacy_second_granularity_history() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "현재", None).unwrap();
@@ -460,7 +460,7 @@ fn test_restore_on_legacy_second_granularity_history() {
     let snap_id: i64 = conn
         .query_row("SELECT id FROM Snapshot LIMIT 1", [], |r| r.get(0))
         .unwrap();
-    restore_snapshot_impl(&conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id).unwrap();
 
     let restored: String = conn
         .query_row(
@@ -477,7 +477,7 @@ fn test_restore_on_legacy_second_granularity_history() {
 
 #[test]
 fn test_legacy_history_is_never_rewritten_by_new_logic() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "현재 내용", None).unwrap();
@@ -492,8 +492,8 @@ fn test_legacy_history_is_never_rewritten_by_new_logic() {
         .collect();
 
     // 스냅샷을 여러 번 찍어도 기존 행의 내용·시각은 절대 바뀌지 않아야 한다.
-    create_snapshot_impl(&conn, None, None).unwrap();
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
 
     let after: Vec<(i64, String, String)> = conn
         .prepare("SELECT id, content, changed_at FROM ActivityRecordHistory WHERE id <= ?1 ORDER BY id")
@@ -512,7 +512,7 @@ fn test_legacy_history_is_never_rewritten_by_new_logic() {
 // 찍어도 평문 파일처럼 히스토리 행이 늘지 않아야 한다.
 #[test]
 fn test_encrypted_create_snapshot_same_plaintext_adds_no_history() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = Some(crate::crypto::derive_key("password", &[42u8; 16]));
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
@@ -522,15 +522,15 @@ fn test_encrypted_create_snapshot_same_plaintext_adds_no_history() {
     };
 
     upsert_record_impl(&conn, act_id, stu_id, "같은 내용", key).unwrap();
-    create_snapshot_impl(&conn, None, key).unwrap();
+    create_snapshot_impl(&mut conn, None, key).unwrap();
     assert_eq!(count(&conn), 1);
 
     upsert_record_impl(&conn, act_id, stu_id, "같은 내용", key).unwrap();
-    create_snapshot_impl(&conn, None, key).unwrap();
+    create_snapshot_impl(&mut conn, None, key).unwrap();
     assert_eq!(count(&conn), 1, "같은 내용을 다시 저장해도 히스토리 행이 늘면 안 된다");
 
     upsert_record_impl(&conn, act_id, stu_id, "바뀐 내용", key).unwrap();
-    create_snapshot_impl(&conn, None, key).unwrap();
+    create_snapshot_impl(&mut conn, None, key).unwrap();
     assert_eq!(count(&conn), 2, "내용이 바뀌면 새 행이 생겨야 한다");
 }
 
@@ -541,7 +541,7 @@ fn test_create_snapshot_after_enable_encryption_adds_no_history() {
     use crate::commands::crypto::{enable_encryption_impl, resolve_data_key};
     use crate::state::CryptoState;
 
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let crypto = std::sync::Mutex::new(CryptoState { key: None });
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
@@ -551,15 +551,15 @@ fn test_create_snapshot_after_enable_encryption_adds_no_history() {
     };
 
     upsert_record_impl(&conn, act_id, stu_id, "평문 내용", None).unwrap();
-    create_snapshot_impl(&conn, None, None).unwrap();
+    create_snapshot_impl(&mut conn, None, None).unwrap();
     assert_eq!(count(&conn), 1);
 
     let (db_path, tmp_dir) = super::setup_temp_db_path_state();
-    enable_encryption_impl(&conn, &crypto, &db_path, "password").unwrap();
+    enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap();
     assert!(key.is_some());
 
-    create_snapshot_impl(&conn, None, key).unwrap();
+    create_snapshot_impl(&mut conn, None, key).unwrap();
     std::fs::remove_dir_all(&tmp_dir).ok();
     assert_eq!(count(&conn), 1, "암호화 전환만으로 히스토리 행이 늘면 안 된다");
 }
@@ -573,11 +573,11 @@ fn raw_memo(conn: &rusqlite::Connection, id: i64) -> Option<String> {
 
 #[test]
 fn test_update_snapshot_memo_changes_memo_only() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "내용", None).unwrap();
-    let snap = create_snapshot_impl(&conn, Some("처음 메모".into()), None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("처음 메모".into()), None).unwrap();
     // 복원이 created_at으로 시점을 가르므로, 편집이 이 값을 움직이면 안 된다.
     conn.execute(
         "UPDATE Snapshot SET created_at = '2020-01-02 03:04:05' WHERE id = ?1",
@@ -606,8 +606,8 @@ fn test_update_snapshot_memo_changes_memo_only() {
 
 #[test]
 fn test_update_snapshot_memo_can_add_memo_to_snapshot_without_one() {
-    let conn = setup_test_db();
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let mut conn = setup_test_db();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
     assert_eq!(raw_memo(&conn, snap.id), None);
 
     update_snapshot_memo_impl(&conn, snap.id, Some("새로 붙인 메모".into()), None).unwrap();
@@ -617,8 +617,8 @@ fn test_update_snapshot_memo_can_add_memo_to_snapshot_without_one() {
 
 #[test]
 fn test_update_snapshot_memo_none_clears_to_null() {
-    let conn = setup_test_db();
-    let snap = create_snapshot_impl(&conn, Some("지울 메모".into()), None).unwrap();
+    let mut conn = setup_test_db();
+    let snap = create_snapshot_impl(&mut conn, Some("지울 메모".into()), None).unwrap();
 
     update_snapshot_memo_impl(&conn, snap.id, None, None).unwrap();
 
@@ -636,9 +636,9 @@ fn test_update_snapshot_memo_nonexistent_id_is_error() {
 
 #[test]
 fn test_update_snapshot_memo_encrypted_stores_ciphertext_reads_plaintext() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = Some(crate::crypto::derive_key("password", &[42u8; 16]));
-    let snap = create_snapshot_impl(&conn, Some("처음".into()), key).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("처음".into()), key).unwrap();
 
     update_snapshot_memo_impl(&conn, snap.id, Some("고친 평문 메모".into()), key).unwrap();
 
@@ -651,14 +651,14 @@ fn test_update_snapshot_memo_encrypted_stores_ciphertext_reads_plaintext() {
 
 #[test]
 fn test_restore_snapshot_does_not_revert_edited_memo() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act_id, stu_id, "스냅샷 시점", None).unwrap();
-    let snap = create_snapshot_impl(&conn, Some("원래 메모".into()), None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("원래 메모".into()), None).unwrap();
     update_snapshot_memo_impl(&conn, snap.id, Some("고친 메모".into()), None).unwrap();
 
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     assert_eq!(raw_memo(&conn, snap.id).as_deref(), Some("고친 메모"));
 }
@@ -688,12 +688,12 @@ fn current_content(conn: &rusqlite::Connection, act: i64, stu: i64) -> String {
 
 #[test]
 fn test_create_snapshot_records_history_boundary_as_max_id() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
 
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
 
     let max_id: i64 = conn
         .query_row("SELECT COALESCE(MAX(id), 0) FROM ActivityRecordHistory", [], |r| r.get(0))
@@ -704,25 +704,25 @@ fn test_create_snapshot_records_history_boundary_as_max_id() {
 
 #[test]
 fn test_create_snapshot_on_empty_db_records_zero_boundary() {
-    let conn = setup_test_db();
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let mut conn = setup_test_db();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
     assert_eq!(upto_value(&conn, snap.id), Some("0".to_string()));
 }
 
 #[test]
 fn test_restore_ignores_same_second_history_written_after_snapshot() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "스냅샷 시점 내용", None).unwrap();
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
 
     // 스냅샷 **뒤에** 쌓인 히스토리이지만 시각은 스냅샷과 같은 초다. 시각으로만 거르면
     // id가 더 큰 이 행이 뽑혀 스냅샷 시점이 아닌 내용으로 복원된다.
     insert_history_at(&conn, act, stu, "스냅샷 뒤 내용", &snap.created_at);
     upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
 
-    restore_snapshot_impl(&conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id).unwrap();
 
     assert_eq!(current_content(&conn, act, stu), "스냅샷 시점 내용");
 }
@@ -730,7 +730,7 @@ fn test_restore_ignores_same_second_history_written_after_snapshot() {
 #[test]
 fn test_restore_without_boundary_key_falls_back_to_timestamp() {
     // 이 기능 이전에 만든 스냅샷에는 경계 키가 없다. 옛 방식(시각 기준)으로 복원해야 한다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "현재", None).unwrap();
@@ -744,18 +744,18 @@ fn test_restore_without_boundary_key_falls_back_to_timestamp() {
     let snap_id: i64 = conn.query_row("SELECT id FROM Snapshot", [], |r| r.get(0)).unwrap();
     assert_eq!(upto_value(&conn, snap_id), None);
 
-    restore_snapshot_impl(&conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id).unwrap();
 
     assert_eq!(current_content(&conn, act, stu), "5월 내용");
 }
 
 #[test]
 fn test_restore_with_corrupt_boundary_is_error_and_changes_nothing() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
-    let snap = create_snapshot_impl(&conn, None, None).unwrap();
+    let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
     upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
     conn.execute(
         "UPDATE APP_CONFIGS SET config_value = '숫자아님' WHERE config_key = ?1",
@@ -763,7 +763,7 @@ fn test_restore_with_corrupt_boundary_is_error_and_changes_nothing() {
     )
     .unwrap();
 
-    let err = restore_snapshot_impl(&conn, snap.id).unwrap_err();
+    let err = restore_snapshot_impl(&mut conn, snap.id).unwrap_err();
 
     assert!(err.contains("스냅샷 기준 정보가 손상되었습니다"), "에러 메시지: {err}");
     assert!(err.contains(&format!("id={}", snap.id)), "에러 메시지: {err}");
@@ -772,7 +772,7 @@ fn test_restore_with_corrupt_boundary_is_error_and_changes_nothing() {
 
 #[test]
 fn test_create_snapshot_fails_whole_when_boundary_cannot_be_written() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "발표");
     let stu = insert_student(&conn, 1, 1, 1, "홍길동");
     upsert_record_impl(&conn, act, stu, "내용", None).unwrap();
@@ -784,7 +784,7 @@ fn test_create_snapshot_fails_whole_when_boundary_cannot_be_written() {
     )
     .unwrap();
 
-    let err = create_snapshot_impl(&conn, Some("메모".to_string()), None).err().expect("오류여야 한다");
+    let err = create_snapshot_impl(&mut conn, Some("메모".to_string()), None).err().expect("오류여야 한다");
 
     assert!(err.contains("경계 쓰기 실패"), "에러 메시지: {err}");
     let snapshots: i64 = conn.query_row("SELECT COUNT(*) FROM Snapshot", [], |r| r.get(0)).unwrap();

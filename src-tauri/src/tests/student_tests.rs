@@ -88,19 +88,19 @@ fn test_delete_student_cascades_activity_records() {
 
 #[test]
 fn test_bulk_upsert_all_new() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let students = vec![
         StudentInput { grade: 1, class_num: 1, number: 1, name: "가".to_string() },
         StudentInput { grade: 1, class_num: 1, number: 2, name: "나".to_string() },
     ];
-    let result = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let result = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!(result.inserted, 2);
     assert_eq!(result.updated, 0);
 }
 
 #[test]
 fn test_bulk_upsert_all_existing() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "홍길동");
     insert_student(&conn, 1, 1, 2, "김철수");
 
@@ -108,7 +108,7 @@ fn test_bulk_upsert_all_existing() {
         StudentInput { grade: 1, class_num: 1, number: 1, name: "홍길동(변경)".to_string() },
         StudentInput { grade: 1, class_num: 1, number: 2, name: "김철수(변경)".to_string() },
     ];
-    let result = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let result = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!(result.inserted, 0);
     assert_eq!(result.updated, 2);
 
@@ -119,22 +119,22 @@ fn test_bulk_upsert_all_existing() {
 
 #[test]
 fn test_bulk_upsert_mixed() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "기존");
 
     let students = vec![
         StudentInput { grade: 1, class_num: 1, number: 1, name: "기존(갱신)".to_string() },
         StudentInput { grade: 1, class_num: 1, number: 2, name: "신규".to_string() },
     ];
-    let result = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let result = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!(result.inserted, 1);
     assert_eq!(result.updated, 1);
 }
 
 #[test]
 fn test_bulk_upsert_empty_list() {
-    let conn = setup_test_db();
-    let result = bulk_upsert_students_impl(&conn, &[], None).unwrap();
+    let mut conn = setup_test_db();
+    let result = bulk_upsert_students_impl(&mut conn, &[], None).unwrap();
     assert_eq!(result.inserted, 0);
     assert_eq!(result.updated, 0);
 }
@@ -172,13 +172,13 @@ fn test_get_area_students_empty_area() {
 
 #[test]
 fn test_set_area_students_replaces() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area_id = insert_area(&conn, "영어", 400);
     let stu1 = insert_student(&conn, 1, 1, 1, "가");
     let stu2 = insert_student(&conn, 1, 1, 2, "나");
 
-    set_area_students_impl(&conn, area_id, &[stu1]).unwrap();
-    set_area_students_impl(&conn, area_id, &[stu2]).unwrap();
+    set_area_students_impl(&mut conn, area_id, &[stu1]).unwrap();
+    set_area_students_impl(&mut conn, area_id, &[stu2]).unwrap();
 
     let ids = get_area_students_impl(&conn, area_id).unwrap();
     assert_eq!(ids, vec![stu2]);
@@ -188,14 +188,14 @@ fn test_set_area_students_replaces() {
 fn test_set_area_students_rolls_back_on_insert_failure() {
     // 기존 목록을 지운 뒤 새 목록을 넣다 실패하면 지운 것도 되돌려야 한다.
     // 따로 커밋되면 영역의 학생 목록이 통째로 사라진다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area_id = insert_area(&conn, "영어", 400);
     let stu1 = insert_student(&conn, 1, 1, 1, "가");
     let stu2 = insert_student(&conn, 1, 1, 2, "나");
-    set_area_students_impl(&conn, area_id, &[stu1]).unwrap();
+    set_area_students_impl(&mut conn, area_id, &[stu1]).unwrap();
 
     let missing_student = 99_999;
-    assert!(set_area_students_impl(&conn, area_id, &[stu2, missing_student]).is_err());
+    assert!(set_area_students_impl(&mut conn, area_id, &[stu2, missing_student]).is_err());
 
     let ids = get_area_students_impl(&conn, area_id).unwrap();
     assert_eq!(ids, vec![stu1]);
@@ -203,12 +203,12 @@ fn test_set_area_students_rolls_back_on_insert_failure() {
 
 #[test]
 fn test_set_area_students_empty_clears_all() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area_id = insert_area(&conn, "체육", 300);
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
-    set_area_students_impl(&conn, area_id, &[stu_id]).unwrap();
+    set_area_students_impl(&mut conn, area_id, &[stu_id]).unwrap();
 
-    set_area_students_impl(&conn, area_id, &[]).unwrap();
+    set_area_students_impl(&mut conn, area_id, &[]).unwrap();
 
     let ids = get_area_students_impl(&conn, area_id).unwrap();
     assert!(ids.is_empty());
@@ -353,13 +353,13 @@ fn test_validate_student_identity_rejects_zero_and_negative() {
 
 #[test]
 fn test_bulk_upsert_students_rejects_invalid_identity_and_rolls_back() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let students = vec![
         StudentInput { grade: 1, class_num: 1, number: 1, name: "홍길동".to_string() },
         StudentInput { grade: 0, class_num: 1, number: 2, name: "김철수".to_string() },
     ];
 
-    let result = bulk_upsert_students_impl(&conn, &students, None);
+    let result = bulk_upsert_students_impl(&mut conn, &students, None);
     assert!(result.is_err());
 
     // 트랜잭션 안에서 검증하므로 앞선 학생도 남으면 안 된다.
@@ -398,29 +398,29 @@ fn area_student_count(conn: &rusqlite::Connection, area_id: i64) -> i64 {
 
 #[test]
 fn test_set_area_students_duplicate_ids_collapse_to_one_row() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "자율", 500);
     let s = insert_student(&conn, 1, 1, 1, "가");
-    set_area_students_impl(&conn, area, &[s, s]).unwrap();
+    set_area_students_impl(&mut conn, area, &[s, s]).unwrap();
     assert_eq!(area_student_count(&conn, area), 1);
 }
 
 #[test]
 fn test_set_area_students_missing_student_errors_and_keeps_links() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "자율", 500);
     let s = insert_student(&conn, 1, 1, 1, "가");
-    set_area_students_impl(&conn, area, &[s]).unwrap();
+    set_area_students_impl(&mut conn, area, &[s]).unwrap();
 
-    let err = set_area_students_impl(&conn, area, &[s, 9999]).unwrap_err();
+    let err = set_area_students_impl(&mut conn, area, &[s, 9999]).unwrap_err();
     assert!(err.contains("삭제된 항목이 포함되어 있습니다"), "에러 메시지: {err}");
     assert_eq!(get_area_students_impl(&conn, area).unwrap(), vec![s]);
 }
 
 #[test]
 fn test_set_area_students_missing_area_with_empty_list_errors() {
-    let conn = setup_test_db();
-    let err = set_area_students_impl(&conn, 9999, &[]).unwrap_err();
+    let mut conn = setup_test_db();
+    let err = set_area_students_impl(&mut conn, 9999, &[]).unwrap_err();
     assert!(err.contains("영역을 찾을 수 없습니다"), "에러 메시지: {err}");
 }
 
@@ -452,33 +452,33 @@ fn input(grade: i64, class_num: i64, number: i64, name: &str) -> StudentInput {
 
 #[test]
 fn test_bulk_upsert_same_list_twice_second_is_all_unchanged() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let students = vec![input(1, 1, 1, "가"), input(1, 1, 2, "나")];
-    let first = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let first = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!((first.inserted, first.updated, first.unchanged), (2, 0, 0));
-    let second = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let second = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!((second.inserted, second.updated, second.unchanged), (0, 0, 2));
 }
 
 #[test]
 fn test_bulk_upsert_name_change_counts_as_updated() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "가");
-    let r = bulk_upsert_students_impl(&conn, &[input(1, 1, 1, "가나")], None).unwrap();
+    let r = bulk_upsert_students_impl(&mut conn, &[input(1, 1, 1, "가나")], None).unwrap();
     assert_eq!((r.inserted, r.updated, r.unchanged), (0, 1, 0));
     assert_eq!(get_students_impl(&conn, None).unwrap()[0].name, "가나");
 }
 
 #[test]
 fn test_bulk_upsert_duplicate_identity_in_input_errors_and_writes_nothing() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let students = vec![
         input(1, 1, 1, "가"),
         input(1, 1, 2, "나"),
         input(1, 1, 1, "다"),
         input(1, 1, 1, "라"),
     ];
-    let err = bulk_upsert_students_impl(&conn, &students, None).err().expect("오류여야 한다");
+    let err = bulk_upsert_students_impl(&mut conn, &students, None).err().expect("오류여야 한다");
     assert!(err.contains("1학년 1반 1번"), "에러 메시지: {err}");
     assert_eq!(err.matches("1학년 1반 1번").count(), 1, "중복 없이 한 번만: {err}");
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM Student", [], |r| r.get(0)).unwrap();
@@ -488,29 +488,29 @@ fn test_bulk_upsert_duplicate_identity_in_input_errors_and_writes_nothing() {
 #[test]
 fn test_bulk_upsert_same_identity_same_name_counts_once() {
     // 규칙 2(docs/plans/roster-service.md): 같은 학번·같은 이름(앞뒤 공백만 다른 것 포함)은 하나다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let students = vec![input(1, 1, 1, "가"), input(1, 1, 1, " 가 "), input(1, 1, 2, "나")];
-    let r = bulk_upsert_students_impl(&conn, &students, None).unwrap();
+    let r = bulk_upsert_students_impl(&mut conn, &students, None).unwrap();
     assert_eq!((r.inserted, r.updated, r.unchanged), (2, 0, 0));
     assert_eq!(get_students_impl(&conn, None).unwrap()[0].name, "가");
 }
 
 #[test]
 fn test_bulk_upsert_trims_name_and_compares_trimmed_with_existing() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = Some([7u8; 32]);
-    bulk_upsert_students_impl(&conn, &[input(1, 1, 1, " 가 ")], key).unwrap();
+    bulk_upsert_students_impl(&mut conn, &[input(1, 1, 1, " 가 ")], key).unwrap();
     assert_eq!(get_students_impl(&conn, key).unwrap()[0].name, "가", "저장하는 이름은 trim한 값");
-    let again = bulk_upsert_students_impl(&conn, &[input(1, 1, 1, "가  ")], key).unwrap();
+    let again = bulk_upsert_students_impl(&mut conn, &[input(1, 1, 1, "가  ")], key).unwrap();
     assert_eq!((again.inserted, again.updated, again.unchanged), (0, 0, 1));
 }
 
 #[test]
 fn test_bulk_upsert_with_key_same_name_is_unchanged() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = Some([7u8; 32]);
     let students = vec![input(1, 1, 1, "가")];
-    bulk_upsert_students_impl(&conn, &students, key).unwrap();
-    let again = bulk_upsert_students_impl(&conn, &students, key).unwrap();
+    bulk_upsert_students_impl(&mut conn, &students, key).unwrap();
+    let again = bulk_upsert_students_impl(&mut conn, &students, key).unwrap();
     assert_eq!((again.inserted, again.updated, again.unchanged), (0, 0, 1));
 }

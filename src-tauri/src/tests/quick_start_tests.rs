@@ -47,7 +47,7 @@ fn content_of(conn: &Connection, activity: &str, number: i64) -> Option<String> 
 
 #[test]
 fn test_quick_start_creates_areas_activities_students_records() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let input = QuickStartInput {
         students: vec![stu(2, 1, 1, "가"), stu(2, 1, 2, "나"), stu(2, 2, 1, "다")],
         activities: vec![new_act("a", "인공지능 기초"), new_act("b", "확률과 통계")],
@@ -57,7 +57,7 @@ fn test_quick_start_creates_areas_activities_students_records() {
         ],
         records: vec![rec(2, 1, 1, "a", "기록1"), rec(2, 2, 1, "b", "기록2")],
     };
-    let r = quick_start_impl(&conn, &input, None).unwrap();
+    let r = quick_start_impl(&mut conn, &input, None).unwrap();
     assert_eq!(r.area_ids.len(), 2);
     assert_eq!(r.activities_created, 2);
     assert_eq!(r.students_created, 3);
@@ -71,14 +71,14 @@ fn test_quick_start_creates_areas_activities_students_records() {
 
 #[test]
 fn test_quick_start_without_records_only_assigns() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let input = QuickStartInput {
         students: vec![stu(1, 1, 1, "가")],
         activities: vec![new_act("a", "자율·자치활동")],
         areas: vec![area("자율", "a", vec![key(1, 1, 1)])],
         records: vec![],
     };
-    let r = quick_start_impl(&conn, &input, None).unwrap();
+    let r = quick_start_impl(&mut conn, &input, None).unwrap();
     assert_eq!(r.records_saved, 0);
     assert_eq!(count(&conn, "AreaStudent"), 1);
     assert_eq!(count(&conn, "ActivityRecord"), 0);
@@ -86,7 +86,7 @@ fn test_quick_start_without_records_only_assigns() {
 
 #[test]
 fn test_quick_start_existing_area_name_rolls_back_everything() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_area(&conn, "자율", 1500);
     let input = QuickStartInput {
         students: vec![stu(1, 1, 1, "가")],
@@ -94,7 +94,7 @@ fn test_quick_start_existing_area_name_rolls_back_everything() {
         areas: vec![area("자율", "a", vec![key(1, 1, 1)])],
         records: vec![rec(1, 1, 1, "a", "내용")],
     };
-    let err = quick_start_impl(&conn, &input, None).unwrap_err();
+    let err = quick_start_impl(&mut conn, &input, None).unwrap_err();
     assert!(err.contains("이미 같은 이름의 영역"), "에러 메시지: {err}");
     assert_eq!(count(&conn, "Student"), 0, "학생도 남지 않는다");
     assert_eq!(count(&conn, "Activity"), 0);
@@ -103,7 +103,7 @@ fn test_quick_start_existing_area_name_rolls_back_everything() {
 
 #[test]
 fn test_quick_start_new_activity_with_existing_name_rolls_back() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_activity(&conn, "발표");
     let input = QuickStartInput {
         students: vec![stu(1, 1, 1, "가")],
@@ -111,7 +111,7 @@ fn test_quick_start_new_activity_with_existing_name_rolls_back() {
         areas: vec![area("영역", "a", vec![key(1, 1, 1)])],
         records: vec![],
     };
-    let err = quick_start_impl(&conn, &input, None).unwrap_err();
+    let err = quick_start_impl(&mut conn, &input, None).unwrap_err();
     assert!(err.contains("이미 같은 이름의 활동"), "에러 메시지: {err}");
     assert_eq!(count(&conn, "Area"), 0);
     assert_eq!(count(&conn, "Student"), 0);
@@ -119,7 +119,7 @@ fn test_quick_start_new_activity_with_existing_name_rolls_back() {
 
 #[test]
 fn test_quick_start_links_existing_activity_and_overwrites_with_history() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "확률과 통계");
     let sid = insert_student(&conn, 2, 1, 1, "가");
     insert_record(&conn, act, sid, "예전 기록");
@@ -129,7 +129,7 @@ fn test_quick_start_links_existing_activity_and_overwrites_with_history() {
         areas: vec![area("확통", "a", vec![key(2, 1, 1)])],
         records: vec![rec(2, 1, 1, "a", "새 기록")],
     };
-    let r = quick_start_impl(&conn, &input, None).unwrap();
+    let r = quick_start_impl(&mut conn, &input, None).unwrap();
     assert_eq!(r.activities_created, 0);
     assert_eq!(r.students_created, 0);
     assert_eq!(content_of(&conn, "확률과 통계", 1).as_deref(), Some("새 기록"));
@@ -141,14 +141,14 @@ fn test_quick_start_links_existing_activity_and_overwrites_with_history() {
 
 #[test]
 fn test_quick_start_two_areas_share_new_activity() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let input = QuickStartInput {
         students: vec![stu(2, 1, 1, "가"), stu(2, 2, 1, "나")],
         activities: vec![new_act("a", "진로활동")],
         areas: vec![area("진로 1반", "a", vec![key(2, 1, 1)]), area("진로 2반", "a", vec![key(2, 2, 1)])],
         records: vec![rec(2, 1, 1, "a", "1반 기록"), rec(2, 2, 1, "a", "2반 기록")],
     };
-    let r = quick_start_impl(&conn, &input, None).unwrap();
+    let r = quick_start_impl(&mut conn, &input, None).unwrap();
     assert_eq!(r.activities_created, 1);
     assert_eq!(count(&conn, "AreaActivity"), 2);
     assert_eq!(r.records_saved, 2);
@@ -156,7 +156,7 @@ fn test_quick_start_two_areas_share_new_activity() {
 
 #[test]
 fn test_quick_start_overwrites_name_and_keeps_nameless_existing_student() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "옛이름");
     insert_student(&conn, 1, 1, 2, "그대로");
     let input = QuickStartInput {
@@ -166,7 +166,7 @@ fn test_quick_start_overwrites_name_and_keeps_nameless_existing_student() {
         areas: vec![area("영역", "a", vec![key(1, 1, 1), key(1, 1, 2)])],
         records: vec![rec(1, 1, 2, "a", "기록")],
     };
-    let r = quick_start_impl(&conn, &input, None).unwrap();
+    let r = quick_start_impl(&mut conn, &input, None).unwrap();
     assert_eq!(r.students_updated, 1);
     assert_eq!(r.students_assigned, 2);
     let names: Vec<String> = conn
@@ -181,35 +181,35 @@ fn test_quick_start_overwrites_name_and_keeps_nameless_existing_student() {
 
 #[test]
 fn test_quick_start_rejects_unknown_assigned_student() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let input = QuickStartInput {
         students: vec![],
         activities: vec![new_act("a", "활동")],
         areas: vec![area("영역", "a", vec![key(1, 1, 9)])],
         records: vec![],
     };
-    let err = quick_start_impl(&conn, &input, None).unwrap_err();
+    let err = quick_start_impl(&mut conn, &input, None).unwrap_err();
     assert!(err.contains("1학년 1반 9번"), "에러 메시지: {err}");
     assert_eq!(count(&conn, "Area"), 0);
 }
 
 #[test]
 fn test_quick_start_rejects_record_of_unassigned_student() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let input = QuickStartInput {
         students: vec![stu(1, 1, 1, "가"), stu(1, 1, 2, "나")],
         activities: vec![new_act("a", "활동")],
         areas: vec![area("영역", "a", vec![key(1, 1, 1)])],
         records: vec![rec(1, 1, 2, "a", "기록")],
     };
-    let err = quick_start_impl(&conn, &input, None).unwrap_err();
+    let err = quick_start_impl(&mut conn, &input, None).unwrap_err();
     assert!(err.contains("배정되지 않은"), "에러 메시지: {err}");
     assert_eq!(count(&conn, "Student"), 0);
 }
 
 #[test]
 fn test_quick_start_rejects_blank_record_and_conflicts() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let base = || QuickStartInput {
         students: vec![stu(1, 1, 1, "가")],
         activities: vec![new_act("a", "활동")],
@@ -218,23 +218,23 @@ fn test_quick_start_rejects_blank_record_and_conflicts() {
     };
     let mut blank = base();
     blank.records = vec![rec(1, 1, 1, "a", " \n\u{FEFF}")];
-    assert!(quick_start_impl(&conn, &blank, None).unwrap_err().contains("빈 기록"));
+    assert!(quick_start_impl(&mut conn, &blank, None).unwrap_err().contains("빈 기록"));
 
     let mut conflict = base();
     conflict.records = vec![rec(1, 1, 1, "a", "하나"), rec(1, 1, 1, "a", "둘")];
-    assert!(quick_start_impl(&conn, &conflict, None).unwrap_err().contains("내용이 다른"));
+    assert!(quick_start_impl(&mut conn, &conflict, None).unwrap_err().contains("내용이 다른"));
 
     let mut same_id = base();
     same_id.students.push(stu(1, 1, 1, "다른 이름"));
-    assert!(quick_start_impl(&conn, &same_id, None).unwrap_err().contains("같은 학번"));
+    assert!(quick_start_impl(&mut conn, &same_id, None).unwrap_err().contains("같은 학번"));
 
     let mut nameless = base();
     nameless.students = vec![stu(1, 1, 1, "  ")];
-    assert!(quick_start_impl(&conn, &nameless, None).unwrap_err().contains("이름이 없는"));
+    assert!(quick_start_impl(&mut conn, &nameless, None).unwrap_err().contains("이름이 없는"));
 
     let mut dup_area = base();
     dup_area.areas.push(area(" 영역 ", "a", vec![]));
-    assert!(quick_start_impl(&conn, &dup_area, None).unwrap_err().contains("영역 이름이 같습니다"));
+    assert!(quick_start_impl(&mut conn, &dup_area, None).unwrap_err().contains("영역 이름이 같습니다"));
 
     assert_eq!(count(&conn, "Student"), 0);
     assert_eq!(count(&conn, "Area"), 0);
@@ -242,7 +242,7 @@ fn test_quick_start_rejects_blank_record_and_conflicts() {
 
 #[test]
 fn test_quick_start_encrypts_names_and_records() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let k = [7u8; 32];
     let input = QuickStartInput {
         students: vec![stu(1, 1, 1, "홍길동")],
@@ -250,7 +250,7 @@ fn test_quick_start_encrypts_names_and_records() {
         areas: vec![area("영역", "a", vec![key(1, 1, 1)])],
         records: vec![rec(1, 1, 1, "a", "활동 기록")],
     };
-    quick_start_impl(&conn, &input, Some(k)).unwrap();
+    quick_start_impl(&mut conn, &input, Some(k)).unwrap();
     let raw_name: String = conn.query_row("SELECT name FROM Student", [], |r| r.get(0)).unwrap();
     let raw_content: String = conn.query_row("SELECT content FROM ActivityRecord", [], |r| r.get(0)).unwrap();
     assert_ne!(raw_name, "홍길동");
@@ -262,11 +262,11 @@ fn test_quick_start_encrypts_names_and_records() {
 #[test]
 fn test_bulk_upsert_students_unchanged_after_split() {
     // 내부 함수로 나눈 뒤에도 일괄 등록의 결과와 중복 거부는 같다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_student(&conn, 1, 1, 1, "가");
-    let r = bulk_upsert_students_impl(&conn, &[stu(1, 1, 1, "가"), stu(1, 1, 2, "나")], None).unwrap();
+    let r = bulk_upsert_students_impl(&mut conn, &[stu(1, 1, 1, "가"), stu(1, 1, 2, "나")], None).unwrap();
     assert_eq!((r.inserted, r.updated, r.unchanged), (1, 0, 1));
-    let err = bulk_upsert_students_impl(&conn, &[stu(1, 1, 3, "다"), stu(1, 1, 3, "라")], None).err().expect("오류여야 한다");
+    let err = bulk_upsert_students_impl(&mut conn, &[stu(1, 1, 3, "다"), stu(1, 1, 3, "라")], None).err().expect("오류여야 한다");
     assert!(err.contains("같은 학번"), "에러 메시지: {err}");
     assert_eq!(count(&conn, "Student"), 2);
 }

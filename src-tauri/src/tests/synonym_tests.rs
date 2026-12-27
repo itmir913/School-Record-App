@@ -114,13 +114,13 @@ fn test_get_synonym_groups_no_words_returns_empty_items() {
 
 #[test]
 fn test_apply_default_synonyms_inserts_when_empty() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let groups = vec![
         SeedGroupInput { name: "긍정".to_string(), words: vec!["좋다".to_string(), "훌륭하다".to_string()] },
         SeedGroupInput { name: "부정".to_string(), words: vec!["나쁘다".to_string()] },
     ];
 
-    apply_default_synonyms_impl(&conn, &groups).unwrap();
+    apply_default_synonyms_impl(&mut conn, &groups).unwrap();
 
     let gc: i64 = conn
         .query_row("SELECT COUNT(*) FROM SynonymGroup", [], |r| r.get(0))
@@ -134,13 +134,13 @@ fn test_apply_default_synonyms_inserts_when_empty() {
 
 #[test]
 fn test_apply_default_synonyms_merges_when_nonempty() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     create_synonym_group_impl(&conn, "기존그룹").unwrap();
 
     let groups = vec![
         SeedGroupInput { name: "신규그룹".to_string(), words: vec!["단어".to_string()] },
     ];
-    apply_default_synonyms_impl(&conn, &groups).unwrap();
+    apply_default_synonyms_impl(&mut conn, &groups).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM SynonymGroup", [], |r| r.get(0))
@@ -155,14 +155,14 @@ fn test_apply_default_synonyms_merges_when_nonempty() {
 
 #[test]
 fn test_apply_default_synonyms_adds_missing_word_to_existing_group_by_name() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let gid = create_synonym_group_impl(&conn, "긍정").unwrap();
     add_synonym_word_impl(&conn, gid, "좋다").unwrap();
 
     let groups = vec![
         SeedGroupInput { name: "긍정".to_string(), words: vec!["좋다".to_string(), "훌륭하다".to_string()] },
     ];
-    apply_default_synonyms_impl(&conn, &groups).unwrap();
+    apply_default_synonyms_impl(&mut conn, &groups).unwrap();
 
     let gc: i64 = conn
         .query_row("SELECT COUNT(*) FROM SynonymGroup", [], |r| r.get(0))

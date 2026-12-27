@@ -112,7 +112,7 @@ fn write_stored(conn: &Connection, area_id: i64, stored: &Stored) -> Result<(), 
 
 /// 한 열의 너비를 바꾸고 그 영역의 전체 너비를 돌려준다. 읽기-수정-쓰기는 한 트랜잭션이다.
 pub fn set_column_width_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     area_id: i64,
     target: &ColumnWidthTarget,
     step: i64,
@@ -122,7 +122,7 @@ pub fn set_column_width_impl(
             "열 너비 단계는 0 이상 {MAX_WIDTH_STEP} 이하여야 합니다: {step}"
         ));
     }
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         let area_exists: bool = conn
             .query_row("SELECT 1 FROM Area WHERE id = ?1", rusqlite::params![area_id], |_| Ok(()))
             .optional()
@@ -201,9 +201,9 @@ pub fn set_column_width(
     step: i64,
     state: State<DbState>,
 ) -> Result<ColumnWidths, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     set_column_width_impl(conn, area_id, &target, step)
 }

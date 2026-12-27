@@ -417,8 +417,8 @@ pub fn preview_replace_rule_import_impl(
     Ok(ImportPreview { items: plans.into_iter().map(|p| p.item).collect(), summary })
 }
 
-pub fn import_replace_rules_impl(conn: &Connection, rows: &[RuleImportRow]) -> Result<ImportResult, String> {
-    with_transaction(conn, || {
+pub fn import_replace_rules_impl(conn: &mut Connection, rows: &[RuleImportRow]) -> Result<ImportResult, String> {
+    with_transaction(conn, |conn| {
         let existing = load_existing_rules(conn)?;
         let (plans, summary) = judge_rules(&existing, rows);
         for p in &plans {
@@ -619,8 +619,8 @@ pub fn preview_synonym_import_impl(
     Ok(ImportPreview { items: plans.into_iter().map(|p| p.item).collect(), summary })
 }
 
-pub fn import_synonyms_impl(conn: &Connection, rows: &[SynonymImportRow]) -> Result<ImportResult, String> {
-    with_transaction(conn, || {
+pub fn import_synonyms_impl(conn: &mut Connection, rows: &[SynonymImportRow]) -> Result<ImportResult, String> {
+    with_transaction(conn, |conn| {
         let existing = load_existing_groups(conn)?;
         let (plans, summary) = judge_synonyms(&existing, rows);
         for p in &plans {
@@ -667,8 +667,8 @@ pub fn import_replace_rules(
     state: State<DbState>,
     cache: State<ReplaceCacheState>,
 ) -> Result<ImportResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
-    let conn = guard.as_ref().ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard.as_mut().ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let result = import_replace_rules_impl(conn, &rows)?;
     drop(guard);
     cache.lock().map_err(|e| e.to_string())?.invalidate();
@@ -687,7 +687,7 @@ pub fn preview_synonym_import(
 
 #[tauri::command]
 pub fn import_synonyms(rows: Vec<SynonymImportRow>, state: State<DbState>) -> Result<ImportResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
-    let conn = guard.as_ref().ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+    let conn = guard.as_mut().ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     import_synonyms_impl(conn, &rows)
 }

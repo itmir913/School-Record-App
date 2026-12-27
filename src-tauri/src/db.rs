@@ -42,12 +42,63 @@ pub(crate) const MIGRATIONS: &[&str] = &[
 ///
 /// 따라서 트랜잭션 안에서 조기 반환이 필요하면 반드시 클로저 안에서 `?`를 쓴다.
 /// 클로저 밖에서 `?`를 쓰면 ROLLBACK을 건너뛴다.
+///
+/// **중첩되지 않는다(BEGIN 하나). 그것을 타입으로 막는다.** 여는 쪽은 `&mut Connection`을 받고,
+/// 클로저에는 `&Connection`만 넘긴다. 클로저 밖의 연결은 이 호출이 빌려 가 있어 쓸 수 없다.
+/// 그래서 트랜잭션을 여는 함수(이것이나 `conn.transaction()`을 부르는 함수는 모두 `&mut Connection`을
+/// 받는다)를 트랜잭션 안에서 부르는 코드는 **컴파일되지 않는다.** 트랜잭션 안에서 도는 함수는
+/// `&Connection`을 받는다(예: `upsert_students_in_tx`, `bulk_import_records_impl`).
+///
+/// 아래 예시는 `cargo test`가 문서 테스트로 돌린다. stable rustdoc은 compile_fail의 오류 코드를 확인하지 않으므로,
+/// 실패 예시는 통과 예시와 **같은 틀에서 부르는 함수만 다르게** 둔다 — 다른 이유(오타·API 변경)로 실패하면 통과 예시도 깨진다.
+///
+/// 트랜잭션 안에서 도는 함수(`&Connection`)는 부를 수 있다:
+///
+/// ```
+/// use school_record_app_lib::db::with_transaction;
+/// use rusqlite::Connection;
+/// fn write(conn: &Connection) -> Result<(), String> {
+///     conn.execute_batch("CREATE TABLE t (x)").map_err(|e| e.to_string())
+/// }
+/// let mut conn = Connection::open_in_memory().unwrap();
+/// with_transaction(&mut conn, |conn| write(conn)).unwrap();
+/// ```
+///
+/// 트랜잭션을 여는 함수(`&mut Connection`)를 안에서 부르면 컴파일되지 않는다:
+///
+/// ```compile_fail
+/// use school_record_app_lib::db::with_transaction;
+/// use rusqlite::Connection;
+/// fn opens(conn: &mut Connection) -> Result<(), String> {
+///     with_transaction(conn, |_| Ok(()))
+/// }
+/// let mut conn = Connection::open_in_memory().unwrap();
+/// with_transaction(&mut conn, |conn| opens(conn)).unwrap();
+/// ```
+///
+/// 바깥 연결을 클로저가 잡아 우회하는 것도 컴파일되지 않는다(이 호출이 `&mut`로 빌려 가 있다):
+///
+/// ```compile_fail
+/// use school_record_app_lib::db::with_transaction;
+/// use rusqlite::Connection;
+/// fn opens(conn: &mut Connection) -> Result<(), String> {
+///     with_transaction(conn, |_| Ok(()))
+/// }
+/// let mut conn = Connection::open_in_memory().unwrap();
+/// let outer = &mut conn;
+/// with_transaction(outer, |_| opens(outer)).unwrap();
+/// ```
 pub fn with_transaction<T>(
-    conn: &Connection,
-    action: impl FnOnce() -> Result<T, String>,
+    conn: &mut Connection,
+    action: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<T, String> {
+    let conn: &Connection = conn;
+    // 위 타입이 막지만, 트랜잭션이 열린 연결이 `&mut`로 들어오는 길(예: 열린 채 남은 연결)을 위한 방어다.
+    if !conn.is_autocommit() {
+        return Err("내부 오류: 이미 열린 트랜잭션 안에서 트랜잭션을 열려고 했습니다.".to_string());
+    }
     conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
-    match action() {
+    match action(conn) {
         Ok(value) => {
             if let Err(e) = conn.execute_batch("COMMIT") {
                 // COMMIT 실패도 트랜잭션을 열어둔다. 반드시 되돌린다.

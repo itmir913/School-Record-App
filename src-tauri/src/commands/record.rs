@@ -811,13 +811,13 @@ pub fn bulk_import_records(
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<BulkImportResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
 
-    with_transaction(conn, || bulk_import_records_impl(conn, &records, &names, key))
+    with_transaction(conn, |conn| bulk_import_records_impl(conn, &records, &names, key))
 }
 
 /// 가져오기 미리보기. `items`는 **보낸 순서 그대로, 제외되지 않은 기록 하나당 한 항목**이고
@@ -1159,13 +1159,13 @@ pub fn bulk_quick_replace(
     if search_text.trim().is_empty() {
         return Err("찾을 텍스트가 비어 있습니다.".to_string());
     }
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     let key = resolve_data_key(conn, &crypto)?;
 
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         bulk_quick_replace_impl(conn, area_id, &search_text, &replace_with, key)
     })
 }

@@ -1146,7 +1146,7 @@ fn corrupt_record(conn: &rusqlite::Connection, act_id: i64, stu_id: i64) {
 fn test_encrypted_snapshot_survives_corrupt_record() {
     // #36: 손상된 암호문 하나가 스냅샷 전체를 실패시키면 안 된다. 그 칸은 같은지 판정할 수
     // 없으므로 암호문 그대로 히스토리에 남기고, 멀쩡한 칸은 평소처럼 중복을 거른다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let key = Some(enc_key());
     let act_id = insert_activity(&conn, "발표");
     let ok_id = insert_student(&conn, 1, 1, 1, "홍길동");
@@ -1154,11 +1154,11 @@ fn test_encrypted_snapshot_survives_corrupt_record() {
 
     upsert_record_impl(&conn, act_id, ok_id, "멀쩡한 기록", key).unwrap();
     upsert_record_impl(&conn, act_id, bad_id, "손상될 기록", key).unwrap();
-    crate::commands::snapshot::create_snapshot_impl(&conn, None, key).unwrap();
+    crate::commands::snapshot::create_snapshot_impl(&mut conn, None, key).unwrap();
     assert_eq!(history_count(&conn), 2);
 
     corrupt_record(&conn, act_id, bad_id);
-    crate::commands::snapshot::create_snapshot_impl(&conn, None, key)
+    crate::commands::snapshot::create_snapshot_impl(&mut conn, None, key)
         .expect("손상된 칸이 있어도 스냅샷은 만들어져야 한다");
     assert_eq!(history_count(&conn), 3, "손상된 칸만 한 행 더 남고, 멀쩡한 칸은 중복을 거른다");
 

@@ -155,11 +155,11 @@ fn validate(conn: &Connection, input: &QuickStartInput) -> Result<(), String> {
 }
 
 pub fn quick_start_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     input: &QuickStartInput,
     key: Option<[u8; 32]>,
 ) -> Result<QuickStartResult, String> {
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         validate(conn, input)?;
 
         // 학생: 일괄 등록과 같은 규칙(이름은 파일의 이름으로 덮어쓴다).
@@ -251,9 +251,9 @@ pub fn quick_start(
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<QuickStartResult, String> {
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
     // 입력과 관계없이 먼저 부른다(마이그레이션 확인 포함). 잠긴 상태에서 평문을 쓰지 않는다.
     let key = resolve_data_key(conn, &crypto)?;

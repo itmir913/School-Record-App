@@ -160,13 +160,13 @@ fn test_delete_rule_removes_from_db() {
 
 #[test]
 fn test_apply_default_rules_inserts_when_empty() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rules = vec![
         serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
         serde_json::json!({"oldText": "foo", "newText": "bar", "priority": 1, "isRegex": false}),
     ];
 
-    apply_default_replace_rules_impl(&conn, &rules).unwrap();
+    apply_default_replace_rules_impl(&mut conn, &rules).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0))
@@ -296,13 +296,13 @@ fn test_update_replace_rule_negative_priority_violates_check() {
 
 #[test]
 fn test_apply_default_rules_merges_when_nonempty() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     create_replace_rule_db(&conn, "existing", "rule", false, 0).unwrap();
 
     let default_rules = vec![
         serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
     ];
-    apply_default_replace_rules_impl(&conn, &default_rules).unwrap();
+    apply_default_replace_rules_impl(&mut conn, &default_rules).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0))
@@ -316,13 +316,13 @@ fn test_apply_default_rules_merges_when_nonempty() {
 
 #[test]
 fn test_apply_default_rules_does_not_duplicate_existing_default() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     create_replace_rule_db(&conn, "hello", "world", false, 0).unwrap();
 
     let default_rules = vec![
         serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
     ];
-    apply_default_replace_rules_impl(&conn, &default_rules).unwrap();
+    apply_default_replace_rules_impl(&mut conn, &default_rules).unwrap();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0))
@@ -343,22 +343,22 @@ fn test_preview_replace_rejects_invalid_regex_rule() {
 
 #[test]
 fn test_apply_replace_rejects_invalid_regex_rule() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     insert_raw_regex_rule(&conn, "[invalid(");
 
-    let err = expect_err(apply_replace_impl(&conn, "all", &[], None, &mut empty_cache()));
+    let err = expect_err(apply_replace_impl(&mut conn, "all", &[], None, &mut empty_cache()));
     assert!(err.contains("정규식"), "에러 메시지: {err}");
 }
 
 #[test]
 fn test_apply_default_rules_rejects_invalid_regex() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rules = vec![
         serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
         serde_json::json!({"oldText": "[invalid(", "newText": "x", "priority": 1, "isRegex": true}),
     ];
 
-    let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+    let err = apply_default_replace_rules_impl(&mut conn, &rules).unwrap_err();
     assert!(err.contains("정규식"), "에러 메시지: {err}");
 
     // 롤백되어 앞선 규칙도 남으면 안 된다.
@@ -370,13 +370,13 @@ fn test_apply_default_rules_missing_field_leaves_no_open_transaction() {
     // 필드가 빠진 규칙을 만나면 오류로 빠져나가는데, 예전에는 ROLLBACK 없이
     // 빠져나가 트랜잭션이 열린 채 남았다. 공유 Connection이라 그 뒤 모든 쓰기가
     // 그 트랜잭션에 묶이고 앱 종료 시 통째로 사라진다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rules = vec![
         serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0}),
         serde_json::json!({"oldText": "priority가 없는 규칙", "newText": "x"}),
     ];
 
-    let err = expect_err(apply_default_replace_rules_impl(&conn, &rules));
+    let err = expect_err(apply_default_replace_rules_impl(&mut conn, &rules));
     assert!(err.contains("priority"), "에러 메시지: {err}");
 
     // 트랜잭션이 남아 있으면 BEGIN이 실패한다.
@@ -435,13 +435,13 @@ fn test_preview_replace_excludes_unchanged_records() {
 #[test]
 fn test_apply_replace_plain_file_keeps_pre_replace_history() {
     // 암호화 경로는 crypto_cmd_tests가 본다. 평문 파일에서도 치환 전 내용이 남아야 한다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "활동");
     let stu = insert_student(&conn, 1, 1, 1, "학생");
     insert_record(&conn, act, stu, "사과를 먹었다");
     create_replace_rule_db(&conn, "사과", "배", false, 0).unwrap();
 
-    apply_replace_impl(&conn, "all", &[], None, &mut empty_cache()).unwrap();
+    apply_replace_impl(&mut conn, "all", &[], None, &mut empty_cache()).unwrap();
 
     let (content, note): (String, Option<String>) = conn
         .query_row(
@@ -458,7 +458,7 @@ fn test_apply_replace_plain_file_keeps_pre_replace_history() {
 fn test_apply_replace_is_atomic_on_mid_failure() {
     // 두 번째 기록을 쓰다 실패하면 첫 번째 기록의 치환과 히스토리도 함께 되돌아가야 한다.
     // 그렇지 않으면 일부만 치환된 채 "치환 적용 전" 히스토리만 남는다.
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let act = insert_activity(&conn, "활동");
     let s1 = insert_student(&conn, 1, 1, 1, "학생1");
     let s2 = insert_student(&conn, 1, 1, 2, "학생2");
@@ -471,7 +471,7 @@ fn test_apply_replace_is_atomic_on_mid_failure() {
     ))
     .unwrap();
 
-    assert!(apply_replace_impl(&conn, "all", &[], None, &mut empty_cache()).is_err());
+    assert!(apply_replace_impl(&mut conn, "all", &[], None, &mut empty_cache()).is_err());
 
     let first: String = conn
         .query_row(
@@ -510,14 +510,14 @@ fn test_validate_replace_rule_for_save_skips_group_check_when_disabled() {
 
 #[test]
 fn test_apply_replace_rejects_missing_group_reference_rule() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     conn.execute(
         "INSERT INTO ReplaceRule (old_text, new_text, is_regex, priority) VALUES ('(\\d+)', '$2', 1, 0)",
         [],
     )
     .unwrap();
 
-    let err = expect_err(apply_replace_impl(&conn, "all", &[], None, &mut empty_cache()));
+    let err = expect_err(apply_replace_impl(&mut conn, "all", &[], None, &mut empty_cache()));
     assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
 }
 
@@ -526,12 +526,12 @@ fn test_apply_replace_rejects_missing_group_reference_rule() {
 #[test]
 fn test_apply_default_rules_rejects_blank_regex_old_text_and_inserts_nothing() {
     for blank in ["", "   "] {
-        let conn = setup_test_db();
+        let mut conn = setup_test_db();
         let rules = vec![
             serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
             serde_json::json!({"oldText": blank, "newText": "x", "priority": 1, "isRegex": true}),
         ];
-        let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+        let err = apply_default_replace_rules_impl(&mut conn, &rules).unwrap_err();
         assert!(err.contains("기본 규칙이 올바르지 않습니다"), "에러 메시지: {err}");
         assert!(err.contains("찾을 텍스트를 입력해주세요"), "에러 메시지: {err}");
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0)).unwrap();
@@ -541,23 +541,23 @@ fn test_apply_default_rules_rejects_blank_regex_old_text_and_inserts_nothing() {
 
 #[test]
 fn test_apply_default_rules_rejects_missing_group_reference() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let rules = vec![
         serde_json::json!({"oldText": "(a)", "newText": "$2", "priority": 0, "isRegex": true}),
     ];
-    let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+    let err = apply_default_replace_rules_impl(&mut conn, &rules).unwrap_err();
     assert!(err.contains("캡처 그룹"), "에러 메시지: {err}");
 }
 
 #[test]
 fn test_apply_default_rules_rejects_blank_literal_old_text_and_inserts_nothing() {
     for blank in ["", "  "] {
-        let conn = setup_test_db();
+        let mut conn = setup_test_db();
         let rules = vec![
             serde_json::json!({"oldText": "hello", "newText": "world", "priority": 0, "isRegex": false}),
             serde_json::json!({"oldText": blank, "newText": "x", "priority": 1, "isRegex": false}),
         ];
-        let err = apply_default_replace_rules_impl(&conn, &rules).unwrap_err();
+        let err = apply_default_replace_rules_impl(&mut conn, &rules).unwrap_err();
         assert!(err.contains("기본 규칙이 올바르지 않습니다"), "에러 메시지: {err}");
         assert!(err.contains("찾을 텍스트를 입력해주세요"), "에러 메시지: {err}");
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM ReplaceRule", [], |r| r.get(0)).unwrap();

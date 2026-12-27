@@ -324,7 +324,7 @@ fn import_input(activity_id: i64, content: &str) -> ImportRecordInput {
 }
 
 fn write_paths_store_empty(key: Option<[u8; 32]>) {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "영역", 500);
     let a1 = insert_activity(&conn, "셀");
     let a2 = insert_activity(&conn, "가져오기");
@@ -353,7 +353,7 @@ fn write_paths_store_empty(key: Option<[u8; 32]>) {
     let preview = preview_replace_impl(&conn, "all", &[], key, &mut cache()).unwrap();
     assert_eq!(preview.len(), 1);
     assert_eq!(preview[0].result, "", "미리보기와 적용이 같다");
-    apply_replace_impl(&conn, "all", &[], key, &mut cache()).unwrap();
+    apply_replace_impl(&mut conn, "all", &[], key, &mut cache()).unwrap();
     assert_eq!(stored(&conn, a3, s), "");
 
     // 빠른 교체
@@ -406,7 +406,7 @@ fn legacy_blank(key: Option<[u8; 32]>) -> (Connection, i64, i64, i64, i64) {
 }
 
 fn legacy_blank_is_excluded(key: Option<[u8; 32]>) {
-    let (conn, area, act, blank, _) = legacy_blank(key);
+    let (mut conn, area, act, blank, _) = legacy_blank(key);
 
     let acts = get_activities_impl(&conn, key).unwrap();
     assert_eq!(acts[0].record_count, 1, "건수");
@@ -422,7 +422,7 @@ fn legacy_blank_is_excluded(key: Option<[u8; 32]>) {
     conn.execute("INSERT INTO ReplaceRule (old_text, new_text, is_regex, priority) VALUES ('\\s+', ' ', 1, 0)", [])
         .unwrap();
     assert!(preview_replace_impl(&conn, "all", &[], key, &mut cache()).unwrap().is_empty(), "치환 미리보기");
-    let applied = apply_replace_impl(&conn, "areas", &[area], key, &mut cache()).unwrap();
+    let applied = apply_replace_impl(&mut conn, "areas", &[area], key, &mut cache()).unwrap();
     assert_eq!((applied.changed_count, applied.total_count), (0, 1), "치환 대상·전체 건수");
 
     let scopes = load_scopes(&conn, SimilarityUnit::Activity, None, false, key).unwrap();

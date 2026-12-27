@@ -496,12 +496,12 @@ pub(crate) fn purge_free_pages(conn: &Connection, what: &str) -> Result<(), Stri
 /// 때문이다. 그래서 표시를 이 함수 안에 가둔다. 호출부는 표시를 남길지 고를 수
 /// 없으므로, 실수로 트랜잭션 밖으로 옮기는 회귀 자체가 생기지 않는다.
 pub(crate) fn with_purge_marked_transaction(
-    conn: &Connection,
+    conn: &mut Connection,
     what: &str,
-    action: impl FnOnce() -> Result<(), String>,
+    action: impl FnOnce(&Connection) -> Result<(), String>,
 ) -> Result<(), String> {
-    with_transaction(conn, || {
-        action()?;
+    with_transaction(conn, |conn| {
+        action(conn)?;
         set_config_impl(conn, KEY_PURGE_PENDING, what)
     })
 }
@@ -569,7 +569,7 @@ pub(crate) fn remove_backup_after_success(path: &Path, what: &str) -> Result<(),
 }
 
 pub(crate) fn enable_encryption_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     crypto: &CryptoStateHandle,
     db_path_state: &DbPathState,
     password: &str,
@@ -605,7 +605,7 @@ pub(crate) fn enable_encryption_impl(
     let salt_b64 = B64.encode(salt);
     let verify_token = encrypt(VERIFY_PLAINTEXT, &key)?;
 
-    with_purge_marked_transaction(conn, "암호화", || {
+    with_purge_marked_transaction(conn, "암호화", |conn| {
         encrypt_all_data(conn, key)?;
         set_config_impl(conn, KEY_PBKDF2_SALT, &salt_b64)?;
         set_config_impl(conn, KEY_VERIFY_TOKEN, &verify_token)?;
@@ -622,7 +622,7 @@ pub(crate) fn enable_encryption_impl(
 }
 
 pub(crate) fn disable_encryption_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     crypto: &CryptoStateHandle,
     db_path_state: &DbPathState,
 ) -> Result<(), String> {
@@ -632,7 +632,7 @@ pub(crate) fn disable_encryption_impl(
     // 백업 쪽이 오히려 덜 위험하다. 실수로 암호화를 끈 경우의 안전망으로 남긴다.
     backup_db_file(conn, db_path_state, "-pre-decrypt")?;
 
-    with_transaction(conn, || {
+    with_transaction(conn, |conn| {
         decrypt_all_data(conn, key)?;
         // KEY_PURGE_PENDING은 일부러 지우지 않는다. 암호화를 켜다 만 상태에서
         // 해제한 경우 파일에는 아직 정리하지 못한 잔재가 있을 수 있고, 표시를
@@ -649,7 +649,7 @@ pub(crate) fn disable_encryption_impl(
 }
 
 pub(crate) fn change_encryption_password_impl(
-    conn: &Connection,
+    conn: &mut Connection,
     crypto: &CryptoStateHandle,
     db_path_state: &DbPathState,
     old_password: &str,
@@ -674,7 +674,7 @@ pub(crate) fn change_encryption_password_impl(
     let new_salt_b64 = B64.encode(new_salt);
     let new_verify_token = encrypt(VERIFY_PLAINTEXT, &new_key)?;
 
-    with_purge_marked_transaction(conn, "비밀번호 변경", || {
+    with_purge_marked_transaction(conn, "비밀번호 변경", |conn| {
         decrypt_all_data(conn, old_key)?;
         encrypt_all_data(conn, new_key)?;
         set_config_impl(conn, KEY_PBKDF2_SALT, &new_salt_b64)?;
@@ -694,6 +694,13 @@ pub(crate) fn change_encryption_password_impl(
 fn db_conn<'a>(guard: &'a Option<Connection>) -> Result<&'a Connection, String> {
     guard
         .as_ref()
+        .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())
+}
+
+/// 트랜잭션을 여는 명령용(`with_transaction`은 `&mut Connection`을 받는다).
+fn db_conn_mut<'a>(guard: &'a mut Option<Connection>) -> Result<&'a mut Connection, String> {
+    guard
+        .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())
 }
 
@@ -725,8 +732,8 @@ pub fn enable_encryption(
     crypto: State<CryptoStateHandle>,
 ) -> Result<Vec<String>, String> {
     let password = Zeroizing::new(password);
-    let guard = db.0.lock().map_err(|e| e.to_string())?;
-    enable_encryption_impl(db_conn(&guard)?, &crypto, &db_path, &password)
+    let mut guard = db.0.lock().map_err(|e| e.to_string())?;
+    enable_encryption_impl(db_conn_mut(&mut guard)?, &crypto, &db_path, &password)
 }
 
 #[tauri::command]
@@ -735,8 +742,8 @@ pub fn disable_encryption(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<(), String> {
-    let guard = db.0.lock().map_err(|e| e.to_string())?;
-    disable_encryption_impl(db_conn(&guard)?, &crypto, &db_path)
+    let mut guard = db.0.lock().map_err(|e| e.to_string())?;
+    disable_encryption_impl(db_conn_mut(&mut guard)?, &crypto, &db_path)
 }
 
 /// 정리를 지금 다시 시도한다. 설정 화면의 "지금 정리" 버튼이 호출한다.
@@ -756,6 +763,6 @@ pub fn change_encryption_password(
 ) -> Result<Vec<String>, String> {
     let old_password = Zeroizing::new(old_password);
     let new_password = Zeroizing::new(new_password);
-    let guard = db.0.lock().map_err(|e| e.to_string())?;
-    change_encryption_password_impl(db_conn(&guard)?, &crypto, &db_path, &old_password, &new_password)
+    let mut guard = db.0.lock().map_err(|e| e.to_string())?;
+    change_encryption_password_impl(db_conn_mut(&mut guard)?, &crypto, &db_path, &old_password, &new_password)
 }

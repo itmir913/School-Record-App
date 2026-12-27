@@ -49,17 +49,17 @@ fn test_column_width_default_when_absent() {
 
 #[test]
 fn test_column_width_set_get_round_trip() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let a = insert_activity(&conn, "자율");
     let b = insert_activity(&conn, "동아리");
     link(&conn, area, a);
     link(&conn, area, b);
 
-    let w = set_column_width_impl(&conn, area, &act(a), 4).unwrap();
+    let w = set_column_width_impl(&mut conn, area, &act(a), 4).unwrap();
     assert_eq!(w.activities.get(&a), Some(&4));
     assert_eq!(w.activities.get(&b), Some(&2));
-    let w = set_column_width_impl(&conn, area, &ColumnWidthTarget::Preview, 0).unwrap();
+    let w = set_column_width_impl(&mut conn, area, &ColumnWidthTarget::Preview, 0).unwrap();
     assert_eq!(w.preview, 0);
     assert_eq!(w.activities.get(&a), Some(&4));
 
@@ -70,15 +70,15 @@ fn test_column_width_set_get_round_trip() {
 
 #[test]
 fn test_column_width_area_isolation() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_area(&conn, "A", 500);
     let a2 = insert_area(&conn, "B", 500);
     let act_id = insert_activity(&conn, "공용");
     link(&conn, a1, act_id);
     link(&conn, a2, act_id);
 
-    set_column_width_impl(&conn, a1, &act(act_id), 0).unwrap();
-    set_column_width_impl(&conn, a1, &ColumnWidthTarget::Preview, 4).unwrap();
+    set_column_width_impl(&mut conn, a1, &act(act_id), 0).unwrap();
+    set_column_width_impl(&mut conn, a1, &ColumnWidthTarget::Preview, 4).unwrap();
 
     let w2 = get_column_widths_impl(&conn, a2).unwrap();
     assert_eq!(w2.preview, 2);
@@ -89,7 +89,7 @@ fn test_column_width_area_isolation() {
 
 #[test]
 fn test_column_width_invalid_stored_values_fall_back_to_default() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let a = insert_activity(&conn, "자율");
     let b = insert_activity(&conn, "동아리");
@@ -118,20 +118,20 @@ fn test_column_width_invalid_stored_values_fall_back_to_default() {
 
     // 깨진 값 위에 저장해도 성공하고 기본값에서 시작한다.
     put_raw(&conn, area, "not json");
-    let w = set_column_width_impl(&conn, area, &act(a), 1).unwrap();
+    let w = set_column_width_impl(&mut conn, area, &act(a), 1).unwrap();
     assert_eq!(w.activities.get(&a), Some(&1));
     assert_eq!(w.activities.get(&b), Some(&2));
 }
 
 #[test]
 fn test_column_width_out_of_range_step_rejected() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let a = insert_activity(&conn, "자율");
     link(&conn, area, a);
 
     for step in [-1, 5, 100] {
-        let err = set_column_width_impl(&conn, area, &act(a), step).unwrap_err();
+        let err = set_column_width_impl(&mut conn, area, &act(a), step).unwrap_err();
         assert!(err.contains("단계"), "에러 메시지: {err}");
     }
     assert_eq!(key_count(&conn), 0);
@@ -139,30 +139,30 @@ fn test_column_width_out_of_range_step_rejected() {
 
 #[test]
 fn test_column_width_unlinked_activity_or_missing_area_rejected() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let other = insert_activity(&conn, "미연결");
 
-    assert!(set_column_width_impl(&conn, area, &act(other), 1).is_err());
-    assert!(set_column_width_impl(&conn, 9999, &ColumnWidthTarget::Preview, 1).is_err());
+    assert!(set_column_width_impl(&mut conn, area, &act(other), 1).is_err());
+    assert!(set_column_width_impl(&mut conn, 9999, &ColumnWidthTarget::Preview, 1).is_err());
     assert_eq!(key_count(&conn), 0);
 }
 
 #[test]
 fn test_column_width_save_prunes_unlinked_activities() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let a = insert_activity(&conn, "자율");
     let b = insert_activity(&conn, "동아리");
     link(&conn, area, a);
     link(&conn, area, b);
-    set_column_width_impl(&conn, area, &act(a), 0).unwrap();
+    set_column_width_impl(&mut conn, area, &act(a), 0).unwrap();
 
     conn.execute("DELETE FROM AreaActivity WHERE activity_id = ?1", [a]).unwrap();
     // 읽을 때 걸러진다.
     assert!(!get_column_widths_impl(&conn, area).unwrap().activities.contains_key(&a));
     // 저장할 때 저장소에서도 정리된다.
-    set_column_width_impl(&conn, area, &act(b), 1).unwrap();
+    set_column_width_impl(&mut conn, area, &act(b), 1).unwrap();
     let raw: String = conn
         .query_row(
             "SELECT config_value FROM APP_CONFIGS WHERE config_key = ?1",
@@ -175,30 +175,30 @@ fn test_column_width_save_prunes_unlinked_activities() {
 
 #[test]
 fn test_column_width_deleted_with_area_only() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let a1 = insert_area(&conn, "A", 500);
     let a2 = insert_area(&conn, "B", 500);
-    set_column_width_impl(&conn, a1, &ColumnWidthTarget::Preview, 1).unwrap();
-    set_column_width_impl(&conn, a2, &ColumnWidthTarget::Preview, 3).unwrap();
+    set_column_width_impl(&mut conn, a1, &ColumnWidthTarget::Preview, 1).unwrap();
+    set_column_width_impl(&mut conn, a2, &ColumnWidthTarget::Preview, 3).unwrap();
     assert_eq!(key_count(&conn), 2);
 
-    delete_area_impl(&conn, a1).unwrap();
+    delete_area_impl(&mut conn, a1).unwrap();
     assert_eq!(key_count(&conn), 1);
     assert_eq!(get_column_widths_impl(&conn, a2).unwrap().preview, 3);
 }
 
 #[test]
 fn test_column_width_entry_removed_when_activity_deleted() {
-    let conn = setup_test_db();
+    let mut conn = setup_test_db();
     let area = insert_area(&conn, "창체", 500);
     let a = insert_activity(&conn, "자율");
     let b = insert_activity(&conn, "동아리");
     link(&conn, area, a);
     link(&conn, area, b);
-    set_column_width_impl(&conn, area, &act(a), 0).unwrap();
-    set_column_width_impl(&conn, area, &act(b), 4).unwrap();
+    set_column_width_impl(&mut conn, area, &act(a), 0).unwrap();
+    set_column_width_impl(&mut conn, area, &act(b), 4).unwrap();
 
-    delete_activity_impl(&conn, a).unwrap();
+    delete_activity_impl(&mut conn, a).unwrap();
     let raw: String = conn
         .query_row(
             "SELECT config_value FROM APP_CONFIGS WHERE config_key = ?1",
