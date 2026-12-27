@@ -1,21 +1,10 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
-import WorkspaceView from '../views/WorkspaceView.vue'
-import { useProjectStore } from '../stores/project'
+import { installGuards, routes } from './routes'
 
-const routes = [
-  { path: '/', component: HomeView },
-  {
-    path: '/workspace',
-    component: WorkspaceView,
-    beforeEnter: () => {
-      const project = useProjectStore()
-      if (!project.isOpen) return '/'
-    },
-  },
-]
-
-export default createRouter({
+const router = createRouter({
   history: createWebHashHistory(),
   routes,
 })
+installGuards(router)
+
+export default router

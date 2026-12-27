@@ -24,6 +24,7 @@ pub mod crypto_cmd_tests;
 pub mod crypto_vector_tests;
 pub mod real_file_tests;
 pub mod no_overwrite_tests;
+pub mod lock_tests;
 pub mod file_tests;
 pub mod similarity_tests;
 pub mod update_tests;

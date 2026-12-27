@@ -30,7 +30,8 @@ fn test_key() -> [u8; 32] {
 }
 
 fn crypto_state(key: Option<[u8; 32]>) -> CryptoStateHandle {
-    std::sync::Mutex::new(CryptoState { key })
+    // test_key()와 같은 salt. 데이터 키 조회가 파일의 salt와 비교한다.
+    std::sync::Mutex::new(CryptoState { key, salt: key.map(|_| vec![42u8; 16]) })
 }
 
 // ── 학생 이름 암호화 ──────────────────────────────────────────────
@@ -1502,15 +1503,27 @@ fn test_retry_pending_purge_clears_flag() {
     assert!(!is_purge_pending(&conn).unwrap());
 }
 
-/// 파일 DB 하나와, VACUUM을 막을 두 번째 연결을 만든다.
+/// 정리 표시를 심은 파일 DB를 만들고, VACUUM이 실패하는 상태에서 `check`를 부른다.
 ///
-/// `BEGIN IMMEDIATE`는 RESERVED 락을 잡는다. 읽기는 통과하므로 파일을 여는 것은
-/// 되지만, 쓰기가 필요한 VACUUM은 SQLITE_BUSY로 실패한다. 디스크가 가득 찬 상황을
-/// 흉내내는 것보다 확실하고 빠르다.
-///
-/// 표시는 락을 걸기 **전에** 심는다. RESERVED가 잡힌 뒤에는 어떤 쓰기도 막히므로,
-/// 나중에 심으려 하면 테스트하려는 VACUUM 실패가 아니라 준비 단계에서 넘어진다.
-fn file_db_with_vacuum_blocked(pending: &str) -> (Connection, Connection, std::path::PathBuf) {
+/// 예전에는 두 번째 연결의 `BEGIN IMMEDIATE`로 막았지만, 파일을 독점 잠금으로 열게 되면서
+/// (`db::open_existing`) 두 번째 연결은 열리지도 않는다. 대신 **같은 연결에 실행 중인 문장**을
+/// 남긴다. 그 동안 VACUUM은 "statements in progress"로 실패하고, 읽기는 된다.
+/// 디스크가 가득 찬 상황을 흉내내는 것보다 확실하고 빠르다.
+fn with_vacuum_blocked(pending: &str, check: impl FnOnce(&Connection)) {
+    let (conn, dir) = file_db_with_purge_pending(pending);
+    {
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_master UNION ALL SELECT name FROM sqlite_master")
+            .unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        assert!(rows.next().unwrap().is_some(), "실행 중인 문장이 있어야 VACUUM이 막힌다");
+        check(&conn);
+    }
+    drop(conn);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn file_db_with_purge_pending(pending: &str) -> (Connection, std::path::PathBuf) {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -1524,10 +1537,7 @@ fn file_db_with_vacuum_blocked(pending: &str) -> (Connection, Connection, std::p
     let path = dir.join("test.db");
     let conn = crate::db::create_new(&path).unwrap();
     set_config_impl(&conn, "encryption_purge_pending", pending).unwrap();
-
-    let blocker = Connection::open(&path).unwrap();
-    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
-    (conn, blocker, dir)
+    (conn, dir)
 }
 
 #[test]
@@ -1567,33 +1577,23 @@ fn test_purge_mark_rolls_back_with_the_change() {
 #[test]
 fn test_resume_pending_purge_keeps_flag_when_vacuum_fails() {
     // 실패했는데 표시를 지우면 다시 시도할 근거가 사라진다.
-    let (conn, blocker, dir) = file_db_with_vacuum_blocked("암호화");
+    with_vacuum_blocked("암호화", |conn| {
+        let err = resume_pending_purge(conn).unwrap_err();
 
-    let err = resume_pending_purge(&conn).unwrap_err();
-
-    assert!(err.contains("암호화"), "무엇을 하다 남았는지 알려야 한다: {err}");
-    assert!(
-        is_purge_pending(&conn).unwrap(),
-        "정리에 실패하면 표시가 남아 다음에 다시 시도되어야 한다"
-    );
-
-    blocker.execute_batch("ROLLBACK").unwrap();
-    drop(blocker);
-    drop(conn);
-    std::fs::remove_dir_all(&dir).ok();
+        assert!(err.contains("암호화"), "무엇을 하다 남았는지 알려야 한다: {err}");
+        assert!(
+            is_purge_pending(conn).unwrap(),
+            "정리에 실패하면 표시가 남아 다음에 다시 시도되어야 한다"
+        );
+    });
 }
 
 #[test]
 fn test_retry_pending_purge_keeps_flag_when_vacuum_fails() {
-    let (conn, blocker, dir) = file_db_with_vacuum_blocked("비밀번호 변경");
-
-    assert!(retry_pending_purge_impl(&conn).is_err());
-    assert!(is_purge_pending(&conn).unwrap());
-
-    blocker.execute_batch("ROLLBACK").unwrap();
-    drop(blocker);
-    drop(conn);
-    std::fs::remove_dir_all(&dir).ok();
+    with_vacuum_blocked("비밀번호 변경", |conn| {
+        assert!(retry_pending_purge_impl(conn).is_err());
+        assert!(is_purge_pending(conn).unwrap());
+    });
 }
 
 #[test]

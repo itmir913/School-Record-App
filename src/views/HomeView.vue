@@ -4,6 +4,7 @@ import {useRouter} from 'vue-router'
 import {open, save} from '@tauri-apps/plugin-dialog'
 import {openUrl} from '@tauri-apps/plugin-opener'
 import {useProjectStore} from '../stores/project'
+import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
 import PasswordModal from '../components/PasswordModal.vue'
 import ReleaseNotesModal from '../components/ReleaseNotesModal.vue'
@@ -21,10 +22,26 @@ const project = useProjectStore()
 const config = useConfigStore()
 const update = useUpdateStore()
 const recent = useRecentStore()
+const recordStore = useRecordStore()
 // 왼쪽 오류 상자: 왼쪽 동작(새 파일 만들기·파일 열기)의 실패만 담는다.
 const error = ref('')
 // 최근 파일 항목을 열다 실패한 사유. 그 항목 아래에 적는다(path → 문구).
 const recentErrors = ref({})
+
+// 파일을 닫으며 생긴 문제(닫기 실패, 저장하지 못한 글)를 왼쪽 오류 상자에 덧붙인다.
+// 마운트할 때만이 아니라 **계속** 본다. 닫기가 끝난 뒤 도착한 저장 실패(화면 전환 중의 마지막 저장)도
+// 여기 붙어야 다음 파일의 작업 화면으로 따라가지 않는다. 보여 준 뒤 store 쪽은 비운다.
+watch(
+  () => [project.closeError, recordStore.pendingSaveError],
+  ([closeMsg, saveMsg]) => {
+    for (const msg of [closeMsg, saveMsg]) {
+      if (msg) error.value = error.value ? `${error.value}\n${msg}` : msg
+    }
+    if (closeMsg) project.closeError = ''
+    if (saveMsg) recordStore.pendingSaveError = ''
+  },
+  {immediate: true},
+)
 
 const recentRows = computed(() => recent.items.map(it => ({
   ...it,
@@ -129,6 +146,7 @@ async function handleNew() {
     await project.newProject(path)
     // 새 파일은 암호화되지 않은 채로 만들어진다.
     recordRecent(false)
+    project.markReady()
     router.push('/workspace')
   } catch (e) {
     error.value = String(e)
@@ -197,8 +215,10 @@ async function openPath(path, report) {
     // 열기에 실패했으면 "열린 파일"로 남겨 두지 않는다. isOpen이 참인 채로 남으면
     // 라우터 가드는 통과시키므로, 작업 화면으로 가는 진입점이 하나만 더 생겨도
     // 마이그레이션에 실패한 파일로 화면이 열린다.
-    project.closeProject()
+    // 열기 오류를 먼저 적는다. 닫기마저 실패하면 그 오류는 closeProject가 closeError에 담아
+    // 위 감시가 열기 오류 뒤에 덧붙인다.
     report(String(e))
+    await project.closeProject().catch(() => {})
   }
 }
 
@@ -249,7 +269,7 @@ async function showReleaseNotesOrNavigate() {
 
   // 버전 기록도 열기를 막으면 안 된다. 백업과 같은 이유다 — 이건 릴리즈 노트를
   // 한 번 띄우기 위한 기록일 뿐인데, DB에 쓰기를 하므로 읽기 전용 매체(USB·공유
-  // 폴더)나 다른 인스턴스의 잠금에 걸려 실패할 수 있다. 막아 버리면 멀쩡한 파일이
+  // 폴더)에서는 실패할 수 있다. 막아 버리면 멀쩡한 파일이
   // 안 열리고, 암호화 파일이라면 그 오류가 비밀번호 모달에 떠 **비밀번호가 틀린
   // 것으로 오해**하게 된다.
   let oldVersion = null
@@ -265,6 +285,7 @@ async function showReleaseNotesOrNavigate() {
     releaseNotesToShow.value = getNotesToShow(oldVersion)
     showReleaseNotesModal.value = true
   } else {
+    project.markReady()
     router.push('/workspace')
   }
 }
@@ -291,12 +312,14 @@ async function handlePasswordSubmit({password}) {
 
 function handleReleaseNotesClose() {
   showReleaseNotesModal.value = false
+  project.markReady()
   router.push('/workspace')
 }
 
-function handlePasswordCancel() {
+async function handlePasswordCancel() {
   showPasswordModal.value = false
-  project.closeProject()
+  // 실패는 closeProject가 closeError에 담아 위 감시가 보여 준다.
+  await project.closeProject().catch(() => {})
 }
 
 </script>
@@ -343,7 +366,7 @@ function handlePasswordCancel() {
             <div v-if="error || recent.error" role="alert" class="flex items-start gap-2 mt-4 px-4 py-3 rounded-btn text-base text-red leading-normal home-error">
               <TriangleAlert class="shrink-0 mt-px" :size="18" aria-hidden="true"/>
               <span class="flex flex-col gap-1">
-                <span v-if="error">{{ error }}</span>
+                <span v-if="error" class="whitespace-pre-line">{{ error }}</span>
                 <span v-if="recent.error">{{ recent.error }}</span>
               </span>
             </div>

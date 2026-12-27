@@ -2,6 +2,8 @@
 import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
+import {onBeforeRouteLeave} from 'vue-router'
+import {useProjectStore} from '../stores/project'
 import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
@@ -173,12 +175,22 @@ let unlistenClose = null
 let unmounted = false
 // 종료를 막고 경고한 적이 있는가. 두 번째 시도는 통과시켜 갇히지 않게 한다.
 let closeWarned = false
+// 시작 화면으로 떠나기를 막고 경고한 적이 있는가. 종료 경고(closeWarned)와 **따로** 둔다 — 공유하면
+// 떠나기를 한 번 막힌 뒤의 창 닫기(X)가 저장 시도 없이 통과한다. 푸는 곳은 새 입력과 clearCloseWarning뿐이다.
+// 통과한 직후에 풀면 같은 떠나기에서 다시 도는 훅이 또 막아, 닫힌 파일로 작업 화면에 남을 수 있다.
+let leaveWarned = false
+
+const project = useProjectStore()
+// 열기 흐름이 끝나지 않았거나(닫는 중 포함) 떠나는 중이면 셀 입력을 받지 않는다. 그 사이 친 글은
+// 파일을 닫은 뒤에 저장이 나가 "DB not open"으로 실패해 잃는다.
+const cellsLocked = computed(() => !project.ready || project.leaving)
 
 // 종료 경고를 푼다. 예전에는 saveCell 성공에서만 풀려서, 한 번 실패한 뒤 영역 전환
 // flush로 전부 저장돼 정상으로 돌아와도 경고가 남았다. 그 상태의 다음 X 클릭은
 // 저장 시도조차 없이 그대로 종료돼 원래 유실 버그가 되살아났다.
 function clearCloseWarning() {
   closeWarned = false
+  leaveWarned = false
   // 다른 셀이 아직 실패 상태면 그 진단 메시지를 지우면 안 된다.
   // "디스크 가득참"과 "DB 잠김"을 구분할 유일한 단서다.
   if (failedSaves.size === 0) saveError.value = ''
@@ -276,6 +288,31 @@ onMounted(async () => {
     await focusActivityCell(cell.activityId, cell.studentId)
   } catch (e) {
     saveError.value = `기록 셀을 열지 못했습니다: ${String(e)}`
+  }
+})
+
+// 시작 화면으로 떠날 때(뒤로 가기, 왼쪽 메뉴의 닫기 단추) 남은 저장을 **파일을 닫기 전에** 끝낸다.
+// 이 훅은 시작 화면의 닫기 가드보다 먼저 돈다. 먼저 셀 입력을 막고(beginLeave) 저장을 기다린다.
+// 실패하면 한 번은 이동을 막고 알린다. 두 번째는 통과시키고 잃는 내용이 있다는 것을 시작 화면에 남긴다.
+// 떠나기가 취소돼 작업 화면에 남으면 router의 afterEach가 입력 막기를 푼다.
+// **이 훅은 오류를 던지지 않는다**(저장 실패는 false로 돌려준다). router의 afterEach가 replace의 결과를
+// 잡지 않는 근거다.
+onBeforeRouteLeave(async () => {
+  project.beginLeave()
+  try {
+    await flushPendingDebounces()
+    return true
+  } catch (e) {
+    if (leaveWarned) {
+      project.appendCloseError(`화면을 떠나기 전 저장하지 못한 내용이 있습니다: ${String(e)}`)
+      return true
+    }
+    leaveWarned = true
+    saveError.value =
+        `미저장 내용을 저장하지 못했습니다: ${String(e)}\n` +
+        '내용을 다른 곳에 복사해 두세요. 다시 나가면 저장하지 않고 파일을 닫습니다.'
+    project.endLeave()
+    return false
   }
 })
 
@@ -433,6 +470,7 @@ function onCellInput(activityId, studentId, event) {
   // 새로 친 내용은 아직 한 번도 저장을 시도하지 않았다. 예전 실패 때문에 내려둔
   // 경고를 그대로 두면, 다음 X 클릭이 저장 시도 없이 이 내용을 버리고 종료한다.
   closeWarned = false
+  leaveWarned = false
   const tr = event.target.closest('tr')
   if (tr) reflow.syncRow(tr)
 
@@ -1223,6 +1261,7 @@ function isNewGroup(students, index) {
                     :data-cell-key="cellKey(act.id, student.id)"
                     :aria-label="`${student.name} · ${act.name}`"
                     :value="getCellContent(act.id, student.id)"
+                    :readonly="cellsLocked"
                     @input="onCellInput(act.id, student.id, $event)"
                     rows="1"
                 />

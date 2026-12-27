@@ -77,7 +77,7 @@ fn new_project_기존_파일이_있으면_실패하고_내용이_그대로다() 
 
     let db = DbState(Mutex::new(None));
     let db_path = DbPathState(Mutex::new(None));
-    let crypto: CryptoStateHandle = Mutex::new(CryptoState { key: None });
+    let crypto: CryptoStateHandle = Mutex::new(CryptoState::empty());
     let cache: ReplaceCacheState = Mutex::new(ReplaceCache { ruleset_version: 0, entries: HashMap::new() });
 
     let err = new_project_impl(
@@ -182,15 +182,18 @@ fn 같은_이름의_폴더가_있으면_폴더라고_알린다() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **설계 변경으로 뒤집은 테스트(2026-12-27).** 예전에는 실패한 만들기가 캐시도 건드리지 않는다고
+/// 단정했다. 독점 잠금을 쓰면서 만들기도 먼저 닫으므로(`close_current`) 캐시는 비워지고 이전 파일은
+/// 닫힌다. 원래 목적인 "남의 파일을 건드리지 않고, 새 파일도 열지 않는다"는 그대로 단정한다.
 #[test]
-fn new_project_실패하면_상태를_하나도_건드리지_않는다() {
+fn new_project_실패하면_이전_파일은_닫히고_기존_파일은_그대로다() {
     let dir = temp_dir("new-project-state");
     let path = dir.join("기존2.db");
     write_existing(&path);
 
     let db = DbState(Mutex::new(None));
     let db_path = DbPathState(Mutex::new(None));
-    let crypto: CryptoStateHandle = Mutex::new(CryptoState { key: None });
+    let crypto: CryptoStateHandle = Mutex::new(CryptoState::empty());
     let cache: ReplaceCacheState = Mutex::new(ReplaceCache { ruleset_version: 7, entries: HashMap::new() });
 
     new_project_impl(&path.to_string_lossy(), "0.0.0", &db, &db_path, &crypto, &cache)
@@ -199,7 +202,7 @@ fn new_project_실패하면_상태를_하나도_건드리지_않는다() {
     assert!(db.0.lock().unwrap().is_none(), "DbState가 바뀌었다");
     assert!(db_path.0.lock().unwrap().is_none(), "DbPathState가 바뀌었다");
     assert!(crypto.lock().unwrap().key.is_none(), "CryptoState가 바뀌었다");
-    assert_eq!(cache.lock().unwrap().ruleset_version, 7, "캐시가 비워졌다");
+    assert_ne!(cache.lock().unwrap().ruleset_version, 7, "먼저 닫으면서 캐시가 비워져야 한다");
     assert_untouched(&path);
     std::fs::remove_dir_all(&dir).ok();
 }

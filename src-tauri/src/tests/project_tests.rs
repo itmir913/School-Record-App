@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 fn crypto_state_with_key() -> CryptoStateHandle {
     Mutex::new(CryptoState {
         key: Some([7u8; 32]),
+        salt: Some(vec![7u8; 16]),
     })
 }
 
@@ -124,7 +125,7 @@ fn open_states() -> (DbState, DbPathState, CryptoStateHandle, ReplaceCacheState)
     (
         DbState(std::sync::Mutex::new(None)),
         DbPathState(std::sync::Mutex::new(None)),
-        std::sync::Mutex::new(CryptoState { key: None }),
+        std::sync::Mutex::new(CryptoState::empty()),
         std::sync::Mutex::new(ReplaceCache { ruleset_version: 0, entries: HashMap::new() }),
     )
 }
@@ -285,24 +286,42 @@ fn test_open_project_succeeds_even_if_purge_fails() {
         .unwrap();
     }
 
-    // RESERVED 락을 잡아 VACUUM만 실패시킨다. 읽기는 통과하므로 열기는 진행된다.
-    let blocker = rusqlite::Connection::open(&path).unwrap();
-    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    // 파일을 읽기 전용으로 만들어 VACUUM만 실패시킨다. 읽기 전용 파일은 열리지만 쓰기가 안 된다.
+    // (예전에는 두 번째 연결의 BEGIN IMMEDIATE로 막았는데, 독점 잠금 뒤로는 그 연결이 열기를 막는다.)
+    set_readonly(&path, true);
+    if std::fs::OpenOptions::new().write(true).open(&path).is_ok() {
+        // root처럼 권한을 무시하는 환경에서는 VACUUM이 성공해 이 테스트가 확인할 것이 없다.
+        set_readonly(&path, false);
+        std::fs::remove_dir_all(&dir).ok();
+        eprintln!("건너뜀: 읽기 전용 권한이 무시되는 환경이라 정리 실패를 만들 수 없다");
+        return;
+    }
 
     let (db, db_path, crypto, cache) = open_states();
-    open_project_impl(path.to_str().unwrap(), &db, &db_path, &crypto, &cache).unwrap();
+    let opened = open_project_impl(path.to_str().unwrap(), &db, &db_path, &crypto, &cache);
+    let pending = db
+        .0
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|conn| crate::commands::crypto::is_purge_pending(conn).unwrap());
 
-    let guard = db.0.lock().unwrap();
-    assert!(
-        crate::commands::crypto::is_purge_pending(guard.as_ref().unwrap()).unwrap(),
+    drop(db);
+    set_readonly(&path, false); // 풀어야 Windows에서 폴더를 지울 수 있다
+    std::fs::remove_dir_all(&dir).ok();
+
+    opened.expect("정리에 실패해도 파일은 열려야 한다");
+    assert_eq!(
+        pending,
+        Some(true),
         "정리에 실패했으면 표시가 남아 다음에 다시 시도되어야 한다"
     );
+}
 
-    drop(guard);
-    drop(db);
-    blocker.execute_batch("ROLLBACK").unwrap();
-    drop(blocker);
-    std::fs::remove_dir_all(&dir).ok();
+fn set_readonly(path: &std::path::Path, readonly: bool) {
+    let mut perms = std::fs::metadata(path).unwrap().permissions();
+    perms.set_readonly(readonly);
+    std::fs::set_permissions(path, perms).unwrap();
 }
 
 // ── 키 초기화는 DbState를 바꾸기 전에 (#101) ───────────────────
@@ -322,8 +341,12 @@ fn poison_crypto(crypto: &CryptoStateHandle) {
     assert!(crypto.lock().is_err(), "뮤텍스가 오염되어야 한다");
 }
 
+/// **설계 변경으로 뒤집은 테스트(2026-12-27).** 예전에는 "실패한 열기는 이전 파일을 그대로 연 채 둔다"를
+/// 단정했다. 독점 잠금을 쓰면서 열기는 먼저 닫고 연다(`close_current`) — 그러지 않으면 같은 파일을 다시 열 때
+/// 이 창의 옛 연결에 막힌다. 그래서 이제 실패한 열기는 이전 파일을 닫은 채 끝난다.
+/// 지키려던 것(#101: 옛 키를 단 채 새 파일이 열리지 않는다)은 그대로 단정한다.
 #[test]
-fn test_open_project_key_clear_failure_leaves_previous_file_open() {
+fn test_open_project_key_clear_failure_closes_previous_file_and_leaves_no_key() {
     let dir = unique_temp_dir("open_clear_fails");
     std::fs::create_dir(&dir).unwrap();
     let first = dir.join("first.db");
@@ -342,11 +365,12 @@ fn test_open_project_key_clear_failure_leaves_previous_file_open() {
         .expect_err("키를 지우지 못하면 열기는 실패해야 한다");
 
     assert!(!err.is_empty());
-    assert_eq!(
-        db_path.0.lock().unwrap().as_deref(),
-        Some(first.as_path()),
-        "실패한 열기가 열린 파일 경로를 바꾸면 안 된다"
-    );
+    assert!(db.0.lock().unwrap().is_none(), "새 파일이 열리면 안 된다");
+    assert!(db_path.0.lock().unwrap().is_none(), "이전 파일은 닫힌 채여야 한다");
+    assert!(current_crypto_key(&crypto).unwrap().is_none(), "키가 남으면 안 된다");
+    assert!(crypto.lock().is_ok(), "오염 표시는 지워져야 다음 열기가 된다");
+    // 닫혔으므로 이제 같은 창에서 다시 열린다.
+    open_project_impl(first.to_str().unwrap(), &db, &db_path, &crypto, &cache).unwrap();
 
     drop(db);
     std::fs::remove_dir_all(&dir).unwrap();

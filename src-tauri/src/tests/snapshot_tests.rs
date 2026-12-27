@@ -542,7 +542,7 @@ fn test_create_snapshot_after_enable_encryption_adds_no_history() {
     use crate::state::CryptoState;
 
     let mut conn = setup_test_db();
-    let crypto = std::sync::Mutex::new(CryptoState { key: None });
+    let crypto = std::sync::Mutex::new(CryptoState::empty());
     let act_id = insert_activity(&conn, "발표");
     let stu_id = insert_student(&conn, 1, 1, 1, "홍길동");
     let count = |conn: &rusqlite::Connection| -> i64 {

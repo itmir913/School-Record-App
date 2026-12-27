@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 /// 암호화를 쓰지 않는 파일용. 키가 없으므로 마이그레이션은 버전만 올린다.
 fn no_crypto() -> CryptoStateHandle {
-    std::sync::Mutex::new(CryptoState { key: None })
+    std::sync::Mutex::new(CryptoState::empty())
 }
 
 

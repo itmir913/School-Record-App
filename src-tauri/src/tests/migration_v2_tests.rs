@@ -32,7 +32,7 @@ use std::sync::Mutex;
 // ── 헬퍼 ─────────────────────────────────────────────────────
 
 fn crypto_state(key: Option<[u8; 32]>) -> CryptoStateHandle {
-    Mutex::new(CryptoState { key })
+    Mutex::new(CryptoState { key, salt: key.map(|_| vec![42u8; 16]) })
 }
 
 /// 원문(raw) 그대로 읽는다. 암호문인지 평문인지 판정하려면 복호화를 거치면 안 된다.

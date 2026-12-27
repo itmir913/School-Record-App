@@ -1,10 +1,88 @@
 use crate::commands::config::{has_app_configs, set_config_impl};
 use crate::engine::{validate_existing_path, validate_parent_dir_path};
 use crate::state::{
-    clear_crypto_state, CryptoStateHandle, DbPathState, DbState, ReplaceCacheState,
+    clear_crypto_state, clear_replace_cache, CryptoStateHandle, DbPathState, DbState,
+    ReplaceCacheState,
 };
 use rusqlite::Connection;
 use tauri::State;
+
+/// 이 창에 열린 파일을 닫는다. 닫기 명령, 그리고 열기·만들기의 첫 단계가 모두 이것을 쓴다.
+///
+/// **왜 Rust 쪽 닫기가 필요해졌나(2026-12-27 소유자 결정).** 파일을 독점 잠금으로 열게 되면서
+/// (`db::open_existing`), 남은 연결이 다른 창을 막는 형태로 사용자에게 보이게 됐다.
+/// 그래서 시작 화면으로 나가면 연결을 닫아 잠금을 푼다.
+///
+/// **열기·만들기도 먼저 닫는다.** 새 연결을 연 뒤 바꿔 끼우면, 같은 파일을 다시 열 때 이 창의
+/// 옛 연결이 쥔 잠금에 자기 자신이 막힌다. 그 결과 다른 파일을 열다 실패하면 이 창에 열린 파일이 없다.
+///
+/// 순서는 하나다.
+/// 1. **키·치환 캐시를 먼저 지운다**(#101: 옛 키를 단 새 파일을 만들지 않는다). 락이 오염돼도 지운다.
+/// 2. `DbState`에서 연결을 꺼내 `Connection::close()`로 닫는다. drop은 닫기 실패를 버리므로 쓰지 않는다.
+///    실패하면 돌려받은 연결을 다시 넣고 `DbPathState`도 그대로 둔다(연결은 있는데 경로가 없는 상태를
+///    만들지 않는다). 키는 이미 지웠으므로 그 파일은 잠긴 상태가 된다.
+///    이 실패 분기는 **테스트로 고정할 수 없다.** rusqlite가 캐시된 문장을 먼저 비우고, `Statement`는
+///    연결을 빌려 쓰므로 살아 있는 문장이 남을 수 없다. 지키는 테스트가 없다는 것을 알고 남긴다.
+/// 3. 닫기가 성공했을 때만 `DbPathState`를 비운다.
+///
+/// 하나가 실패해도 나머지를 모두 시도하고, 오류는 모아서 돌려준다. 열린 파일이 없으면 2·3은 아무 일도 없다.
+/// 락은 crypto·cache를 잠깐 잡았다 놓은 뒤 `DbState` → `DbPathState` 순서다(겹쳐 잡지 않는다).
+///
+/// **`DbState`가 오염되면 복구하지 않는다.** crypto와 달리 연결 자체가 들어 있어 안의 상태를 믿을 수
+/// 없다. 그래서 재시작할 때까지 닫기·열기가 실패하고, 오류 문구가 재시작을 안내한다.
+pub(crate) fn close_current(
+    state: &DbState,
+    db_path_state: &DbPathState,
+    crypto: &CryptoStateHandle,
+    cache: &ReplaceCacheState,
+) -> Result<(), String> {
+    const RESTART: &str = "프로그램을 다시 시작해 주세요.";
+    let mut errors: Vec<String> = Vec::new();
+
+    if let Err(e) = clear_crypto_state(crypto) {
+        errors.push(e);
+    }
+    if let Err(e) = clear_replace_cache(cache) {
+        errors.push(e);
+    }
+
+    let closed = match state.0.lock() {
+        Ok(mut guard) => match guard.take() {
+            None => true,
+            Some(conn) => match conn.close() {
+                Ok(()) => true,
+                Err((conn, e)) => {
+                    *guard = Some(conn);
+                    errors.push(format!("파일을 닫지 못했습니다: {e}"));
+                    false
+                }
+            },
+        },
+        Err(e) => {
+            errors.push(format!("파일 연결 상태가 손상됐습니다. {RESTART} ({e})"));
+            false
+        }
+    };
+
+    if closed {
+        match db_path_state.0.lock() {
+            Ok(mut p) => *p = None,
+            Err(e) => errors.push(format!("파일 경로 상태가 손상됐습니다. {RESTART} ({e})")),
+        }
+    }
+
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
+}
+
+#[tauri::command]
+pub fn close_project(
+    state: State<DbState>,
+    db_path: State<DbPathState>,
+    crypto: State<CryptoStateHandle>,
+    cache: State<ReplaceCacheState>,
+) -> Result<(), String> {
+    close_current(&state, &db_path, &crypto, &cache)
+}
 
 pub(crate) fn new_project_impl(
     path: &str,
@@ -15,6 +93,8 @@ pub(crate) fn new_project_impl(
     cache: &ReplaceCacheState,
 ) -> Result<(), String> {
     validate_parent_dir_path(path, "디렉토리가 존재하지 않습니다.")?;
+    // **먼저 닫고 연다.** 이유는 `close_current` 참고. 실패하면 아무것도 만들지 않는다.
+    close_current(state, db_path_state, crypto, cache)?;
     let p = std::path::Path::new(&path);
 
     // **자리를 먼저 원자적으로 잡는다(#55).** 예전에는 `p.exists()`로 보고 나서 열었는데,
@@ -41,20 +121,7 @@ pub(crate) fn new_project_impl(
         drop(conn);
         return Err(cleanup(e));
     }
-    // **키와 캐시를 먼저 지운다(#101).** DbState를 바꾼 뒤에 지우면, 지우기가 실패했을 때
-    // 이전 파일의 키를 단 채 새 파일이 열린 상태가 된다. 순서를 바꿔 그 창을 없앤다.
-    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남으므로 캐시도 함께.
-    // 실패하면 방금 만든 파일을 치우고 돌아간다 — 반제품을 남기지 않는다.
-    if let Err(e) = clear_crypto_state(crypto).and_then(|_| {
-        cache
-            .lock()
-            .map_err(|e| e.to_string())
-            .map(|mut c| c.invalidate())
-    }) {
-        // 연결을 먼저 닫아야 Windows에서 파일을 지울 수 있다.
-        drop(conn);
-        return Err(cleanup(e));
-    }
+    // 키·캐시는 맨 앞의 `close_current`가 이미 지웠다(#101 순서).
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);
     *db_path_state.0.lock().map_err(|e| e.to_string())? = Some(p.to_path_buf());
@@ -70,6 +137,8 @@ pub(crate) fn open_project_impl(
 ) -> Result<(), String> {
     validate_existing_path(path, "파일이 존재하지 않거나 접근할 수 없습니다.")?;
     let src = std::path::Path::new(&path);
+    // **먼저 닫고 연다.** 이유는 `close_current` 참고. 실패하면 새 연결을 열지 않는다.
+    close_current(state, db_path_state, crypto, cache)?;
     let conn = crate::db::open_existing(src).map_err(|e| e.to_string())?;
 
     // 지난번에 끝내지 못한 정리(VACUUM)를 이어서 실행한다.
@@ -83,15 +152,7 @@ pub(crate) fn open_project_impl(
     // "지금 정리" 버튼이 표시된다.
     let _ = crate::commands::crypto::resume_pending_purge(&conn);
 
-    // **키와 캐시를 먼저 지운다(#101).** DbState를 바꾼 뒤에 지우면, 지우기가 실패했을 때
-    // 이전 파일의 키를 단 채 새 파일이 열린 상태가 된다. 순서를 바꿔 그 창을 없앤다.
-    // 키만 지우고 캐시를 두면 이전 프로젝트의 평문이 메모리에 그대로 남으므로 캐시도 함께.
-    //
-    // 키를 지운 뒤 아래 단계가 실패하면 이전 파일이 키 없이 남는다. 이후 그 파일의 작업은
-    // "잠김" 오류로 크게 실패하므로 조용하지 않다 — 이전 키를 단 새 파일보다 낫다.
-    clear_crypto_state(crypto)?;
-    cache.lock().map_err(|e| e.to_string())?.invalidate();
-
+    // 키·캐시는 맨 앞의 `close_current`가 이미 지웠다(#101 순서).
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     *guard = Some(conn);
     *db_path_state.0.lock().map_err(|e| e.to_string())? = Some(src.to_path_buf());

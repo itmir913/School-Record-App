@@ -28,6 +28,12 @@ export const useRecordStore = defineStore('record', () => {
         leavingSave = settled
     }
 
+    // 파일을 닫기 전에 부른다(projectStore.closeProject). 섹션을 옮기며 맡긴 저장이 닫기 뒤에 나가면
+    // "DB not open"으로 실패해 그 글을 잃는다.
+    async function waitLeavingSave() {
+        if (leavingSave) await leavingSave
+    }
+
     // 그리드를 읽어 돌려주기만 한다. 체크리스트·내보내기처럼 자기 화면에 쓸 값만 필요한 곳이 쓴다.
     // gridData·차례 번호·loading은 기록 화면의 것이다. 다른 화면의 읽기가 이를 건드리면 기록 화면에
     // 다른 영역의 학생·활동이 빈 셀과 함께 보이고, 거기에 입력하면 실제 기록을 덮어쓴다.
@@ -141,5 +147,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, trackLeavingSave, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, trackLeavingSave, waitLeavingSave, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })
