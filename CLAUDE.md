@@ -64,7 +64,6 @@
     기록 화면의 떠나기 훅은 오류를 던지지 않는다(그래서 afterEach가 `replace` 결과를 잡지 않는다).
   - 작업 화면은 `projectStore.ready`(열기 흐름 완료)만 본다. 전역 `afterEach`(`router/routes.js`)가 닫힌 파일의 작업 화면에서
     내보내고, 떠나기가 취소돼 남으면 기록 화면의 입력 막기(`leaving`)를 푼다. 왼쪽 메뉴의 ✕는 `router.replace('/')`만 한다.
-  - 열기 도중 마이그레이션 오류가 비밀번호 모달에 표시되는 것은 당장 손보지 않는다. 감사에서 다시 보고하지 말 것.
 - **데이터 키 조회는 salt를 확인한다**(`resolve_data_key_unchecked`, 모든 경로의 단일 관문). 메모리의 키를 만든 salt가 파일의
   지금 salt와 다르면 키를 내주지 않는다. 잠금이 동작하지 않는 저장소에서의 옛 키 저장을 **좁힌다**(확인이 쓰기 트랜잭션 밖이라
   막지는 못한다). 호출부에서 따로 확인하지 말 것. 상태 조회(`get_encryption_status_impl`)는 표시용이라 비교하지 않는다.
@@ -83,34 +82,9 @@
   (`unchecked_transaction()`, `BEGIN`·`SAVEPOINT` 등 SQL 직접 실행)은 `tests/transaction_bypass_tests.rs`가 막는다(`syn`으로 구문 트리를 읽는다).
   새 함수가 트랜잭션을 열어야 하면 `with_transaction`을 쓰고 `&mut Connection`을 받는다. `&mut`를 피하려고 우회하지 말 것.
 
-## 알려진 낮음 등급 항목 (2026-12-26 전수 감사, 보류)
-데이터가 다치지 않고 영향이 작아 **지금은 고치지 않기로 한** 항목이다. 감사에서 다시 보고하지 말 것.
-그 코드를 손볼 일이 생기면 그때 함께 고친다. 고쳤으면 이 목록에서 지운다.
-- **가져오기**
-  - 내용이 전혀 없는 활동 열도 빈 활동으로 만들어진다. 기록 0건으로 끝나도 활동은 이미 생긴 뒤다.
-  - 한셀 파일을 SheetJS로 다시 읽을 때 세로 병합 칸이 비어 그 행이 제외된다(`spreadsheet.ts`의 `sheetJsRows`).
-  - 날짜 칸이 exceljs는 로캘 문자열, SheetJS는 엑셀 일련번호로 들어온다.
-- **치환·빠른 교체**
-  - 빠른 교체에서 찾을 텍스트와 바꿀 텍스트가 같아도 변경으로 센다(`record.rs` 빠른 교체).
-  - 정규식 규칙을 기록마다 다시 컴파일한다(`engine.rs` `apply_rules`, 성능).
-  - 규칙 수정에서 UNIQUE 위반·없는 id면 SQLite 원문 오류가 뜬다(`update_replace_rule_db`).
-  - `x*`처럼 빈 문자열에 맞는 정규식을 허용한다(미리보기에 드러나고 되돌릴 수 있다).
-- **학생·영역·활동·내보내기**
-  - 이미 지워진 항목을 다시 삭제해도 성공으로 응답한다(`delete_*_impl`이 0행을 확인하지 않는다).
-  - 이름 앞뒤 공백·빈 이름을 Rust가 검사하지 않는다(모달의 `trim()` 검사에 의존).
-  - 학생·활동이 없어도 빈 엑셀을 내보내고 성공으로 표시한다(`ExportSection.vue`).
-  - 학생 배정 모달에 엑셀을 넣으면 화면의 선택이 파일 내용으로 통째로 바뀐다. 재조회만 실패해도 "파일 파싱 오류"로 표시된다(`AreaStudentModal.vue`).
-- **상태·화면**
-  - 업데이트 확인이 실패해도 이전 `PendingUpdate`를 비우지 않는다(화면의 `installReady = false`가 막고 있어 지금은 영향 없음).
-  - 저장 실패한 셀이 빠른 교체 뒤 화면에서 예전 내용으로 보인다(`RecordSection.vue` `reloadGrid`).
-  - 유사도 화면의 두 조회가 모두 실패하면 오류가 하나만 남는다.
-  - 모달이 겹치면 Esc가 아래 모달을 닫는다(`useEscapeKey`). 지금 실제로 겹치는 경로는 없다.
-  - 일부 스토어 조회(`synonymStore.fetchRecords`, `recentStore.refreshExistence`)에 요청 차례 번호가 없어 늦은 응답이 덮을 수 있다. `recentStore.record`는 저장 실패 시 목록을 되돌리지 않는다.
-  - `record.js`의 `previewImportRecords`·`bulkImportRecords`가 기록 화면 전용 `loading`·`error`를 쓴다.
-- **DB·암호화**
-  - 열기·새로 만들기에서 `DbState`와 `DbPathState`를 따로 잠근다(앞서 패닉으로 락이 오염됐을 때만 어긋난다).
-  - 손상된 암호문 한 행 때문에 스냅샷·히스토리 목록 전체가 실패한다.
-  - Windows 경로가 260자를 넘으면 `VACUUM INTO` 백업이 실패할 수 있다(작업이 막힐 뿐 데이터는 안전).
+## 감사 보류 항목
+감사에서 나왔지만 지금은 고치지 않기로 한 항목은 `docs/audit/deferred.md`에 있다. 감사 전에 읽고, 거기 있는 것은 다시 보고하지 말 것.
+새로 나왔는데 고치지 않은 항목도 반드시 그 문서에 올린다(이 파일에 적지 않는다).
 
 ## PROHIBITED
 - Silent failures
