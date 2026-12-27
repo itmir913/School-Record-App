@@ -21,6 +21,7 @@ import SimilaritySection from '../sections/SimilaritySection.vue'
 import SnapshotSection from '../sections/SnapshotSection.vue'
 import SettingsSection from '../sections/SettingsSection.vue'
 import UpdateSection from '../sections/UpdateSection.vue'
+import QuickStartSection from '../sections/QuickStartSection.vue'
 
 const project = useProjectStore()
 const config = useConfigStore()
@@ -33,6 +34,7 @@ const sectionKey = ref(0)
 
 const sectionMap = {
   overview: OverviewSection,
+  quickstart: QuickStartSection,
   area: AreaSection,
   activity: ActivitySection,
   student: StudentSection,
@@ -49,7 +51,7 @@ const sectionMap = {
 }
 
 // 컴포넌트 이름(<script setup>은 파일 이름)으로 고른다.
-const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection']
+const KEEP_ALIVE = ['StudentSection', 'SimilaritySection', 'InspectSection', 'ReplaceSection', 'ChecklistSection', 'QuickStartSection']
 
 const currentSection = computed(() => sectionMap[activeSection.value])
 
