@@ -1,6 +1,6 @@
 # 계획: 빠른 시작 (나이스 엑셀로 영역·학생 배정·기록을 한 번에)
 
-상태: **계획 (구현 전) — 개정 4.2 (2026-12-27)**. 개정 3.1의 원스톱 마법사를 소유자 지시로 단순화했다(개정 4),
+상태: **구현 (2026-12-27, 브랜치 feat/quick-start-mockup) — 계획 개정 4.2**. 소유자 실물 확인과 구현 감사 전이다. 개정 3.1의 원스톱 마법사를 소유자 지시로 단순화했다(개정 4),
 개정 4 Opus 감사의 지적을 반영했다(4.1), 4.1 재감사(조건부 승인, 재감사 불요)의 지적을 반영했다(4.2). 기능 이름은 미정이며 지금은 "빠른 시작"으로 부른다.
 
 ## 목적
@@ -140,11 +140,11 @@
   { students: [StudentInput],                          // 등록·이름 갱신 대상(중복 제거, 이름 있는 것만)
     activities: [{ key, existingId? | newName? }],     // 둘 중 하나. 파일 둘이 같은 새 활동이면 하나
     areas: [{ name, byteLimit, activityKey, students: [학년·반·번호] }],   // 이름 없는 기존 학생도 배정에 들어간다
-    records: [ImportRecordInput + activityKey],        // 합친 목록 중 신규·변경만
-    names: [ImportStudentName] }
+    records: [{ 학년·반·번호, activity_key, content, rows }] }   // 합친 목록 중 신규·변경만
   ```
   새 활동 이름은 모든 파일을 통틀어 `activityNameKey`로 묶고 처음 나온 표기 하나로 정하며, 그 활동을 가리키는 기록의
   `activity_name`에도 같은 표기를 써 넣는다(미리보기와 적용이 같은 기준으로 판정하도록).
+  이름 목록(`names`)은 받지 않는다 — 학생은 2단계에서 이미 등록·갱신되므로 기록 쓰기에 이름이 필요 없다(구현 때 확정).
 - 처음에 입력과 관계없이 **`resolve_data_key`**를 부른다(`ensure_migrated` 포함). 잠긴 상태에서 평문을 쓰지 않는다.
 - **한 트랜잭션**(`with_transaction` 한 번) 순서:
   1. 검증(쓰기 전, 방어용): 영역 이름(trim, 빈 값, 목록 안 같은 글자), 활동 key 참조, `validate_student_identity`,

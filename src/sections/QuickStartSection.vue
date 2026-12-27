@@ -1,94 +1,249 @@
 <script setup>
-// 목업 — 빠른 시작(이름 미정): 나이스 엑셀 파일 하나 = 영역 하나 + 활동 하나.
+// 빠른 시작: 나이스 엑셀 파일 하나 = 영역 하나 + 활동 하나(docs/plans/quick-start.md).
 // 파일의 학생을 등록·배정하고, 내용이 있는 기록만 가져온다(빈 칸은 건너뛴다).
-// 데이터는 고정된 예시이며 저장·파일 읽기는 하지 않는다.
-// 구현 때: 파일 놓는 칸은 ImportSection과 같은 모양이므로 공용 클래스로 뺀다.
-import {computed, ref} from 'vue'
+// 판정과 집계는 services/quickStart.ts, invoke는 stores/quickStart.js. 여기는 표시와 상태만 둔다.
+// 초안은 이 화면의 지역 상태에만 둔다 — 다른 파일을 열면 WorkspaceView가 언마운트되어 사라진다.
+import {computed, onActivated, ref, watch} from 'vue'
 import {AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, X} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
+import {useSheetFile} from '../composables/useSheetFile'
+import {useQuickStartStore} from '../stores/quickStart'
+import {useStudentStore} from '../stores/student'
+import {useAreaStore} from '../stores/area'
+import {useActivityStore} from '../stores/activity'
+import {describePreviewError} from '../services/importPreview'
+import {
+  buildPlan, buildQuickStartInput, defaultAreaName, defaultByteLimit, parseNeisFile, sameFile,
+} from '../services/quickStart'
+
+const quickStartStore = useQuickStartStore()
+const studentStore = useStudentStore()
+const areaStore = useAreaStore()
+const activityStore = useActivityStore()
 
 const step = ref(1)
 
-// ── 예시 데이터 ───────────────────────────────────────────────
-const EXISTING_AREAS = ['자율·자치활동', '수학 2학년 3반']
-// 기록 분류는 가져오기 화면과 같다: 신규·변경·동일. 바이트 초과는 분류가 아니라 겹치는 표시다.
-const files = ref([
-  {key: 'f1', file: '2학년_인공지능기초_세특.xlsx', form: '과목별 세부능력 및 특기사항',
-    area: '인공지능 기초', bytes: 1500, activity: '인공지능 기초', activityExists: false,
-    classes: '2학년 1반 8명, 2학년 2반 8명', assigned: 16, newStudents: 4,
-    renamed: [{who: '2학년 1반 3번', prev: '박서진', name: '정서준'}],
-    excluded: '41행(이름 없음)',
-    records: {new: 12, changed: 0, same: 0, blank: 4, over: 1},
-    samples: [{who: '2학년 1반 6번 · 윤유나', kind: 'new', bytes: 1532, before: '',
-      after: '머신러닝 분류 모델을 직접 구현하고 데이터 편향이 결과에 미치는 영향을 분석한 보고서를 작성함. (…이하 생략)'}]},
-  {key: 'f2', file: '2학년_확률과통계_세특.xlsx', form: '과목별 세부능력 및 특기사항',
-    area: '확률과 통계', bytes: 1500, activity: '확률과 통계', activityExists: true,
-    classes: '2학년 1반 8명', assigned: 8, newStudents: 0, renamed: [], excluded: '',
-    records: {new: 4, changed: 3, same: 1, blank: 0, over: 0},
-    samples: [
-      {who: '2학년 1반 1번 · 박도윤', kind: 'changed', bytes: 412, before: '조건부확률 단원에서 실생활 사례를 찾아 발표함.',
-        after: '조건부확률 단원에서 의료 검사 사례를 찾아 베이즈 정리로 해석하고 발표함.'},
-    ]},
-  {key: 'f3', file: '2학년_자율자치활동.xlsx', form: '자율·자치활동 특기사항',
-    area: '자율·자치활동', bytes: 1500, activity: '자율·자치활동', activityExists: true,
-    classes: '2학년 1반 8명, 2학년 2반 8명, 2학년 3반 2명', assigned: 18, newStudents: 2,
-    renamed: [{who: '2학년 2반 4번', prev: '윤지후', name: '조하준'}], excluded: '',
-    records: {new: 0, changed: 0, same: 0, blank: 18, over: 0}, samples: []},
-])
-// Step 1에서 읽지 못한 파일. 하나라도 있으면 [다음]이 꺼진다(목록에서 제거해야 한다).
-const badFiles = ref([{key: 'b1', file: '2026_명렬표.xlsx', error: '나이스에서 다운로드 받은 엑셀 파일이 아닙니다.'}])
-// 여러 파일에 같은 학생이 겹치므로 학생 수는 학번으로 중복을 뺀 값이다(예시 값).
-const DISTINCT = {students: 18, newStudents: 6, updated: 2}
+// ── Step 1: 파일 ──────────────────────────────────────────────
+const files = ref([])      // 해석된 파일 + 영역 이름·바이트 초안
+const badFiles = ref([])   // 읽지 못했거나 나이스 양식이 아닌 파일
+const duplicateNames = ref([])
+const fileInputRef = ref(null)
+let nextKey = 1
+
+const {reading, dragging, onDragOver, onDragLeave, onDrop, onFileChange} = useSheetFile({
+  multiple: true,
+  isBusy: () => running.value || refreshing.value,
+  onTable: (table, file) => {
+    if (files.value.some(f => sameFile(f.meta, file))) {
+      duplicateNames.value.push(file.name)
+      return
+    }
+    const r = parseNeisFile(table.rows, table.firstRow)
+    if (r.error !== null) {
+      badFiles.value.push({key: `b${nextKey++}`, fileName: file.name, error: r.error})
+      return
+    }
+    // 원본 행과 File 객체는 보관하지 않는다(KeepAlive 메모리). 같은 파일 판정에 필요한 값만 남긴다.
+    files.value.push({
+      key: `f${nextKey++}`,
+      fileName: file.name,
+      meta: {name: file.name, size: file.size, lastModified: file.lastModified},
+      parsed: r.file,
+      areaName: defaultAreaName(r.file),
+      byteLimit: defaultByteLimit(r.file.form),
+    })
+  },
+  onError: (message, file) => {
+    badFiles.value.push({key: `b${nextKey++}`, fileName: file?.name ?? '', error: message})
+  },
+})
+
+function onPick(e) {
+  duplicateNames.value = []
+  onFileChange(e)
+}
+
+function onDropFiles(e) {
+  duplicateNames.value = []
+  onDrop(e)
+}
+
+function removeFile(key) {
+  files.value = files.value.filter(f => f.key !== key)
+  if (openKey.value === key) openKey.value = ''
+}
+
+function removeBad(key) {
+  badFiles.value = badFiles.value.filter(f => f.key !== key)
+}
+
+const fileSummary = f => {
+  const p = f.parsed
+  const records = !p.form.recordFields ? '기록 칸 없음'
+      : p.records.length > 0 ? `기록 ${p.records.length}건` : '기록 내용 없음'
+  return `${p.form.displayName} · 학생 ${p.students.length}명 · ${records}`
+}
+
+// ── Step 2: 판정과 미리보기 ─────────────────────────────────────
+const preview = ref(null)          // {sig, items}
+const previewError = ref('')
+const loadError = ref('')
+const refreshing = ref(false)
+let refreshSeq = 0
+
+const db = computed(() => ({
+  students: studentStore.students,
+  areas: areaStore.areas,
+  activities: activityStore.activities,
+}))
+
+// 미리보기는 보낸 목록에 대한 결과다. 목록이 바뀌면(파일 제거, 활동 목록 변경) 그 결과는 쓰지 않는다.
+const basePlan = computed(() => buildPlan(files.value, db.value, null))
+const recordsSig = computed(() => JSON.stringify(basePlan.value.previewRecords))
+const plan = computed(() => {
+  const items = preview.value && preview.value.sig === recordsSig.value ? preview.value.items : null
+  return buildPlan(files.value, db.value, items)
+})
+const previewReady = computed(() => !!preview.value && preview.value.sig === recordsSig.value)
+
+/** 목록을 다시 읽고 미리보기를 다시 부른다(Step 2 진입, 화면 복귀, 실행 직전). 성공하면 true. */
+async function refresh() {
+  const seq = ++refreshSeq
+  refreshing.value = true
+  loadError.value = ''
+  previewError.value = ''
+  try {
+    try {
+      await quickStartStore.loadLists()
+    } catch (e) {
+      if (seq === refreshSeq) loadError.value = `목록을 읽지 못했습니다: ${String(e)}`
+      return false
+    }
+    const sig = recordsSig.value
+    const records = basePlan.value.previewRecords
+    try {
+      const r = await quickStartStore.previewQuickStart(records)
+      if (seq !== refreshSeq) return false
+      preview.value = {sig, items: r.items}
+      return true
+    } catch (e) {
+      if (seq === refreshSeq) {
+        preview.value = null
+        previewError.value = describePreviewError(e)
+      }
+      return false
+    }
+  } finally {
+    if (seq === refreshSeq) refreshing.value = false
+  }
+}
+
+// Step 2에서 파일을 빼면 보낼 기록이 바뀐다. 영역 이름·바이트는 미리보기와 무관하다(다시 부르지 않는다).
+watch(recordsSig, () => {
+  if (step.value === 2) refresh()
+})
+
+onActivated(() => {
+  if (step.value === 2) refresh()
+})
+
+const openKey = ref('')
+function toggle(key) { openKey.value = openKey.value === key ? '' : key }
+
 const KIND = {
   new: {label: '신규', cls: 'badge--green'},
   changed: {label: '변경', cls: 'badge--amber'},
+  same: {label: '동일', cls: ''},
 }
+const recordTotal = c => c.counts.new + c.counts.changed + c.counts.same
+const cardOf = key => plan.value.cards.find(c => c.key === key)
 
-const hasRecords = f => f.records.new + f.records.changed + f.records.same > 0
-function conflict(f) {
-  const n = f.area.trim()
-  if (!n) return '영역 이름을 입력해 주세요.'
-  if (EXISTING_AREAS.includes(n)) return `'${n}' 영역이 이미 있습니다. 다른 이름을 입력해 주세요.`
-  if (files.value.filter(x => x.area.trim() === n).length > 1) return '선택한 파일끼리 영역 이름이 같습니다. 다른 이름을 입력해 주세요.'
-  if (!Number.isInteger(f.bytes) || f.bytes < 1) return '바이트 수 제한을 1 이상의 정수로 입력해 주세요.'
-  return ''
-}
-const blockers = computed(() => files.value.filter(conflict).length)
-const totals = computed(() => {
-  // 새 활동은 이름으로 묶어 센다(파일 둘이 같은 새 활동이면 1). 실제 구현은 activityNameKey로 묶는다.
-  const t = {areas: files.value.length, newAct: new Set(files.value.filter(f => !f.activityExists).map(f => f.activity)).size, saved: 0}
-  for (const f of files.value) {
-    t.saved += f.records.new + f.records.changed
+// ── Step 3: 실행 ──────────────────────────────────────────────
+const running = ref(false)
+const runError = ref('')
+const result = ref(null)
+const refreshWarning = ref('')
+
+async function runImport() {
+  runError.value = ''
+  running.value = true
+  try {
+    // 실행 직전에 목록과 미리보기를 다시 본다(다른 화면에서 영역·활동이 바뀌었을 수 있다).
+    if (!(await refresh())) return
+    if (plan.value.blockers > 0) {
+      runError.value = '그사이 바뀐 내용이 있어 고쳐야 하는 파일이 생겼습니다. 빨간 표시를 확인하세요.'
+      return
+    }
+    const input = buildQuickStartInput(plan.value, files.value, preview.value.items)
+    const r = await quickStartStore.runQuickStart(input)
+    result.value = r.result
+    refreshWarning.value = r.refreshError ? `가져오기는 끝났지만 목록을 새로 읽지 못했습니다: ${r.refreshError}` : ''
+    // 성공하면 초안을 비운다.
+    files.value = []
+    badFiles.value = []
+    preview.value = null
+    step.value = 3
+  } catch (e) {
+    runError.value = '가져오기 실패: ' + String(e?.message ?? e)
+  } finally {
+    running.value = false
   }
-  return t
+}
+
+const doneItems = computed(() => {
+  const r = result.value
+  if (!r) return []
+  return [
+    {label: '영역 생성', n: r.area_ids.length},
+    {label: '활동 생성', n: r.activities_created},
+    {label: '학생 신규 생성', n: r.students_created},
+    {label: '학생 업데이트', n: r.students_updated},
+    {label: '배정한 학생', n: r.students_assigned},
+    {label: '기록 저장', n: r.records_saved},
+  ].filter(x => x.n > 0)
 })
-const doneItems = computed(() => [
-  {label: '영역 생성', n: totals.value.areas},
-  {label: '활동 생성', n: totals.value.newAct},
-  {label: '학생 신규 생성', n: DISTINCT.newStudents},
-  {label: '학생 업데이트', n: DISTINCT.updated},
-  {label: '배정한 학생', n: DISTINCT.students},
-  {label: '기록 저장', n: totals.value.saved},
-].filter(x => x.n > 0))
 
-const openKey = ref('')
-function toggle(f) { openKey.value = openKey.value === f.key ? '' : f.key }
-function removeFile(key) { files.value = files.value.filter(f => f.key !== key) }
+function startOver() {
+  files.value = []
+  badFiles.value = []
+  duplicateNames.value = []
+  preview.value = null
+  result.value = null
+  runError.value = ''
+  refreshWarning.value = ''
+  openKey.value = ''
+  step.value = 1
+}
 
-const canGoNext = computed(() => files.value.length > 0
-    && (step.value !== 1 || badFiles.value.length === 0)
-    && (step.value !== 2 || blockers.value === 0))
-function removeBad(key) { badFiles.value = badFiles.value.filter(f => f.key !== key) }
-function goPrev() { if (step.value > 1) step.value-- }
-function goNext() { if (step.value < 3) step.value++ }
+// ── 마법사 ────────────────────────────────────────────────────
+const canGoNext = computed(() => {
+  if (step.value === 1) return files.value.length > 0 && badFiles.value.length === 0 && !reading.value
+  if (step.value === 2) return previewReady.value && plan.value.blockers === 0 && !refreshing.value && !running.value
+  return false
+})
+
+function goPrev() {
+  if (step.value === 2 && !running.value) step.value = 1
+}
+
+async function goNext() {
+  if (!canGoNext.value) return
+  if (step.value === 1) {
+    step.value = 2
+    openKey.value = ''
+    await refresh()
+  } else if (step.value === 2) {
+    await runImport()
+  }
+}
 </script>
 
 <template>
   <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
-        <h2 class="page-title flex items-center gap-2">빠른 시작 <span class="badge badge--amber">목업</span></h2>
-        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 합니다. 예시 데이터만 보여 주며 아무것도 저장하지 않습니다.</p>
+        <h2 class="page-title">빠른 시작</h2>
+        <p class="page-desc">나이스에서 다운로드 받은 엑셀 파일로 영역을 만들고, 학생 배정과 기록 가져오기까지 한 번에 합니다.</p>
       </div>
     </div>
 
@@ -96,7 +251,7 @@ function goNext() { if (step.value < 3) step.value++ }
         :stepCount="3"
         :currentStep="step"
         :canGoNext="canGoNext"
-        :isNavigating="false"
+        :isNavigating="running || refreshing"
         :showFooter="step < 3"
         @prev="goPrev"
         @next="goNext"
@@ -106,35 +261,49 @@ function goNext() { if (step.value < 3) step.value++ }
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 가져올 파일 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">나이스에서 다운로드 받은 엑셀 파일을 선택하거나 드래그하세요. 여러 파일을 한 번에 선택할 수 있으며, 파일 하나마다 영역과 활동이 하나씩 만들어집니다. 기록 내용이 없는 파일도 가져올 수 있습니다.</p>
 
-        <!-- 가져오기 Step 1과 같은 놓는 칸(구현 때 공용 클래스로 뺀다) -->
+        <input ref="fileInputRef" type="file" accept=".xlsx,.xls" multiple class="hidden" tabindex="-1" aria-hidden="true" @change="onPick"/>
+
+        <!-- 가져오기 Step 1과 같은 놓는 칸 -->
         <button
             type="button"
-            class="w-full bg-transparent border border-dashed border-line-2 hover:border-blue rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2"
+            class="w-full bg-transparent border rounded-card py-12 px-6 text-center cursor-pointer transition-[border-color,background-color] duration-200 flex flex-col items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="reading || running"
+            :class="dragging ? ['border-dashed','border-blue'] : ['border-dashed','border-line-2','hover:border-blue']"
+            @dragover="onDragOver"
+            @dragleave="onDragLeave"
+            @drop="onDropFiles"
+            @click="fileInputRef.click()"
         >
           <FileSpreadsheet :size="40" class="text-ink-5"/>
-          <span class="text-base text-ink-5">파일을 여기에 드래그하거나 클릭하여 선택</span>
+          <span class="text-base text-ink-5">{{ reading ? '파일을 읽는 중...' : '파일을 여기에 드래그하거나 클릭하여 선택' }}</span>
           <span class="text-base text-ink-4">나이스 엑셀(XLSX) 지원</span>
         </button>
 
-        <p class="text-base text-ink-5 m-0 mt-6 mb-3">선택한 파일 {{ files.length + badFiles.length }}개</p>
-        <ul class="list-none m-0 p-0 border border-line rounded-btn overflow-hidden">
-          <li v-for="f in badFiles" :key="f.key" data-bad class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 bg-red/[7%]">
-            <AlertTriangle :size="16" class="text-red shrink-0"/>
-            <div class="flex flex-col min-w-0 flex-1">
-              <span class="text-base text-ink-2 truncate">{{ f.file }}</span>
-              <span class="text-base text-red">{{ f.error }} 목록에서 제거해 주세요.</span>
-            </div>
-            <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeBad(f.key)"><X :size="16"/></button>
-          </li>
-          <li v-for="f in files" :key="f.key" class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0">
-            <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
-            <div class="flex flex-col min-w-0 flex-1">
-              <span class="text-base text-ink-2 truncate">{{ f.file }}</span>
-              <span class="text-base text-ink-5 truncate">{{ f.form }} · 학생 {{ f.assigned }}명 · {{ hasRecords(f) ? `기록 ${f.records.new + f.records.changed + f.records.same}건` : '기록 내용 없음' }}</span>
-            </div>
-            <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeFile(f.key)"><X :size="16"/></button>
-          </li>
-        </ul>
+        <p v-if="duplicateNames.length" class="flex items-center gap-2 text-base text-amber m-0 mt-3">
+          <AlertTriangle :size="16" class="shrink-0"/>이미 선택한 파일입니다: {{ duplicateNames.join(', ') }}
+        </p>
+
+        <template v-if="files.length + badFiles.length > 0">
+          <p class="text-base text-ink-5 m-0 mt-6 mb-3">선택한 파일 {{ files.length + badFiles.length }}개</p>
+          <ul class="list-none m-0 p-0 border border-line rounded-btn overflow-hidden">
+            <li v-for="f in badFiles" :key="f.key" data-bad class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 bg-red/[7%]">
+              <AlertTriangle :size="16" class="text-red shrink-0"/>
+              <div class="flex flex-col min-w-0 flex-1">
+                <span class="text-base text-ink-2 truncate">{{ f.fileName }}</span>
+                <span class="text-base text-red">{{ f.error }} 목록에서 제거해 주세요.</span>
+              </div>
+              <button type="button" class="btn-icon" :aria-label="`${f.fileName} 목록에서 제거`" @click="removeBad(f.key)"><X :size="16"/></button>
+            </li>
+            <li v-for="f in files" :key="f.key" class="flex items-center gap-3 py-3 px-4 border-b border-line-soft last:border-b-0">
+              <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
+              <div class="flex flex-col min-w-0 flex-1">
+                <span class="text-base text-ink-2 truncate">{{ f.fileName }}</span>
+                <span class="text-base text-ink-5 truncate">{{ fileSummary(f) }}</span>
+              </div>
+              <button type="button" class="btn-icon" :aria-label="`${f.fileName} 목록에서 제거`" @click="removeFile(f.key)"><X :size="16"/></button>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <!-- ── Step 2. 변경사항 확인 ───────────────────────── -->
@@ -142,119 +311,137 @@ function goNext() { if (step.value < 3) step.value++ }
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 변경사항 확인</h3>
         <p class="text-base text-ink-4 m-0 mb-6">기존 데이터와 비교하여 만들어질 영역과 변경될 기록을 확인하세요. 영역 이름과 바이트 수 제한은 여기서 바꿀 수 있습니다.</p>
 
+        <p v-if="loadError" role="alert" class="msg-error m-0 mb-6">{{ loadError }}</p>
+        <p v-if="previewError" role="alert" class="msg-error m-0 mb-6">{{ previewError }}</p>
+        <p v-if="runError" role="alert" class="msg-error m-0 mb-6">{{ runError }}</p>
+
         <!-- 요약: 가져오기 Step 6·내보내기 Step 3과 같은 상세 표 -->
         <div class="border border-line rounded-btn overflow-hidden mb-6">
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
             <span class="text-base text-ink-5">새로 만들 영역</span>
-            <span class="text-base text-ink-2">{{ totals.areas }}개</span>
+            <span class="text-base text-ink-2">{{ plan.totals.areas }}개</span>
           </div>
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
             <span class="text-base text-ink-5">새로 만들 활동</span>
-            <span class="text-base text-ink-2">{{ totals.newAct }}개</span>
+            <span class="text-base text-ink-2">{{ plan.totals.newActivities }}개</span>
           </div>
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
             <span class="text-base text-ink-5">배정할 학생</span>
-            <span class="text-base text-ink-2">{{ DISTINCT.students }}명(신규 {{ DISTINCT.newStudents }}명)</span>
+            <span class="text-base text-ink-2">{{ plan.totals.students }}명(신규 {{ plan.totals.newStudents }}명)</span>
           </div>
           <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
             <span class="text-base text-ink-5">가져올 기록</span>
-            <span class="text-base text-ink-2">{{ totals.saved }}건</span>
+            <span class="text-base text-ink-2">{{ previewReady ? `${plan.totals.records}건` : refreshing ? '확인하는 중...' : '-' }}</span>
           </div>
         </div>
 
-        <p v-if="blockers" role="alert" class="msg-error m-0 mb-6">고쳐야 하는 파일이 {{ blockers }}개 있습니다. 빨간 표시를 확인하세요.</p>
+        <p v-if="plan.blockers" role="alert" class="msg-error m-0 mb-6">고쳐야 하는 파일이 {{ plan.blockers }}개 있습니다. 빨간 표시를 확인하세요.</p>
+
+        <p v-if="files.length === 0" class="text-base text-ink-5 m-0">선택한 파일이 없습니다. [이전]을 눌러 파일을 선택하세요.</p>
 
         <div class="flex flex-col gap-3">
-          <article v-for="f in files" :key="f.key" class="border rounded-btn overflow-hidden" :class="conflict(f) ? 'border-red-edge' : 'border-line'">
-            <div class="flex items-center gap-3 py-3 px-4 border-b border-line bg-surface">
-              <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
-              <span class="text-base text-ink-2 font-semibold truncate flex-1">{{ f.file }}</span>
-              <button v-if="f.samples.length" type="button" class="btn-secondary" :aria-expanded="openKey === f.key" @click="toggle(f)">
-                {{ openKey === f.key ? '접기' : '확인할 항목 보기' }}
-                <ChevronUp v-if="openKey === f.key" :size="16"/><ChevronDown v-else :size="16"/>
-              </button>
-              <button type="button" class="btn-icon" :aria-label="`${f.file} 목록에서 제거`" @click="removeFile(f.key)"><X :size="16"/></button>
-            </div>
+          <article v-for="f in files" :key="f.key" class="border rounded-btn overflow-hidden"
+                   :class="cardOf(f.key).areaError || cardOf(f.key).errors.length ? 'border-red-edge' : 'border-line'">
+            <template v-for="c in [cardOf(f.key)]" :key="c.key">
+              <div class="flex items-center gap-3 py-3 px-4 border-b border-line bg-surface">
+                <FileSpreadsheet :size="16" class="text-ink-5 shrink-0"/>
+                <span class="text-base text-ink-2 font-semibold truncate flex-1">{{ f.fileName }}</span>
+                <button v-if="c.samples.length" type="button" class="btn-secondary" :aria-expanded="openKey === f.key" @click="toggle(f.key)">
+                  {{ openKey === f.key ? '접기' : '확인할 항목 보기' }}
+                  <ChevronUp v-if="openKey === f.key" :size="16"/><ChevronDown v-else :size="16"/>
+                </button>
+                <button type="button" class="btn-icon" :aria-label="`${f.fileName} 목록에서 제거`" :disabled="running" @click="removeFile(f.key)"><X :size="16"/></button>
+              </div>
 
-            <!-- 칸은 상세 표와 같은 행: 머리글 140px, py-3 px-4, 가는 구분선 -->
-            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
-              <!-- 입력칸(40px)의 가운데에 맞춘다. 오류 줄이 붙어도 머리글은 입력칸 옆에 머문다. -->
-              <label class="text-base text-ink-5 py-2" :for="`qs-area-${f.key}`">영역</label>
-              <div class="flex flex-col gap-2">
-                <div class="flex items-center gap-3">
-                  <input :id="`qs-area-${f.key}`" v-model="f.area" class="ui-input flex-1">
-                  <label class="text-base text-ink-5 shrink-0" :for="`qs-bytes-${f.key}`">바이트 수 제한</label>
-                  <input :id="`qs-bytes-${f.key}`" v-model.number="f.bytes" type="number" min="1" class="ui-input w-28">
-                </div>
-                <span v-if="conflict(f)" class="flex items-center gap-2 text-base text-red">
-                  <AlertTriangle :size="16" class="shrink-0"/>{{ conflict(f) }}
+              <div v-if="c.errors.length" class="flex flex-col gap-1 py-3 px-4 border-b border-line-soft">
+                <span v-for="(e, i) in c.errors" :key="i" class="flex items-start gap-2 text-base text-red">
+                  <AlertTriangle :size="16" class="shrink-0 mt-1"/>{{ e }}
                 </span>
               </div>
-            </div>
 
-            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
-              <span class="text-base text-ink-5">활동</span>
-              <span class="flex items-center gap-2 text-base text-ink-2">
-                <span class="badge" :class="f.activityExists ? 'badge--blue' : 'badge--green'">{{ f.activityExists ? '기존' : '신규' }}</span>{{ f.activity }}
-              </span>
-            </div>
+              <!-- 칸은 상세 표와 같은 행: 머리글 140px, py-3 px-4, 가는 구분선 -->
+              <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+                <!-- 입력칸(40px)의 가운데에 맞춘다. 오류 줄이 붙어도 머리글은 입력칸 옆에 머문다. -->
+                <label class="text-base text-ink-5 py-2" :for="`qs-area-${f.key}`">영역</label>
+                <div class="flex flex-col gap-2">
+                  <div class="flex items-center gap-3">
+                    <input :id="`qs-area-${f.key}`" v-model="f.areaName" class="ui-input flex-1" :disabled="running">
+                    <label class="text-base text-ink-5 shrink-0" :for="`qs-bytes-${f.key}`">바이트 수 제한</label>
+                    <input :id="`qs-bytes-${f.key}`" v-model.number="f.byteLimit" type="number" min="1" step="1" class="ui-input w-28" :disabled="running">
+                  </div>
+                  <span v-if="c.areaError" class="flex items-center gap-2 text-base text-red">
+                    <AlertTriangle :size="16" class="shrink-0"/>{{ c.areaError }}
+                  </span>
+                </div>
+              </div>
 
-            <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
-              <span class="text-base text-ink-5">학생</span>
-              <div class="flex flex-col gap-1 text-base text-ink-2">
-                <span><span class="font-semibold">{{ f.assigned }}명 배정</span> · {{ f.classes }}<template v-if="f.newStudents"> · 신규 학생 {{ f.newStudents }}명</template></span>
-                <span v-for="r in f.renamed" :key="r.who" class="flex items-center gap-2 text-amber">
-                  <AlertTriangle :size="16" class="shrink-0"/>{{ r.who }} 이름 변경: <span class="line-through">{{ r.prev }}</span> → {{ r.name }}
+              <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+                <span class="text-base text-ink-5">활동</span>
+                <span v-if="c.activityKey" class="flex items-center gap-2 text-base text-ink-2">
+                  <span class="badge" :class="c.activityExistingId !== null ? 'badge--blue' : 'badge--green'">{{ c.activityExistingId !== null ? '기존' : '신규' }}</span>{{ c.activityName }}
+                </span>
+                <span v-else class="text-base text-ink-5">-</span>
+              </div>
+
+              <div class="grid gap-3 py-3 px-4 border-b border-line-soft grid-detail-140">
+                <span class="text-base text-ink-5">학생</span>
+                <div class="flex flex-col gap-1 text-base text-ink-2">
+                  <span><span class="font-semibold">{{ c.students.length }}명 배정</span><template v-if="c.classes"> · {{ c.classes }}</template><template v-if="c.newStudents"> · 신규 학생 {{ c.newStudents }}명</template></span>
+                  <span v-for="r in c.renamed" :key="r.who" class="flex items-center gap-2 text-amber">
+                    <AlertTriangle :size="16" class="shrink-0"/>{{ r.who }} 이름 변경: <span class="line-through">{{ r.prev }}</span> → {{ r.name }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+                <span class="text-base text-ink-5">기록</span>
+                <span v-if="!c.hasRecordField" class="text-base text-ink-5">기록 칸이 없는 양식입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
+                <span v-else-if="!previewReady" class="text-base text-ink-5">{{ refreshing ? '확인하는 중...' : '-' }}</span>
+                <span v-else-if="!recordTotal(c)" class="text-base text-ink-5">기록 내용이 없는 파일입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
+                <div v-else class="flex flex-col gap-1">
+                  <div class="flex flex-wrap items-center gap-2 text-base">
+                    <span v-if="c.counts.changed" class="badge badge--amber tabular-nums">변경 {{ c.counts.changed }}건</span>
+                    <span v-if="c.counts.new" class="badge badge--green tabular-nums">신규 {{ c.counts.new }}건</span>
+                    <span v-if="c.counts.same" class="badge tabular-nums">동일 {{ c.counts.same }}건</span>
+                    <span v-if="c.blank" class="text-ink-5">· 빈 칸 {{ c.blank }}건은 건너뜁니다.</span>
+                  </div>
+                  <span v-if="c.over" class="flex items-center gap-2 text-base text-amber">
+                    <AlertTriangle :size="16" class="shrink-0"/>이 중 {{ c.over }}건은 바이트 수 제한({{ f.byteLimit }} B)을 넘습니다. 그대로 가져옵니다.
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="c.excludedText" class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
+                <span class="text-base text-ink-5">제외한 행</span>
+                <span class="flex items-center gap-2 text-base text-amber">
+                  <AlertTriangle :size="16" class="shrink-0"/>{{ c.excludedText }}. 이 행들은 가져오지 않습니다.
                 </span>
               </div>
-            </div>
 
-            <div class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-              <span class="text-base text-ink-5">기록</span>
-              <span v-if="!hasRecords(f)" class="text-base text-ink-5">기록 내용이 없는 파일입니다. 영역과 활동만 만들고 학생을 배정합니다.</span>
-              <div v-else class="flex flex-col gap-1">
-                <div class="flex flex-wrap items-center gap-2 text-base">
-                  <span v-if="f.records.changed" class="badge badge--amber tabular-nums">변경 {{ f.records.changed }}건</span>
-                  <span v-if="f.records.new" class="badge badge--green tabular-nums">신규 {{ f.records.new }}건</span>
-                  <span v-if="f.records.same" class="badge tabular-nums">동일 {{ f.records.same }}건</span>
-                  <span v-if="f.records.blank" class="text-ink-5"><template v-if="f.records.changed + f.records.new + f.records.same">· </template>빈 칸 {{ f.records.blank }}건은 건너뜁니다.</span>
-                </div>
-                <span v-if="f.records.over" class="flex items-center gap-2 text-base text-amber">
-                  <AlertTriangle :size="16" class="shrink-0"/>이 중 {{ f.records.over }}건은 바이트 수 제한({{ f.bytes }} B)을 넘습니다. 그대로 가져옵니다.
-                </span>
-              </div>
-            </div>
-
-            <div v-if="f.excluded" class="grid gap-3 py-3 px-4 border-b border-line-soft last:border-b-0 grid-detail-140">
-              <span class="text-base text-ink-5">제외한 행</span>
-              <span class="flex items-center gap-2 text-base text-amber">
-                <AlertTriangle :size="16" class="shrink-0"/>{{ f.excluded }}. 이 행들은 가져오지 않습니다.
-              </span>
-            </div>
-
-            <!-- 펼친 항목: 가져오기 Step 5와 같은 모양 -->
-            <div v-if="openKey === f.key" class="flex flex-col gap-3 py-3 px-4">
-              <div v-for="r in f.samples" :key="r.who" class="rounded-btn overflow-hidden border border-line bg-surface">
-                <div class="flex items-center gap-3 py-3 px-3 border-b border-line">
-                  <span class="text-base text-ink-2 font-semibold flex-1">{{ r.who }}</span>
-                  <span class="badge" :class="KIND[r.kind].cls">{{ KIND[r.kind].label }}</span>
-                  <span v-if="r.bytes > f.bytes" class="badge badge--amber">바이트 초과</span>
-                  <span class="text-base tabular-nums" :class="r.bytes > f.bytes ? 'text-amber' : 'text-ink-5'">{{ r.bytes }} / {{ f.bytes }} B</span>
-                </div>
-                <div class="grid grid-cols-2">
-                  <div class="py-3 px-3">
-                    <div class="text-base font-semibold text-ink-5 mb-1.5">기존</div>
-                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
-                      <span v-if="!r.before" class="text-ink-5">(없음)</span><template v-else>{{ r.before }}</template>
+              <!-- 펼친 항목: 가져오기 Step 5와 같은 모양 -->
+              <div v-if="openKey === f.key" class="flex flex-col gap-3 py-3 px-4">
+                <div v-for="(r, i) in c.samples" :key="i" class="rounded-btn overflow-hidden border border-line bg-surface">
+                  <div class="flex items-center gap-3 py-3 px-3 border-b border-line">
+                    <span class="text-base text-ink-2 font-semibold flex-1">{{ r.who }}</span>
+                    <span class="badge" :class="KIND[r.kind].cls">{{ KIND[r.kind].label }}</span>
+                    <span v-if="r.bytes > f.byteLimit" class="badge badge--amber">바이트 초과</span>
+                    <span class="text-base tabular-nums" :class="r.bytes > f.byteLimit ? 'text-amber' : 'text-ink-5'">{{ r.bytes }} / {{ f.byteLimit }} B</span>
+                  </div>
+                  <div class="grid grid-cols-2">
+                    <div class="py-3 px-3">
+                      <div class="text-base font-semibold text-ink-5 mb-1.5">기존</div>
+                      <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
+                        <span v-if="!r.before" class="text-ink-5">(없음)</span><template v-else>{{ r.before }}</template>
+                      </div>
+                    </div>
+                    <div class="py-3 px-3 border-l border-line">
+                      <div class="text-base font-semibold text-ink-5 mb-1.5">변경 후</div>
+                      <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">{{ r.after }}</div>
                     </div>
                   </div>
-                  <div class="py-3 px-3 border-l border-line">
-                    <div class="text-base font-semibold text-ink-5 mb-1.5">변경 후</div>
-                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">{{ r.after }}</div>
-                  </div>
                 </div>
               </div>
-            </div>
+            </template>
           </article>
         </div>
 
@@ -271,11 +458,14 @@ function goNext() { if (step.value < 3) step.value++ }
             <span class="text-base text-ink-5">{{ it.label }}</span>
           </div>
         </div>
-        <button type="button" class="btn-secondary mt-2" @click="step = 1">새로 가져오기</button>
+        <p v-if="refreshWarning" role="alert" class="msg-error m-0">{{ refreshWarning }}</p>
+        <button type="button" class="btn-secondary mt-2" @click="startOver">새로 가져오기</button>
       </div>
 
       <template v-if="step === 2" #action>
-        <button type="button" class="btn-primary" :disabled="!canGoNext" @click="goNext"><Download :size="16"/>가져오기 실행</button>
+        <button type="button" class="btn-primary" :disabled="!canGoNext" @click="goNext">
+          <Download :size="16"/>{{ running ? '가져오는 중...' : '가져오기 실행' }}
+        </button>
       </template>
     </WizardLayout>
   </div>

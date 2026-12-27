@@ -116,7 +116,7 @@ const navGroups = [
     items: [
       {id: 'overview', label: '개요', icon: LayoutDashboard},
       {id: 'manual', label: '매뉴얼', icon: BookMarked},
-      {id: 'quickstart', label: '빠른 시작(목업)', icon: Rocket},
+      {id: 'quickstart', label: '빠른 시작', icon: Rocket},
     ],
   },
   {
