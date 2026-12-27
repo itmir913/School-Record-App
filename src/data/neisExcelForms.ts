@@ -38,6 +38,10 @@ export interface NeisExcelForm {
     number: CellSource
     nameHeader: HeaderName
   }
+  /** 기록 없는 양식(출결)의 활동 이름 칸. 기록 양식은 `recordFields.activityNameHeader`를 쓴다(빠른 시작). */
+  activityNameHeader?: HeaderName
+  /** 빠른 시작이 제안할 바이트 수 제한을 가져올 기본 영역 이름(`DEFAULT_AREAS`의 name) */
+  defaultAreaName: string
   /** 기록 양식만. detectableIn에 'recordImport'가 있으면 반드시 있다. */
   recordFields?: {
     /** 이 칸의 값이 활동 이름이다(표기 통일만 하고 글자는 바꾸지 않는다). */
@@ -53,6 +57,7 @@ const PLAIN_STUDENT = {grade: '학년', classNum: '반', number: '번호', nameH
 export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   {
     id: 'subject',
+    defaultAreaName: '과목별세부능력특기사항',
     displayName: '과목별 세부능력 및 특기사항',
     neisMenuPath: ['교과담임', '성적', '성적처리', '과목별세부능력및특기사항', '과목 선택 후 [엑셀내려받기]'],
     detectableIn: ['recordImport', 'studentRoster'],
@@ -71,6 +76,7 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   },
   {
     id: 'autonomy',
+    defaultAreaName: '자율활동',
     displayName: '자율·자치활동 특기사항',
     neisMenuPath: ['학급담임', '학생생활', '창의적체험활동', '자율자치활동(자율활동)관리', '학생부자료기록', '[엑셀내려받기]'],
     detectableIn: ['recordImport', 'studentRoster'],
@@ -80,6 +86,7 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   },
   {
     id: 'career',
+    defaultAreaName: '진로활동',
     displayName: '진로활동 특기사항',
     neisMenuPath: ['학급담임', '학생생활', '창의적체험활동', '진로활동관리', '학생부자료기록', '[엑셀내려받기]'],
     detectableIn: ['recordImport', 'studentRoster'],
@@ -89,6 +96,7 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   },
   {
     id: 'behavior',
+    defaultAreaName: '행동특성및종합의견',
     displayName: '행동특성 및 종합의견',
     neisMenuPath: ['학급담임', '학생생활', '행동특성및종합의견', '학생부자료기록', '학급 조회 후 [엑셀내려받기]'],
     detectableIn: ['recordImport', 'studentRoster'],
@@ -98,6 +106,7 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   },
   {
     id: 'club',
+    defaultAreaName: '동아리활동',
     displayName: '동아리활동 특기사항',
     neisMenuPath: ['동아리담임', '학생생활', '창의적체험활동', '동아리활동관리', '학생부자료기록', '[엑셀내려받기]'],
     detectableIn: ['recordImport', 'studentRoster'],
@@ -110,6 +119,7 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
   },
   {
     id: 'attendance',
+    defaultAreaName: '과목별세부능력특기사항',
     displayName: '과목별 출결현황',
     neisMenuPath: ['교과담임', '학적', '출결현황및통계', '과목별출결현황', '과목 선택 후 [엑셀다운로드]'],
     // 학생 명단 전용. 가져오기에서는 알아보지 않는다(일반 파일로 간다).
@@ -119,5 +129,6 @@ export const NEIS_EXCEL_FORMS: NeisExcelForm[] = [
       '현재 수업시수 기준 충족 여부', '이수기준 충족 여부',
     ],
     student: PLAIN_STUDENT,
+    activityNameHeader: '과목명',
   },
 ]

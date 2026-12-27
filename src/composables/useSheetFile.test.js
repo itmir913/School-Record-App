@@ -122,4 +122,31 @@ describe('useSheetFile', () => {
     expect(s.reading.value).toBe(false)
     expect(bad.s.reading.value).toBe(false)
   })
+
+  it('multiple이면 넣은 파일을 모두 차례로 읽고, 다 읽을 때까지 읽기 표시를 켜 둔다', async () => {
+    const got = []
+    const s = useSheetFile({
+      multiple: true,
+      onTable: (t, f) => { got.push([f.name, t.rows[1][0]]) },
+      onError: (m, f) => { got.push([f.name, 'error']) },
+    })
+    const tick = () => new Promise(r => setTimeout(r, 0))
+    const p = s.readFiles([csvFile('a.csv', 'h\n1'), csvFile('b.txt', ''), csvFile('c.csv', 'h\n3')])
+    expect(s.reading.value).toBe(true)
+    await readers[0].finish()
+    expect(s.reading.value).toBe(true) // 한 파일이 끝나도 내리지 않는다
+    await tick()
+    await readers[1].finish()
+    expect(await p).toBe(true)
+    expect(got).toEqual([['a.csv', '1'], ['b.txt', 'error'], ['c.csv', '3']])
+    expect(s.reading.value).toBe(false)
+    expect(await s.readFiles([])).toBe(false)
+  })
+
+  it('multiple이 아니면 드롭한 첫 파일만 읽는다(기존 화면 동작)', () => {
+    const {s, log} = setup()
+    s.onDrop({preventDefault() {}, dataTransfer: {files: [csvFile('a.csv', 'a\n1'), csvFile('b.csv', 'b\n2')]}})
+    expect(readers).toHaveLength(1)
+    expect(log.starts).toBe(1)
+  })
 })
