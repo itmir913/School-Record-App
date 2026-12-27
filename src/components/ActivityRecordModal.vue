@@ -1,4 +1,5 @@
 <script setup>
+import UiLoading from './ui/UiLoading.vue'
 import {computed, onMounted} from 'vue'
 import BaseModal from './BaseModal.vue'
 import {useActivityStore} from '../stores/activity'
@@ -35,9 +36,7 @@ function isNewGroup(list, idx) {
   >
     <div class="flex-1 overflow-auto">
       <!-- 로딩 -->
-      <div v-if="activityStore.recordsLoading" class="flex items-center justify-center py-20">
-        <p class="text-base text-ink-4 m-0">불러오는 중...</p>
-      </div>
+      <UiLoading v-if="activityStore.recordsLoading" class="py-20"/>
 
       <!-- 에러 -->
       <div v-else-if="activityStore.recordsError"

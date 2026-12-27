@@ -1,4 +1,5 @@
 <script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, onMounted, ref} from 'vue'
 import {Layers, ListPlus, Plus} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
@@ -187,14 +188,12 @@ async function handleStudentSaved(studentIds) {
         </div>
       </div>
 
-      <div class="page-body">
+      <div class="page-body page-body--fill">
         <div v-if="activityLoadError" role="alert" class="msg-error mb-3">{{ activityLoadError }}</div>
         <div v-if="studentModalError" role="alert" class="msg-error mb-3">{{ studentModalError }}</div>
 
         <!-- 로딩 -->
-        <div v-if="areaStore.loading" class="state-box">
-          <p class="text-base text-ink-3 m-0">불러오는 중...</p>
-        </div>
+        <UiLoading v-if="areaStore.loading"/>
 
         <!-- 에러 -->
         <div v-else-if="areaStore.error" class="state-box state-box--error">
@@ -202,7 +201,7 @@ async function handleStudentSaved(studentIds) {
         </div>
 
         <!-- 빈 상태 -->
-        <div v-else-if="areaStore.areas.length === 0" class="flex flex-col items-center justify-center gap-3 py-20 px-10 border border-dashed border-line rounded-modal">
+        <div v-else-if="areaStore.areas.length === 0" class="empty-state">
           <Layers :size="40" class="text-ink-5"/>
           <p class="text-lg font-semibold text-ink-3 m-0">등록된 영역이 없습니다</p>
           <p class="text-base text-ink-4 m-0 mb-2">영역을 추가하여 학생부 구성을 시작하세요.</p>

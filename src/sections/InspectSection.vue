@@ -1,4 +1,5 @@
 ﻿<script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {save} from '@tauri-apps/plugin-dialog'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
@@ -514,10 +515,7 @@ onActivated(() => {
         <div v-if="editError" role="alert" class="msg-error mb-3">{{ editError }}</div>
 
         <!-- 로딩 -->
-        <div v-if="store.loading" class="flex items-center gap-3 py-8 text-ink-5 text-base">
-          <Loader2 :size="22" class="animate-spin"/>
-          불러오는 중...
-        </div>
+        <UiLoading v-if="store.loading"/>
 
         <!-- 에러 -->
         <div v-else-if="store.error" role="alert" class="msg-error">{{ store.error }}</div>

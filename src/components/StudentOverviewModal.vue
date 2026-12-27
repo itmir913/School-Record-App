@@ -1,4 +1,5 @@
 <script setup>
+import UiLoading from './ui/UiLoading.vue'
 /**
  * 학생 한 명의 전체 기록 미리보기(#78). 보기 전용 — 편집은 기록 화면에서 한다.
  *
@@ -137,7 +138,7 @@ function scrollToArea(id) {
              class="px-4 py-3 bg-red/[8%] border border-red-edge rounded-btn">
           <p class="text-base text-red m-0">{{ studentStore.overviewError }}</p>
         </div>
-        <p v-else-if="!studentStore.overview && studentStore.overviewLoading" class="text-base text-ink-4 py-20 text-center m-0">불러오는 중...</p>
+        <UiLoading v-else-if="!studentStore.overview && studentStore.overviewLoading" class="py-20"/>
         <p v-else-if="areas.length === 0 && unassigned.length === 0" class="text-base text-ink-4 py-20 text-center m-0">이 학생의 기록이 없습니다.</p>
 
         <div v-else class="flex flex-col gap-8" :class="{'opacity-60': studentStore.overviewLoading}">

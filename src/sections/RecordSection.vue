@@ -1,4 +1,5 @@
 ﻿<script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
@@ -1003,9 +1004,7 @@ function isNewGroup(students, index) {
       </div>
 
       <!-- 로딩 -->
-      <div v-else-if="recordStore.loading" class="flex items-center justify-center flex-1 min-h-75 p-12">
-        <p class="text-base text-ink-3 m-0 text-center leading-relaxed">불러오는 중...</p>
-      </div>
+      <UiLoading v-else-if="recordStore.loading" class="flex-1 min-h-75"/>
 
       <!-- 에러 -->
       <div v-else-if="loadError" class="flex items-center justify-center flex-1 min-h-75 p-12">

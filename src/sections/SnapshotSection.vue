@@ -1,4 +1,5 @@
 <script setup>
+import UiLoading from '../components/ui/UiLoading.vue'
 import {nextTick, onMounted, ref} from 'vue'
 import {useSnapshotStore} from '../stores/snapshot.js'
 import {RotateCcw} from '@lucide/vue'
@@ -149,7 +150,7 @@ onMounted(loadSnapshots)
         <h3 class="text-lg font-semibold text-ink m-0">저장된 스냅샷</h3>
         <p v-if="restoreDone" class="msg-success m-0" role="status">스냅샷 시점으로 복원했습니다.</p>
 
-        <div v-if="loading" class="state-box">불러오는 중...</div>
+        <UiLoading v-if="loading"/>
         <div v-else-if="loadError" class="state-box">
           <p class="msg-error m-0" role="alert">{{ loadError }}</p>
           <button type="button" class="btn-secondary" @click="loadSnapshots">다시 시도</button>
