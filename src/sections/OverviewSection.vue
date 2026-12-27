@@ -101,7 +101,7 @@ const subjectExamples = [
       </div>
 
       <!-- 워크플로 스텝: 단계마다 해당 영역의 도메인 색조(.hue-*)를 옅게 쓴다 -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 break-keep">
         <div
             v-for="step in steps"
             :key="step.num"
@@ -143,10 +143,12 @@ const subjectExamples = [
           </p>
         </div>
 
-        <!-- Area 박스 다이어그램 -->
+        <!-- Area 박스 다이어그램: 두 예시를 나란히 둔다. 단 수는 화면이 아니라 이 자리의 폭으로 정한다(컨테이너 쿼리). -->
+        <div class="@container">
+        <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-4 break-keep">
         <div v-for="ex in [{ name: '진로활동', acts: exampleActivities }, { name: '인공지능기초', acts: aiActivities }]"
              :key="ex.name"
-             class="card flex flex-col gap-4">
+             class="@container card flex flex-col gap-4">
           <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
           <div class="flex items-center gap-3 -mt-0.5">
             <!-- badge: Area 섹션 라벨 --><span class="badge hue-area hue-chip">Area</span>
@@ -154,11 +156,12 @@ const subjectExamples = [
             <!-- badge: byte 제한 라벨 --><span class="badge ml-auto tabular-nums">최대 1,500 byte</span>
           </div>
 
-          <div class="text-base text-ink-4 pb-3 border-b border-line">
-            아래 Activity들의 기록이 합쳐져 이 영역 하나를 구성합니다.
+          <div class="text-base text-ink-4 pb-3 border-b border-line break-keep">
+            아래 활동(Activity)들의 기록이 하나로 합쳐져 <strong class="text-ink-2 font-semibold">{{ ex.name }}</strong> 영역(Area)을 구성합니다.
           </div>
 
-          <div class="grid gap-3 grid-cards-200">
+          <!-- 활동 칸: 카드 안쪽 폭이 넉넉하면 2열(카드 자신이 컨테이너다) -->
+          <div class="grid gap-3 grid-cols-1 @sm:grid-cols-2">
             <div
                 v-for="act in ex.acts"
                 :key="act.name"
@@ -181,9 +184,12 @@ const subjectExamples = [
             </div>
           </div>
 
-          <div class="text-base text-ink-4 pt-3 border-t border-line leading-relaxed">
-            각 Activity마다 학생별로 기록을 작성하면, 합산 문장이 <strong class="text-ink-2 font-semibold">{{ ex.name }}</strong> 항목으로 완성됩니다.
+          <!-- 카드 높이가 옆 카드에 맞춰 늘어나면 맺음말을 바닥에 붙여 두 카드의 마지막 줄을 맞춘다 -->
+          <div class="mt-auto text-base text-ink-4 pt-3 border-t border-line leading-relaxed break-keep">
+            각 활동(Activity)마다 학생별로 기록을 작성하면, 합산 문장이 <strong class="text-ink-2 font-semibold">{{ ex.name }}</strong> 영역으로 완성됩니다.
           </div>
+        </div>
+        </div>
         </div>
       </div>
 
@@ -216,7 +222,7 @@ const subjectExamples = [
         </div>
 
         <!-- 3열 아니면 1열. 2열 단계를 두지 않는다 — 영역이 셋이라 2열은 한 장만 남는 줄이 생긴다. -->
-        <div class="grid gap-4 grid-cols-1 lg:grid-cols-3">
+        <div class="grid gap-4 grid-cols-1 lg:grid-cols-3 break-keep">
           <div v-for="area in homeroomAreas" :key="area.name"
                class="card flex flex-col gap-3">
             <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
@@ -235,9 +241,10 @@ const subjectExamples = [
         </div>
 
         <div class="text-base text-ink-3 bg-base rounded-btn px-4 py-3 leading-relaxed border border-line">
-          지도교사에게 기재 문장을 <strong class="text-ink-2 font-semibold">엑셀 파일</strong>로 받아 <strong class="text-ink-2 font-semibold">가져오기</strong> 탭에서
-          불러오면 활동별 문장이 자동으로 채워집니다. 영역 바이트를 초과하는 항목은 즉시 표시되므로
-          빠르게 파악하고 조절할 수 있습니다.
+          담임교사가 각 활동의 지도교사에게 학생별 기재 문장을 <strong class="text-ink-2 font-semibold">엑셀 파일</strong>로 받아
+          <strong class="text-ink-2 font-semibold">가져오기</strong> 탭에서 불러오면, 그 문장이 해당 활동의 학생별 칸에 자동으로 입력됩니다.
+          합친 문장이 영역의 바이트 수 제한을 넘는 학생은 생기부 작성 화면에 바로 표시되므로,
+          어느 학생의 기록을 줄여야 하는지 빠르게 파악하고 조절할 수 있습니다.
         </div>
       </div>
 
@@ -269,7 +276,7 @@ const subjectExamples = [
         </div>
 
         <!-- 예시는 2열, 폭이 좁으면 1열 -->
-        <div class="grid gap-4 grid-duo-card">
+        <div class="grid gap-4 grid-duo-card break-keep">
         <div v-for="ex in subjectExamples" :key="ex.name" class="card flex flex-col gap-3">
           <!-- 배지가 제목 줄 가운데에 놓여 위로 2px 내려앉는다 — 당겨 카드 여백(p-6)과 맞춘다(실측) -->
           <div class="flex items-center gap-2 -mt-0.5">
@@ -292,8 +299,9 @@ const subjectExamples = [
         </div>
 
         <div class="text-base text-ink-3 bg-base rounded-btn px-4 py-3 leading-relaxed border border-line">
-          과목별로 프로젝트를 따로 만들거나, 한 프로젝트 안에 여러 과목을 영역으로 묶어 관리할 수 있습니다.
-          학생 수가 많을수록 격자형 입력 화면이 큰 도움이 됩니다.
+          담당 과목마다 생기부 파일을 따로 만들어도 되고, 생기부 파일 하나에 여러 과목을 각각 영역으로 추가해 함께 관리해도 됩니다.
+          학기 초에는 나이스에서 다운로드 받은 과목별 세특 엑셀을 <strong class="text-ink-2 font-semibold">빠른 시작</strong>으로 가져오면 과목마다 영역과 학생 배정이 바로 준비됩니다.
+          맡은 학생이 많을수록, 학생과 활동을 한 화면에서 보며 입력하는 격자형 생기부 작성 화면이 큰 도움이 됩니다.
         </div>
       </div>
 

@@ -567,7 +567,7 @@ function resetAfterFileStep() {
             나이스에서 다운로드 받은 엑셀 파일을 선택하면 양식을 인식하고 열 단위(B타입)로 바꿔 가져옵니다.
           </NeisFileCard>
 
-          <div class="grid gap-4 grid-duo-card">
+          <div class="grid gap-4 grid-duo-card break-keep">
             <!-- A 타입 (예시용, 클릭 불가) -->
             <div class="border border-line rounded-card p-5 cursor-default">
               <div class="flex items-center gap-3 mb-3">
@@ -704,7 +704,7 @@ function resetAfterFileStep() {
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 엑셀 파일 양식 선택</h3>
         <p class="text-base text-ink-4 m-0 mb-6">가져올 엑셀 파일 양식에 맞는 타입을 선택하세요. 잘못된 타입을 선택하면 데이터 오류 또는 항목 누락이 발생할 수 있습니다.</p>
 
-        <div role="radiogroup" aria-label="가져올 파일 형식" class="grid gap-4 grid-duo-card">
+        <div role="radiogroup" aria-label="가져올 파일 형식" class="grid gap-4 grid-duo-card break-keep">
           <!-- A 타입 -->
           <UiChoiceCard v-model="fileType" value="A" name="import-type" :disabled="!!detectedNeisForm">
             <span class="flex items-center gap-3 mb-3">

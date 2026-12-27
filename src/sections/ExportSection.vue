@@ -226,7 +226,7 @@ async function doExport() {
         <p class="text-base text-ink-4 m-0 mb-6">내보낼 엑셀 파일의 유형을 선택하세요.</p>
 
         <h4 id="export-type-title" class="text-base font-semibold text-ink-2 m-0 mb-3">유형</h4>
-        <div role="radiogroup" aria-labelledby="export-type-title" class="grid gap-4 grid-duo-card">
+        <div role="radiogroup" aria-labelledby="export-type-title" class="grid gap-4 grid-duo-card break-keep">
 
           <!-- C 타입 (전 너비, 추천) -->
           <UiChoiceCard

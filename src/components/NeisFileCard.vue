@@ -10,7 +10,7 @@ defineProps({
 </script>
 
 <template>
-  <div class="border border-line rounded-card p-5 cursor-default">
+  <div class="border border-line rounded-card p-5 cursor-default break-keep">
     <div class="flex items-center gap-3 mb-3">
       <!-- badge: 파일 형식 뱃지 --><span class="badge">나이스</span>
       <span class="text-base font-semibold text-ink">나이스에서 다운로드 받은 엑셀</span>

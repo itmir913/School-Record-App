@@ -283,7 +283,7 @@ async function goNext() {
              화살표·아이콘은 두지 않는다 — 번호가 순서를, 번호 옆 제목이 내용을 말한다(소유자 결정).
              아래 양식 카드도 같은 card라 테두리 규칙이 하나다. -->
         <div class="@container">
-        <ol class="list-none m-0 p-0 grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-4 gap-4 items-stretch">
+        <ol class="list-none m-0 p-0 grid grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-4 gap-4 items-stretch break-keep">
           <li class="card flex flex-col gap-2">
             <div class="flex items-center gap-3">
               <span class="hue-num hue-blue text-base">1</span>
