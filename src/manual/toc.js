@@ -10,6 +10,7 @@ export const PARTS = [
     {file: 'concepts', t: '기본 개념: 영역과 활동'},
   ]},
   {part: '제2부 — 준비하기', chs: [
+    {file: 'quickstart', t: '빠른 시작'},
     {file: 'students', t: '학생 관리'},
     {file: 'areas', t: '영역 구성'},
     {file: 'activities', t: '활동 관리'},
