@@ -3,6 +3,8 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
+import {useUpdateStore} from '../stores/updateStore.js'
+import {Loader2} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {restoreCount} from '../stores/ipc.js'
 import {resetKeepAlive} from '../composables/keepAliveReset'
@@ -29,6 +31,7 @@ import QuickStartSection from '../sections/QuickStartSection.vue'
 const project = useProjectStore()
 const config = useConfigStore()
 const recordStore = useRecordStore()
+const update = useUpdateStore()
 // 스토어는 작업 화면보다 오래 산다. 이전 파일에서 보던 영역을 넘겨받지 않는다.
 useAreaStore().forgetLastArea()
 const collapsed = ref(false)
@@ -65,7 +68,7 @@ const currentSection = computed(() => sectionMap[activeSection.value])
 async function go(section) {
   if (section === activeSection.value) return
   // 이미 떠나는 중(닫기 ✕, 앞선 메뉴 이동)이면 무시한다.
-  if (project.leaving) return
+  if (project.leaving || update.installing) return
   if (activeSection.value !== 'record') {
     activeSection.value = section
     return
@@ -102,10 +105,19 @@ onMounted(async () => {
       @error="project.openWarnings.push($event)"
   >
     <template #trailing>
-      <AreaPicker v-if="activeSection === 'record'"/>
+      <AreaPicker v-if="activeSection === 'record' && !update.installing"/>
     </template>
   </TitleBar>
-  <div class="flex flex-1 min-h-0 overflow-hidden">
+  <!-- 업데이트를 받고 설치하는 동안은 전부 막는다(inert는 키보드까지). 창 단추(제목 표시줄)는 남는다. -->
+  <div class="relative flex flex-1 min-h-0 overflow-hidden" :inert="update.installing">
+    <div v-if="update.installing" class="install-cover" role="status">
+      <Loader2 :size="32" class="animate-spin"/>
+      <p class="text-lg font-semibold m-0">
+        {{ update.installStatus === 'installing' ? '설치 중…' : '업데이트를 내려받는 중…' }}
+        <span v-if="update.installStatus === 'downloading' && update.downloadPercent !== null" class="tabular-nums">{{ update.downloadPercent }}%</span>
+      </p>
+      <p class="text-base text-ink-4 m-0">끝나면 앱이 다시 시작됩니다. 그동안 다른 작업은 할 수 없습니다.</p>
+    </div>
     <WorkspaceSidebar
         v-model:collapsed="collapsed"
         :active-section="activeSection"

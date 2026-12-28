@@ -21,10 +21,9 @@ import {
 import {useSynonymStore} from '../stores/synonymStore'
 import {useAreaStore} from '../stores/area'
 import {useFileStore} from '../stores/file'
-import {performInspection} from '../services/synonymService'
+import {buildSynonymMatcher, highlightParts, performInspection} from '../services/synonymService'
 import {bufferToBase64} from '../services/spreadsheet'
 import {splitPath} from '../utils/pathLabel'
-import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -53,14 +52,6 @@ async function exportGroups() {
   } catch (e) {
     groupExportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
   }
-}
-
-function buildBeforeText(content, detectedWords) {
-  let result = content
-  for (const word of detectedWords) {
-    result = result.replaceAll(word, '')
-  }
-  return result
 }
 
 // ── Step 1: 그룹 관리 ─────────────────────────────────────────
@@ -193,6 +184,8 @@ const searching = ref(false)
 const searchError = ref('')
 const loadError = ref('')
 const inspectResults = ref([])
+// 결과를 낸 검색 시점의 matcher. 강조 위치는 이것으로 정해 배지와 어긋나지 않게 한다.
+const resultMatcher = ref(null)
 
 /* 기본값은 전체 선택이다 — 점검은 보통 가진 그룹을 다 걸고 돌린다. 다만 사용자가 한 번이라도
    직접 고른 뒤에는 건드리지 않는다. 그러지 않으면 일부러 다 끈 상태가 그룹 목록이 바뀔 때마다
@@ -319,6 +312,7 @@ async function startSearch() {
         store.groups,
         store.records,
     )
+    resultMatcher.value = buildSynonymMatcher(store.groups, selectedGroupIds.value)
     results.commit(at)
     step.value = 4
   } catch (e) {
@@ -846,10 +840,9 @@ onActivated(() => {
                 <div class="flex flex-col gap-2">
                   <div class="cell-content text-ink-2 leading-relaxed break-all">
                     <span class="sr-only">원본 내용: </span>
-                    <DiffView
-                        :before="buildBeforeText(record.content, detectedWords)"
-                        :after="record.content"
-                    />
+                    <span class="whitespace-pre-wrap break-all"><template
+                        v-for="(part, i) in highlightParts(record.content, resultMatcher)" :key="i"
+                    ><mark v-if="part.hit" class="inspect-mark">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
                   </div>
                   <div v-if="detectedWords.length" class="flex flex-wrap items-center gap-1">
                     <span class="sr-only">발견된 유의어: </span>
@@ -919,13 +912,8 @@ onActivated(() => {
 </template>
 
 <style scoped>
-/* DiffView 내부 유의어 하이라이트 — :deep() 필수 */
-.cell-content :deep(.diff-added) {
+.inspect-mark {
   background-color: color-mix(in srgb, var(--c-amber) 30%, transparent);
   color: var(--c-amber);
-}
-
-.cell-content :deep(.diff-removed) {
-  display: none;
 }
 </style>

@@ -65,13 +65,7 @@ onActivated(async () => {
       return
     }
     try {
-      // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
-      const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
       await loadSelection()
-      for (const r of previewRows.value) {
-        const t = edited.get(`${r.studentId}:${r.activityId}`)
-        if (t !== undefined && r.hasContent) r.topic = t
-      }
     } catch {
       // 다시 읽지 못하면 1단계로 돌아가기만 한다. 오류 문구는 띄우지 않는다(2026-12-27 소유자 결정) —
       // 옛 데이터로 내보내는 길은 단계를 되돌리는 것으로 이미 막혔고, 다음 단추를 다시 누르면 그 실패는 1단계에 뜬다.
@@ -156,10 +150,16 @@ async function loadSelection() {
   }
   const ordered = [...byStudent.values()].sort((a, b) =>
       a.student.grade - b.student.grade || a.student.class_num - b.student.class_num || a.student.number - b.student.number)
+  // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
+  const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
   loadedAreas.value = areas
   students.value = ordered.map(e => e.student)
   activityCount.value = activityIds.size
   previewRows.value = ordered.flatMap(e => e.rows)
+  for (const r of previewRows.value) {
+    const t = edited.get(`${r.studentId}:${r.activityId}`)
+    if (t !== undefined && r.hasContent) r.topic = t
+  }
 }
 
 async function goNext() {

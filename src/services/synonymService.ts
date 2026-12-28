@@ -107,6 +107,19 @@ export function matchRanges(text: string, matcher: SynonymMatcher | null): Synon
   return ranges
 }
 
+/** 글을 [조각, 유의어 여부]로 나눈다. 조각을 이으면 원문이다. */
+export function highlightParts(text: string, matcher: SynonymMatcher | null): {text: string, hit: boolean}[] {
+  const parts: {text: string, hit: boolean}[] = []
+  let pos = 0
+  for (const r of matchRanges(text, matcher)) {
+    if (r.start > pos) parts.push({text: text.slice(pos, r.start), hit: false})
+    parts.push({text: text.slice(r.start, r.end), hit: true})
+    pos = r.end
+  }
+  if (pos < text.length) parts.push({text: text.slice(pos), hit: false})
+  return parts
+}
+
 export function performInspection(
   selectedGroupIds: number[],
   groups: SynonymGroupFull[],

@@ -1,7 +1,8 @@
 import {defineStore} from 'pinia'
-import {ref} from 'vue'
+import {ref, computed} from 'vue'
 import {getVersion} from '@tauri-apps/api/app'
 import {Channel, invoke} from './ipc.js'
+import {useRecordStore} from './record.js'
 
 const RELEASES_API = 'https://api.github.com/repos/itmir913/School-Record-App/releases/latest'
 // 다운로드 단추가 여는 주소. GitHub가 항상 최신 릴리즈 페이지로 넘겨 준다(조회 결과와 무관한 고정 주소).
@@ -183,13 +184,21 @@ export const useUpdateStore = defineStore('update', () => {
     }
   }
 
+  /** 내려받기·설치 중. */
+  const installing = computed(() => installStatus.value === 'downloading' || installStatus.value === 'installing')
+  /** 설치를 시작하지 않은 까닭(자동 설치 실패와 다르다). */
+  const installBlocked = ref('')
+
   /**
    * 확인에서 찾은 업데이트를 내려받아 설치한다. 확인 대화상자에서 동의를 받은 뒤에만 부른다.
    * 성공하면 앱이 재시작되어 돌아오지 않는다. 돌아왔다면 실패한 것이다.
    */
   async function installUpdate() {
-    if (!installReady.value || installStatus.value === 'downloading' || installStatus.value === 'installing') return
+    if (!installReady.value || installing.value) return
+    // **기다리기 전에** 켠다. 이 값이 작업 화면의 입력과 이동을 막는다 — 설치는 앱을 저장 가드 없이 끝내므로,
+    // 받는 동안 친 글은 잃는다(#133 E1).
     installStatus.value = 'downloading'
+    installBlocked.value = ''
     installError.value = ''
     downloadPercent.value = null
 
@@ -211,6 +220,13 @@ export const useUpdateStore = defineStore('update', () => {
     }
 
     try {
+      const record = useRecordStore()
+      await record.waitLeavingSave()
+      if (record.pendingSaveError) {
+        installStatus.value = 'idle'
+        installBlocked.value = '저장하지 못한 내용이 있어 설치를 시작하지 않았습니다. 화면 위의 알림을 확인하고 닫은 뒤 다시 눌러 주세요.'
+        return
+      }
       if (stub) {
         for (const p of [0, 35, 70, 100]) {
           onEvent.onmessage(p === 0
@@ -232,6 +248,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   return {
+    installing, installBlocked,
     status, currentVersion, latestVersion, releaseUrl, loadCurrentVersion, checkUpdate, checkSilently,
     installReady, installStatus, installError, downloadPercent, installUpdate,
   }

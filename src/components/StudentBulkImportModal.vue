@@ -129,6 +129,7 @@ async function doImport() {
   if (rows.length === 0 || conflictError.value) return
 
   importing.value = true
+  parseError.value = ''
   try {
     const students = rows.map(r => ({
       grade: r.grade,

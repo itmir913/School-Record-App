@@ -161,6 +161,7 @@ function autoDetectColumns() {
 async function doImport() {
   if (!importable.value) return
   importing.value = true
+  parseError.value = ''
   try {
     importResult.value = await props.commit(mappedRows.value)
     emit('imported')
