@@ -365,6 +365,13 @@ async function exportExcel() {
   }
 }
 
+// 사용자가 직접 돌아가면 지난 내보내기 안내는 비운다(낡음으로 돌려진 때는 남긴다).
+function goBack() {
+  exportError.value = ''
+  exportNotice.value = ''
+  step.value = Math.max(1, step.value - 1)
+}
+
 // 이 화면은 KeepAlive로 남는다(WorkspaceView). 다른 화면에 다녀와도 결과가 그대로이고,
 // 실제로 사라지는 때는 작업 화면을 떠날 때(파일을 닫거나 바꿀 때)뿐이다 — 그때 이전 파일의 결과를 지운다.
 onBeforeUnmount(() => sim.reset())
@@ -386,7 +393,7 @@ onBeforeUnmount(() => sim.reset())
         :isNavigating="false"
         :busy="sim.loading || exporting"
         :showFooter="true"
-        @prev="step = Math.max(1, step - 1)"
+        @prev="goBack"
         @next="step = 2"
     >
       <!-- ─── Step 1: 검증 단위 ─────────────────────── -->
