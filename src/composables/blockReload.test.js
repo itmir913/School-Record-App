@@ -17,8 +17,9 @@ function menuEvent({input = false, selected = false} = {}) {
 describe('blockReload', () => {
   it('새로 고침 키만 고른다', () => {
     for (const e of [key({code: 'F5'}), key({code: 'F5', ctrlKey: true}), key({code: 'KeyR', ctrlKey: true}),
-      key({code: 'KeyR', metaKey: true}), key({key: 'BrowserRefresh'})]) expect(isReloadKey(e)).toBe(true)
-    expect(isReloadKey(key({code: 'KeyR'}))).toBe(false)
+      key({code: 'KeyR', metaKey: true}), key({key: 'BrowserRefresh'}),
+      key({key: 'F5'}), key({key: 'r', ctrlKey: true}), key({key: 'R', ctrlKey: true, code: ''})]) expect(isReloadKey(e)).toBe(true)
+    expect(isReloadKey(key({code: 'KeyR', key: 'r'}))).toBe(false)
     expect(isReloadKey(key({code: 'KeyC', ctrlKey: true}))).toBe(false)
   })
 
