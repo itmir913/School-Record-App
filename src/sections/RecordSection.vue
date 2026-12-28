@@ -193,6 +193,7 @@ const menuGuard = createMenuLeaveGuard({
   showError: (message) => { saveError.value = message },
 })
 recordStore.setMenuLeaveHandler(menuGuard.leave)
+recordStore.setFlushHandler(flushPendingDebounces)
 // 열기 흐름이 끝나지 않았거나(닫는 중 포함) 떠나는 중이면 셀 입력을 받지 않는다. 그 사이 친 글은
 // 파일을 닫은 뒤에 저장이 나가 "DB not open"으로 실패해 잃는다.
 // 영역을 바꾸는 동안(areaStore.switching)도 막는다. 앞선 저장을 기다리는 사이 친 글은 새 영역의 그리드를 읽을 때
@@ -313,6 +314,7 @@ onBeforeRouteLeave(() => menuGuard.running ? false : leaveGuard.leave())
 onBeforeUnmount(() => {
   unmounted = true
   recordStore.setMenuLeaveHandler(null)
+  recordStore.setFlushHandler(null)
   if (unlistenClose) unlistenClose()
   // 언마운트는 동기라 await할 수 없다. flush를 걸어두면 invoke는 이미 발행되므로
   // 컴포넌트가 사라져도 저장은 끝까지 진행된다(섹션 전환에서 확인된 동작).

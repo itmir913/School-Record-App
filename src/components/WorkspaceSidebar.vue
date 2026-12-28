@@ -29,6 +29,7 @@ import {useRouter} from 'vue-router'
 import {WebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {useSnapshotStore} from '../stores/snapshot.js'
+import {useRecordStore} from '../stores/record.js'
 
 const props = defineProps({
   collapsed: Boolean,
@@ -41,6 +42,7 @@ const emit = defineEmits(['update:collapsed', 'select', 'snapshot-error'])
 const router = useRouter()
 const update = useUpdateStore()
 const snapshotStore = useSnapshotStore()
+const recordStore = useRecordStore()
 
 // 빠른 저장: 메모 없이 즉시 스냅샷을 만든다. 결과는 아이콘(성공=초록 체크,
 // 실패=빨간 경고)과 aria-live로 알리고, 실패는 작업 화면 배너에도 띄운다.
@@ -65,6 +67,8 @@ async function quickSave() {
   quickError.value = ''
   quickAnnounce.value = ''
   try {
+    // 방금 친 글이 빠진 스냅샷을 만들지 않는다. 저장하지 못하면 스냅샷도 만들지 않고 알린다.
+    await recordStore.flushScreen()
     await snapshotStore.createSnapshot('')
     quickState.value = 'done'
     quickAnnounce.value = '스냅샷을 저장했습니다'
