@@ -97,3 +97,10 @@
 - 이번에도 정독하지 못한 곳: 유사도 알고리즘 본체, `column_width.rs`·`config.rs`·`update.rs`·`install_dir.rs`·`text.rs`,
   영역·활동·기본 영역·유의어 위치·업데이트·릴리즈 노트 모달 세부, 유의어 그룹 편집 화면, `neisImport.ts`·`spreadsheet.ts` 본문, `useSheetFile`.
 
+## 2026-12-28 KeepAlive·캐시 감사 (#133) 에서 남긴 것
+
+- 가져오기·암호화 끄기 도중 화면을 옮기면 결과·오류 안내가 사라진다(`ImportSection.vue`·`SettingsSection.vue`, 둘 다 KeepAlive 밖).
+- (추측, 미재현) `set_config`가 비동기 명령이라 설정을 빠르게 연달아 바꾸면 저장 순서가 뒤바뀔 수 있다.
+- 유사도의 반복 표현은 범위마다 상한(`similarity.rs` `MAX_PHRASES_PER_SCOPE`)에서 잘리는데 화면에 안내가 없다.
+- 기록 그리드 읽기에 실패하면 같은 영역을 다시 골라도 읽지 않는다(`areaStore.selectArea`가 같은 값은 무시한다).
+- 빠른 시작 완료의 `resetGrid`가 드물게 진행 중인 기록 화면 읽기를 버린다. 없애면 커밋 전 그리드가 편집 가능하게 남으므로 둔다.
