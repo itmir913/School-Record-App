@@ -12,7 +12,9 @@ export function installReloadBlock(target, {blockContextMenu}) {
 }
 
 export function isReloadKey(e) {
-  return e.code === 'F5' || e.key === 'BrowserRefresh' || ((e.ctrlKey || e.metaKey) && e.code === 'KeyR')
+  // 스캔 코드 없이 보내는 입력(일부 원격·매크로 도구)은 code가 비어 있어 key도 본다.
+  if (e.code === 'F5' || e.key === 'F5' || e.key === 'BrowserRefresh') return true
+  return (e.ctrlKey || e.metaKey) && (e.code === 'KeyR' || e.key?.toLowerCase() === 'r')
 }
 
 function onKeydown(e) {
