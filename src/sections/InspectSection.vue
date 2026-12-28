@@ -295,6 +295,7 @@ async function startSearch() {
   searching.value = true
   searchError.value = ''
   staleNotice.value = ''
+  exportError.value = ''
   try {
     // 기록 화면에서 맡긴 저장이 끝난 뒤에 번호를 잡는다.
     await recordStore.waitLeavingSave()
@@ -354,20 +355,22 @@ async function exportToExcel() {
   const defaultPath = `유의어점검결과_${stamp}.xlsx`
 
   exportError.value = ''
-  let filePath
-  try {
-    filePath = await save({
-      defaultPath,
-      filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
-    })
-  } catch (e) {
-    exportError.value = `저장 위치를 고르는 창을 열지 못했습니다: ${String(e)}`
-    return
-  }
-  if (!filePath) return
-
+  // 저장 위치를 고르는 동안에도 결과를 비우지 않는다. 내보낼 목록도 누른 시점의 것이다.
+  const rows = inspectResults.value
   exporting.value = true
   try {
+    let filePath
+    try {
+      filePath = await save({
+        defaultPath,
+        filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
+      })
+    } catch (e) {
+      exportError.value = `저장 위치를 고르는 창을 열지 못했습니다: ${String(e)}`
+      return
+    }
+    if (!filePath) return
+
     const wb = new Workbook()
     const ws = wb.addWorksheet('유의어점검')
 
@@ -385,7 +388,7 @@ async function exportToExcel() {
     ws.getRow(1).font = {bold: true}
     ws.getRow(1).alignment = {horizontal: 'center', vertical: 'middle'}
 
-    for (const {record, detectedWords} of inspectResults.value) {
+    for (const {record, detectedWords} of rows) {
       const row = ws.addRow({
         grade: record.grade,
         class_num: record.class_num,
@@ -405,7 +408,7 @@ async function exportToExcel() {
     exportResult.value = {
       fileName: splitPath(filePath).name,
       filePath,
-      rowCount: inspectResults.value.length,
+      rowCount: rows.length,
     }
     step.value = 5
   } catch (e) {
@@ -757,6 +760,7 @@ onActivated(() => {
         <div class="flex flex-col gap-3">
         <!-- 검색 에러 -->
         <div v-if="staleNotice" role="status" class="msg-error">{{ staleNotice }}</div>
+        <div v-if="exportError" role="alert" class="msg-error">{{ exportError }}</div>
         <div v-if="blockedReason" role="alert" class="msg-error">{{ blockedReason }}</div>
         <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
         <div v-if="searchError" role="alert" class="msg-error">{{ searchError }}</div>

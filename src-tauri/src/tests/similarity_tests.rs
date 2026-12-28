@@ -849,6 +849,18 @@ fn test_sentence_shared_by_more_than_posting_limit_stays_one_group() {
 }
 
 #[test]
+fn test_member_run_is_measured_when_representative_is_not_the_posting_hub() {
+    // 첫 기록만 길면 대표가 다른 기록이 된다. 대표–그룹원의 연속 일치도 실제 값이어야 한다.
+    let mut docs = template_docs(260);
+    let shared = filler("abcdefghij", 8, 7);
+    docs[0] = doc1(&format!("{shared} {}", filler("uvwxyz", 300, 5)));
+    let r = analyze_scope(&docs);
+    for g in &r.groups {
+        assert!(g.members.iter().all(|m| m.run >= 8), "{:?}", g.members.iter().filter(|m| m.run < 8).count());
+    }
+}
+
+#[test]
 fn test_longest_shared_run_is_exact_beyond_slider_range() {
     let w: Vec<String> = filler("abcdefghij", 30, 3).split(' ').map(String::from).collect();
     let d0 = format!("{} {}", w[..12].join(" "), filler("klmnop", 5, 4));

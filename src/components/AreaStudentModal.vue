@@ -178,7 +178,7 @@ const {reading: parsing, dragging, onDragOver, onDragLeave, onDrop, onFileChange
       width="95vw"
       max-width="95vw"
       height="95vh"
-      :busy="submitting"
+      :busy="submitting || parsing"
       @close="emit('close')"
   >
     <!-- ── 리스트 뷰 바디 ─────────────────────────────────── -->

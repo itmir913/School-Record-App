@@ -511,6 +511,18 @@ fn build_groups(
         picked[g].1.push((i, PairScore { overlap, cosine, run }));
     }
 
+    // 후보에 없던 대표–그룹원 쌍(상한을 넘긴 shingle)은 아직 재지 않았다. 화면과 엑셀에 나가는 값이라 여기서 잰다.
+    for (rep, members) in picked.iter_mut() {
+        for (m, s) in members.iter_mut() {
+            if s.run == 0 {
+                let run = longest_common_run(&keys[*rep], &keys[*m]);
+                if run >= FLOOR_RUN {
+                    s.run = run;
+                }
+            }
+        }
+    }
+
     let mut groups: Vec<Group> = picked
         .into_iter()
         .map(|(rep, mut members)| {

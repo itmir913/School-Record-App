@@ -114,8 +114,7 @@ function dropIfStale() {
   selectedGroup.value = 0
   selectedPhrase.value = 0
   compare.value = []
-  exportNotice.value = ''
-  exportError.value = ''
+  // 내보내기 결과 안내는 지우지 않는다. 2단계에서 보여 준다.
   staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
   step.value = 2
 }
@@ -123,6 +122,8 @@ watch(results.isStale, () => { if (active) dropIfStale() })
 
 async function startSearch() {
   staleNotice.value = ''
+  exportError.value = ''
+  exportNotice.value = ''
   // 기록 화면에서 맡긴 저장이 끝난 뒤에 번호를 잡는다.
   await recordStore.waitLeavingSave()
   const at = results.stamp()
@@ -464,6 +465,8 @@ onBeforeUnmount(() => sim.reset())
         </section>
 
         <div v-if="staleNotice" role="status" class="msg-error">{{ staleNotice }}</div>
+        <p v-if="exportError" role="alert" class="msg-error m-0">{{ exportError }}</p>
+        <p v-if="exportNotice" role="status" class="msg-success m-0">{{ exportNotice }}</p>
         <div v-if="sim.error" role="alert" class="msg-error">{{ sim.error }}</div>
 
       </div>
