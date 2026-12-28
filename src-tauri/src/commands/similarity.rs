@@ -54,12 +54,17 @@ pub struct SimPart {
 #[derive(Serialize, Clone, Debug)]
 pub struct SimEntry {
     pub student: SimStudent,
+    /// 이 기록이 모든 상대와 낸 가장 높은 값(화면의 거르기 기준). 반복 표현의 기록은 0이다.
+    pub best_pct: u32,
+    pub best_run: u32,
     pub parts: Vec<SimPart>,
 }
 
 #[derive(Serialize, Clone, Debug)]
 pub struct SimMember {
     pub student: SimStudent,
+    pub best_pct: u32,
+    pub best_run: u32,
     pub parts: Vec<SimPart>,
     pub overlap: u32,
     pub cosine: u32,
@@ -373,12 +378,14 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
         let groups = groups
             .into_iter()
             .map(|g| SimGroup {
-                rep: SimEntry { student: st(g.rep), parts: to_parts(g.rep_parts) },
+                rep: SimEntry { student: st(g.rep), best_pct: g.rep_best.pct, best_run: g.rep_best.run, parts: to_parts(g.rep_parts) },
                 members: g
                     .members
                     .into_iter()
                     .map(|m| SimMember {
                         student: st(m.doc),
+                        best_pct: m.best.pct,
+                        best_run: m.best.run,
                         parts: to_parts(m.parts),
                         overlap: m.overlap,
                         cosine: m.cosine,
@@ -393,7 +400,7 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
             .into_iter()
             .map(|p| SimPhrase {
                 text: p.text,
-                records: p.records.into_iter().map(|(d, parts)| SimEntry { student: st(d), parts: to_parts(parts) }).collect(),
+                records: p.records.into_iter().map(|(d, parts)| SimEntry { student: st(d), best_pct: 0, best_run: 0, parts: to_parts(parts) }).collect(),
                 variants: p
                     .variants
                     .into_iter()

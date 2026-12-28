@@ -184,7 +184,7 @@ export async function loadXlsxRows(buffer: ArrayBuffer): Promise<string[][]> {
     rows = []
     // includeEmpty 없이도 행 번호로 자리를 잡으므로 사이의 빈 행이 빠지지 않는다.
     worksheet.eachRow((row, n) => {
-      rows[n - 1] = (row.values as unknown[]).slice(1).map(cellValue)
+      rows[n - 1] = Array.from((row.values as unknown[]).slice(1), cellValue)
     })
   } catch {
     rows = sheetJsRows(buffer)

@@ -6,7 +6,7 @@ use crate::commands::similarity::{check_similarity_impl, diff_records_impl, load
 use crate::commands::student::create_student_impl;
 use crate::crypto::derive_key;
 use crate::similarity::{
-    analyze_scope, diff_texts, overlap_cosine, prepare, DiffKind, Doc, DocPart, MarkedPart, FLOOR_PCT,
+    analyze_scope, diff_texts, longest_shared_runs, overlap_cosine, prepare, DiffKind, Doc, DocPart, MarkedPart, FLOOR_PCT,
 };
 use rusqlite::Connection;
 use textdistance::{Algorithm, Cosine, Overlap};
@@ -828,4 +828,105 @@ fn test_variant_used_by_two_students_is_not_its_own_row() {
     assert_eq!(texts, vec![s]);
     assert_eq!(r.phrases[0].records.len(), 3);
     assert_eq!(r.phrases[0].variants.iter().map(|(d, _, _)| *d).collect::<Vec<_>>(), vec![3, 4]);
+}
+
+// ── 거르기 기준(#133 F1·F2) ────────────────────────────
+
+/// 같은 8어절 문장에 기록마다 다른 글을 붙인다.
+fn template_docs(n: usize) -> Vec<Doc> {
+    let shared = filler("abcdefghij", 8, 7);
+    (0..n).map(|i| doc1(&format!("{shared} {}", filler("klmnopqrst", 60, 1000 + i as u64)))).collect()
+}
+
+#[test]
+fn test_sentence_shared_by_more_than_posting_limit_stays_one_group() {
+    for n in [201, 250] {
+        let r = analyze_scope(&template_docs(n));
+        assert_eq!(r.groups.len(), 1, "{n}명");
+        assert_eq!(r.groups[0].members.len(), n - 1);
+        assert!(r.groups[0].members.iter().all(|m| m.best.run >= 8));
+    }
+}
+
+#[test]
+fn test_longest_shared_run_is_exact_beyond_slider_range() {
+    let w: Vec<String> = filler("abcdefghij", 30, 3).split(' ').map(String::from).collect();
+    let d0 = format!("{} {}", w[..12].join(" "), filler("klmnop", 5, 4));
+    let full = w.join(" ");
+    let keys: Vec<Vec<u64>> = [d0.as_str(), full.as_str(), full.as_str()]
+        .iter()
+        .map(|t| t.split(' ').map(|s| s.bytes().fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64))).collect())
+        .collect();
+    let best = longest_shared_runs(&keys);
+    assert_eq!(best[1], Some((2, 30)));
+    assert_eq!(best[2], Some((1, 30)));
+    assert_eq!(best[0].unwrap().1, 12);
+}
+
+/// 작은 어휘의 무작위 입력에서 접미사 배열의 값이 전수 계산과 같은지 본다.
+#[test]
+fn test_longest_shared_runs_matches_brute_force() {
+    let brute = |a: &[u64], b: &[u64]| {
+        let mut best = 0;
+        for i in 0..a.len() {
+            for j in 0..b.len() {
+                let len = a[i..].iter().zip(&b[j..]).take_while(|(x, y)| x == y).count();
+                best = best.max(len as u32);
+            }
+        }
+        best
+    };
+    let mut rng = Lcg(11);
+    for _ in 0..500 {
+        let n = 2 + rng.below(6);
+        let keys: Vec<Vec<u64>> =
+            (0..n).map(|_| (0..rng.below(15)).map(|_| rng.below(3) as u64).collect()).collect();
+        let got = longest_shared_runs(&keys);
+        for d in 0..n {
+            let want = (0..n).filter(|&o| o != d).map(|o| brute(&keys[d], &keys[o])).max().unwrap_or(0);
+            assert_eq!(got[d].map_or(0, |b| b.1), want, "{keys:?} {d}");
+            if let Some((p, len)) = got[d] {
+                assert_ne!(p, d);
+                assert_eq!(brute(&keys[d], &keys[p]), len);
+            }
+        }
+    }
+}
+
+/// 비슷한 상대가 있는 기록은 어느 그룹에든 들어 있고, 거르기 값이 모든 상대 중 최고다.
+#[test]
+fn test_every_doc_with_a_neighbor_is_grouped_with_its_best_values() {
+    let mut rng = Lcg(21);
+    let pieces: Vec<String> = (0..6).map(|i| filler("abcdefghij", 5, 60 + i)).collect();
+    for round in 0..60 {
+        let docs: Vec<Doc> = (0..3 + rng.below(10))
+            .map(|i| {
+                let mut t: Vec<String> = (0..rng.below(3)).map(|_| pieces[rng.below(6)].clone()).collect();
+                t.push(filler("klmnopqrst", 1 + rng.below(8), (round * 100 + i) as u64));
+                doc1(&t.join(" "))
+            })
+            .collect();
+        let r = analyze_scope(&docs);
+        let mut shown = std::collections::HashMap::new();
+        for g in &r.groups {
+            shown.insert(g.rep, g.rep_best);
+            for m in &g.members {
+                shown.insert(m.doc, m.best);
+            }
+        }
+        for i in 0..docs.len() {
+            let (mut pct, mut run) = (0, 0);
+            for j in (0..docs.len()).filter(|&j| j != i) {
+                // 둘만 분석하면 그 쌍의 값이 나온다(바닥 아래면 그룹이 없다).
+                if let Some(g) = analyze_scope(&[docs[i].clone(), docs[j].clone()]).groups.first() {
+                    pct = pct.max(g.members[0].overlap.max(g.members[0].cosine));
+                    run = run.max(g.members[0].run);
+                }
+            }
+            if pct >= FLOOR_PCT || run >= 4 {
+                let b = shown.get(&i).unwrap_or_else(|| panic!("{round}: 기록 {i}가 안 보인다"));
+                assert_eq!((b.pct, b.run), (pct, run), "{round}: 기록 {i}");
+            }
+        }
+    }
 }

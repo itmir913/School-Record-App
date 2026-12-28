@@ -1,15 +1,16 @@
 <script setup>
 import UiLoading from '../components/ui/UiLoading.vue'
-import {nextTick, onMounted, ref} from 'vue'
+import {nextTick, onBeforeUnmount, onMounted, ref} from 'vue'
+import {useProjectStore} from '../stores/project.js'
 import {useSnapshotStore} from '../stores/snapshot.js'
 import {GitBranch, RotateCcw} from '@lucide/vue'
 import {formatDate} from '../utils/formatDate'
 import UiInlineEdit from '../components/ui/UiInlineEdit.vue'
 
-// 복원이 끝나면 부모(WorkspaceView)가 다른 화면을 다시 마운트하도록 알린다.
-const emit = defineEmits(['restored'])
-
 const snapshotStore = useSnapshotStore()
+const project = useProjectStore()
+let unmounted = false
+onBeforeUnmount(() => { unmounted = true })
 
 const snapshots = ref([])
 const loading = ref(false)
@@ -104,9 +105,10 @@ async function handleRestore() {
     await snapshotStore.restoreSnapshot(confirmRestoreId.value)
     confirmRestoreId.value = null
     restoreDone.value = true
-    emit('restored')
   } catch (e) {
     restoreError.value = String(e)
+    // 복원 중에 화면을 떠났으면 위 문구를 볼 곳이 없다.
+    if (unmounted) project.openWarnings.push(`스냅샷을 복원하지 못했습니다. ${String(e)}`)
   } finally {
     restoring.value = false
   }

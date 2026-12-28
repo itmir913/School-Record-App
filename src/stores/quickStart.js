@@ -1,5 +1,5 @@
 import {defineStore} from 'pinia'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 import {useStudentStore} from './student'
 import {useAreaStore} from './area'
 import {useActivityStore} from './activity'

@@ -1,6 +1,8 @@
 ﻿<script setup>
 import UiLoading from '../components/ui/UiLoading.vue'
-import {computed, nextTick, onActivated, ref, watch} from 'vue'
+import {computed, nextTick, onActivated, onDeactivated, ref, watch} from 'vue'
+import {useRecordStore} from '../stores/record'
+import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {save} from '@tauri-apps/plugin-dialog'
 import {revealItemInDir} from '@tauri-apps/plugin-opener'
 import {Workbook} from 'exceljs'
@@ -19,10 +21,9 @@ import {
 import {useSynonymStore} from '../stores/synonymStore'
 import {useAreaStore} from '../stores/area'
 import {useFileStore} from '../stores/file'
-import {performInspection} from '../services/synonymService'
+import {buildSynonymMatcher, highlightParts, performInspection} from '../services/synonymService'
 import {bufferToBase64} from '../services/spreadsheet'
 import {splitPath} from '../utils/pathLabel'
-import DiffView from '../components/DiffView.vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -33,6 +34,7 @@ import {exportSynonyms, saveSynonymSample} from '../services/ruleExport'
 const store = useSynonymStore()
 const areaStore = useAreaStore()
 const fileStore = useFileStore()
+const recordStore = useRecordStore()
 
 // ── 단계 ─────────────────────────────────────────────────────
 
@@ -50,14 +52,6 @@ async function exportGroups() {
   } catch (e) {
     groupExportMsg.value = {ok: false, text: `내보내지 못했습니다: ${String(e)}`}
   }
-}
-
-function buildBeforeText(content, detectedWords) {
-  let result = content
-  for (const word of detectedWords) {
-    result = result.replaceAll(word, '')
-  }
-  return result
 }
 
 // ── Step 1: 그룹 관리 ─────────────────────────────────────────
@@ -190,6 +184,8 @@ const searching = ref(false)
 const searchError = ref('')
 const loadError = ref('')
 const inspectResults = ref([])
+// 결과를 낸 검색 시점의 matcher. 강조 위치는 이것으로 정해 배지와 어긋나지 않게 한다.
+const resultMatcher = ref(null)
 
 /* 기본값은 전체 선택이다 — 점검은 보통 가진 그룹을 다 걸고 돌린다. 다만 사용자가 한 번이라도
    직접 고른 뒤에는 건드리지 않는다. 그러지 않으면 일부러 다 끈 상태가 그룹 목록이 바뀔 때마다
@@ -199,17 +195,14 @@ const groupSelectionTouched = ref(false)
 watch(
     () => store.groups.map((g) => g.id).join(','),
     (ids) => {
-      if (groupSelectionTouched.value) {
-        // 직접 고른 선택은 두되, 그사이 지워진 그룹은 뺀다. 남겨 두면 "선택된 그룹 1개 · 단어 0개"로
-        // 점검이 돌아 유의어가 있는 기록에도 "발견되지 않았습니다"가 뜬다.
-        const alive = new Set(ids ? ids.split(',').map(Number) : [])
-        selectedGroupIds.value = selectedGroupIds.value.filter((id) => alive.has(id))
-        return
-      }
+      // 직접 고른 선택은 둔다(지워진 그룹은 아래 useLiveSelection이 뺀다). 읽기 실패·재조회의 빈 목록은 보지 않는다.
+      if (groupSelectionTouched.value || store.loading || store.error) return
       selectedGroupIds.value = ids ? ids.split(',').map(Number) : []
     },
     {immediate: true},
 )
+// 지워진 그룹이 남으면 "선택된 그룹 1개 · 단어 0개"로 점검이 돌아 "발견되지 않았습니다"가 뜬다.
+useLiveSelection(selectedGroupIds, () => store.loading || store.error ? null : store.groups.map((g) => g.id))
 
 function toggleGroup(id) {
   groupSelectionTouched.value = true
@@ -244,6 +237,14 @@ const selectedWordCount = computed(() => {
   return wordSet.size
 })
 
+// 유의어를 읽지 못했거나 고른 단어가 없으면 0건이 "문제없음"으로 보이므로 검색을 막는다.
+const searchBlocked = computed(() => store.loading || !!store.error || selectedWordCount.value === 0)
+const blockedReason = computed(() => {
+  if (store.error) return `유의어 그룹을 불러오지 못했습니다: ${store.error}`
+  if (!store.loading && selectedGroupIds.value.length > 0 && selectedWordCount.value === 0) return '선택한 그룹에 단어가 없습니다.'
+  return ''
+})
+
 // ── Step 3: 범위 선택 ─────────────────────────────────────────
 
 const scopeMode = ref('all')        // 'all' | 'specific'
@@ -252,11 +253,12 @@ const selectedAreaIds = ref([])
 watch(scopeMode, () => {
   selectedAreaIds.value = []
 })
+useLiveSelection(selectedAreaIds, () => areaStore.loading || areaStore.error ? null : areaStore.areas.map((a) => a.id))
 
 // ── 위저드 네비게이션 ─────────────────────────────────────────
 
 const canGoNext = computed(() => {
-  if (step.value === 2) return selectedGroupIds.value.length > 0
+  if (step.value === 2) return !searchBlocked.value
   return true
 })
 
@@ -272,21 +274,46 @@ function goNext() {
 
 // ── 검색 실행 ──────────────────────────────────────────────────
 
+const results = useResultStamp('inspectResults', ['records', 'students', 'areas', 'activities', 'synonyms'])
+const staleNotice = ref('')
+let active = true
+
+// 검증한 뒤 바탕 데이터가 바뀌었으면 결과를 비우고 실행 직전 단계로 돌린다(고른 범위는 남긴다).
+// 내보내는 중과 내보내기 완료 화면은 그대로 둔다.
+function dropIfStale() {
+  if (step.value !== 4 || !results.isStale.value || exporting.value || exportResult.value) return
+  inspectResults.value = []
+  results.clear()
+  staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
+  step.value = 3
+}
+watch(results.isStale, () => { if (active) dropIfStale() })
+
 async function startSearch() {
-  if (selectedGroupIds.value.length === 0) return
+  if (searching.value || searchBlocked.value) return
   if (scopeMode.value === 'specific' && selectedAreaIds.value.length === 0) return
   searching.value = true
   searchError.value = ''
+  staleNotice.value = ''
   try {
+    // 기록 화면에서 맡긴 저장이 끝난 뒤에 번호를 잡는다.
+    await recordStore.waitLeavingSave()
+    const at = results.stamp()
     await store.fetchRecords(
         scopeMode.value === 'all' ? 'all' : 'areas',
         scopeMode.value === 'specific' ? selectedAreaIds.value : [],
     )
+    if (results.changedSince(at)) {
+      staleNotice.value = '검색하는 사이 내용이 바뀌었습니다. 다시 검색하세요.'
+      return
+    }
     inspectResults.value = performInspection(
         selectedGroupIds.value,
         store.groups,
         store.records,
     )
+    resultMatcher.value = buildSynonymMatcher(store.groups, selectedGroupIds.value)
+    results.commit(at)
     step.value = 4
   } catch (e) {
     searchError.value = String(e)
@@ -301,6 +328,7 @@ function backToScope() {
     return
   }
   inspectResults.value = []
+  results.clear()
   exportError.value = ''
   step.value = 3
 }
@@ -379,11 +407,13 @@ async function exportToExcel() {
       filePath,
       rowCount: inspectResults.value.length,
     }
-    step.value++
+    step.value = 5
   } catch (e) {
     exportError.value = `Excel 파일을 저장하지 못했습니다: ${String(e)}`
   } finally {
     exporting.value = false
+    // 저장하는 사이 낡았으면 여기서 비운다(완료 화면은 둔다).
+    dropIfStale()
   }
 }
 
@@ -395,6 +425,8 @@ function resetWizard() {
   inspectResults.value = []
   scopeMode.value = 'all'
   selectedAreaIds.value = []
+  results.clear()
+  staleNotice.value = ''
   searching.value = false
   searchError.value = ''
   exporting.value = false
@@ -404,7 +436,16 @@ function resetWizard() {
 
 // ── 초기화 ────────────────────────────────────────────────────
 
+// 본 오류만 지운다. 떠난 뒤 난 오류는 남아 돌아왔을 때 보인다.
+onDeactivated(() => {
+  active = false
+  searchError.value = ''
+  exportError.value = ''
+})
+
 onActivated(() => {
+  active = true
+  dropIfStale()
   editError.value = ''
   // 지난번 실패 문구가 다시 읽기에 성공한 뒤에도 남지 않게 먼저 비운다.
   loadError.value = ''
@@ -456,6 +497,7 @@ onActivated(() => {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="false"
+        :busy="searching || exporting"
         :showFooter="!exportResult"
         @prev="goPrev"
         @next="goNext"
@@ -664,6 +706,8 @@ onActivated(() => {
           </div>
         </div>
 
+        <div v-if="blockedReason" role="alert" class="msg-error mb-3">{{ blockedReason }}</div>
+
         <div class="text-base text-ink-5 mb-5">
           선택된 그룹: <strong class="font-semibold text-ink-2 tabular-nums">{{ selectedGroupIds.length }}개</strong> &nbsp;|&nbsp;
           중복 제거 단어: <strong class="font-semibold text-ink-2 tabular-nums">{{ selectedWordCount }}개</strong>
@@ -712,6 +756,8 @@ onActivated(() => {
 
         <div class="flex flex-col gap-3">
         <!-- 검색 에러 -->
+        <div v-if="staleNotice" role="status" class="msg-error">{{ staleNotice }}</div>
+        <div v-if="blockedReason" role="alert" class="msg-error">{{ blockedReason }}</div>
         <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
         <div v-if="searchError" role="alert" class="msg-error">{{ searchError }}</div>
         </div>
@@ -794,10 +840,9 @@ onActivated(() => {
                 <div class="flex flex-col gap-2">
                   <div class="cell-content text-ink-2 leading-relaxed break-all">
                     <span class="sr-only">원본 내용: </span>
-                    <DiffView
-                        :before="buildBeforeText(record.content, detectedWords)"
-                        :after="record.content"
-                    />
+                    <span class="whitespace-pre-wrap break-all"><template
+                        v-for="(part, i) in highlightParts(record.content, resultMatcher)" :key="i"
+                    ><mark v-if="part.hit" class="inspect-mark">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
                   </div>
                   <div v-if="detectedWords.length" class="flex flex-wrap items-center gap-1">
                     <span class="sr-only">발견된 유의어: </span>
@@ -845,7 +890,7 @@ onActivated(() => {
         <button
             type="button"
             class="btn-primary"
-            :disabled="searching || (scopeMode === 'specific' && selectedAreaIds.length === 0)"
+            :disabled="searching || searchBlocked || (scopeMode === 'specific' && selectedAreaIds.length === 0)"
             @click="startSearch"
         >
           <Loader2 v-if="searching" :size="16" class="animate-spin"/>
@@ -867,13 +912,8 @@ onActivated(() => {
 </template>
 
 <style scoped>
-/* DiffView 내부 유의어 하이라이트 — :deep() 필수 */
-.cell-content :deep(.diff-added) {
+.inspect-mark {
   background-color: color-mix(in srgb, var(--c-amber) 30%, transparent);
   color: var(--c-amber);
-}
-
-.cell-content :deep(.diff-removed) {
-  display: none;
 }
 </style>

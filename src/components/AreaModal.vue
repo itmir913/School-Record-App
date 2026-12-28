@@ -86,6 +86,7 @@ function handleDelete() {
   <BaseModal
       :title="mode === 'add' ? '영역 추가' : '영역 수정'"
       max-width="920px"
+      :busy="submitting"
       @close="emit('close')"
   >
     <!-- 2단 바디 -->
@@ -198,7 +199,7 @@ function handleDelete() {
       </div>
 
       <div class="flex items-center gap-2">
-        <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+        <button type="button" class="btn-secondary" :disabled="submitting" @click="emit('close')">취소</button>
         <button type="button" class="btn-primary" :disabled="submitting" @click="submit">
           {{ mode === 'add' ? '추가' : '저장' }}
         </button>

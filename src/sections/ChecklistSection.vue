@@ -13,6 +13,7 @@ import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSwitch from '../components/ui/UiSwitch.vue'
 import {FileDown, Info, Loader2} from '@lucide/vue'
+import {useLiveSelection} from '../composables/freshness'
 
 // ── 스토어 ────────────────────────────────────────────────────
 
@@ -29,6 +30,8 @@ const selectedAreaIds = ref([])
 const students = ref([])        // 고른 영역들의 배정 학생 합집합, 학년·반·번호 순
 const activityCount = ref(0)    // 고른 영역들의 서로 다른 활동 수
 const previewEnabled = ref(true)
+// 미리보기를 읽을 때의 영역. 머리글·파일 이름·요약은 이것만 쓴다(읽는 중 선택이 바뀌어도 어긋나지 않게).
+const loadedAreas = ref([])
 const previewRows = ref([])  // { studentId, grade, classNum, number, name, activityId, activityName, hasContent, topic }
 
 const exporting = ref(false)
@@ -62,13 +65,7 @@ onActivated(async () => {
       return
     }
     try {
-      // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
-      const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
       await loadSelection()
-      for (const r of previewRows.value) {
-        const t = edited.get(`${r.studentId}:${r.activityId}`)
-        if (t !== undefined && r.hasContent) r.topic = t
-      }
     } catch {
       // 다시 읽지 못하면 1단계로 돌아가기만 한다. 오류 문구는 띄우지 않는다(2026-12-27 소유자 결정) —
       // 옛 데이터로 내보내는 길은 단계를 되돌리는 것으로 이미 막혔고, 다음 단추를 다시 누르면 그 실패는 1단계에 뜬다.
@@ -83,7 +80,8 @@ onActivated(async () => {
 
 // 고른 순서가 아니라 영역 목록 순서로 둔다 — 체크를 어떤 순서로 했든 결과가 같아야 한다.
 const selectedAreas = computed(() => areaStore.areas.filter(a => selectedAreaIds.value.includes(a.id)))
-const multiArea = computed(() => selectedAreas.value.length > 1)
+const multiArea = computed(() => loadedAreas.value.length > 1)
+useLiveSelection(selectedAreaIds, () => areaStore.loading || areaStore.error ? null : areaStore.areas.map(a => a.id))
 
 const canGoNext = computed(() => {
   if (step.value === 1) return selectedAreaIds.value.length > 0
@@ -116,7 +114,8 @@ const previewGroups = computed(() => {
 async function loadSelection() {
   // 영역마다 격자를 읽는다. 하나라도 실패하면 다음 단계로 가지 않는다(일부 영역이 빠진 체크리스트를 만들지 않는다).
   const grids = []
-  for (const area of selectedAreas.value) {
+  const areas = selectedAreas.value
+  for (const area of areas) {
     grids.push({area, grid: await recordStore.readAreaGrid(area.id)})
   }
   const byStudent = new Map() // studentId → {student, rows, seen:Set(activityId)}
@@ -151,9 +150,16 @@ async function loadSelection() {
   }
   const ordered = [...byStudent.values()].sort((a, b) =>
       a.student.grade - b.student.grade || a.student.class_num - b.student.class_num || a.student.number - b.student.number)
+  // 사용자가 직접 고친 활동주제는 다시 읽은 뒤에도 남긴다(그 칸에 여전히 기록이 있을 때).
+  const edited = new Map(previewRows.value.filter(r => r.topic !== r.autoTopic).map(r => [`${r.studentId}:${r.activityId}`, r.topic]))
+  loadedAreas.value = areas
   students.value = ordered.map(e => e.student)
   activityCount.value = activityIds.size
   previewRows.value = ordered.flatMap(e => e.rows)
+  for (const r of previewRows.value) {
+    const t = edited.get(`${r.studentId}:${r.activityId}`)
+    if (t !== undefined && r.hasContent) r.topic = t
+  }
 }
 
 async function goNext() {
@@ -181,6 +187,7 @@ function resetWizard() {
   students.value = []
   activityCount.value = 0
   previewRows.value = []
+  loadedAreas.value = []
   previewEnabled.value = true
   exportResult.value = null
   exportError.value = ''
@@ -311,7 +318,7 @@ async function doExport() {
     const buffer = await workbook.xlsx.writeBuffer()
     const data = bufferToBase64(buffer)
 
-    const areas = selectedAreas.value
+    const areas = loadedAreas.value
     const areaName = areas.length > 1 ? `${areas[0].name} 외 ${areas.length - 1}개` : (areas[0]?.name ?? '체크리스트')
     const filePath = await save({
       defaultPath: `${areaName}_체크리스트.xlsx`,
@@ -330,7 +337,7 @@ async function doExport() {
       filePath,
       pageCount: studentList.length,
     }
-    step.value++
+    step.value = 4
   } catch (e) {
     exportError.value = String(e)
   } finally {
@@ -355,6 +362,7 @@ async function doExport() {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="isNavigating"
+        :busy="isNavigating || exporting"
         :showFooter="!exportResult"
         @prev="goPrev"
         @next="goNext"
@@ -482,7 +490,7 @@ async function doExport() {
           <div class="border border-line rounded-btn overflow-hidden mb-6">
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">영역</span>
-              <span class="text-base text-ink-2">{{ selectedAreas.map(a => a.name).join(', ') }}</span>
+              <span class="text-base text-ink-2">{{ loadedAreas.map(a => a.name).join(', ') }}</span>
             </div>
             <div class="grid gap-3 px-4 py-3 border-b border-line-soft last:border-b-0 grid-detail-160">
               <span class="text-base text-ink-5">학생 수</span>

@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 export const useActivityStore = defineStore('activity', () => {
     const activities = ref([])  // ActivityDetail[]
@@ -28,9 +28,19 @@ export const useActivityStore = defineStore('activity', () => {
         }
     }
 
+    // 쓰기가 끝난 뒤 목록을 다시 읽는다. 이 읽기의 실패는 던지지 않는다 — 던지면 이미 저장·삭제된 것이
+    // 실패로 보인다. 대신 error에 밝혀 담는다(학생 스토어와 같다).
+    async function refreshAfterWrite(done) {
+        try {
+            await fetchActivities()
+        } catch (e) {
+            error.value = `${done} 목록을 다시 읽지 못했습니다. 화면을 다시 열어 주세요. ${String(e)}`
+        }
+    }
+
     async function deleteActivity(id) {
         await invoke('delete_activity', {id})
-        await fetchActivities()
+        await refreshAfterWrite('활동을 삭제했지만')
     }
 
     // 아래 쓰기 함수들은 `loading`·`error`를 건드리지 않고 **던지기만 한다.**
@@ -43,12 +53,12 @@ export const useActivityStore = defineStore('activity', () => {
     // 반영된 채 실패할 수 있어, 백엔드가 한 트랜잭션으로 묶는다. id가 없으면 추가다.
     async function saveActivity({mode, id, name, areaIds}) {
         await invoke('save_activity', {id: mode === 'add' ? null : id, name, areaIds})
-        await fetchActivities()
+        await refreshAfterWrite('활동을 저장했지만')
     }
 
     async function createActivity(name) {
         const id = await invoke('create_activity', {name})
-        await fetchActivities()
+        await refreshAfterWrite('활동을 추가했지만')
         return id
     }
 

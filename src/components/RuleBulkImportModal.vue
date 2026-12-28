@@ -161,6 +161,7 @@ function autoDetectColumns() {
 async function doImport() {
   if (!importable.value) return
   importing.value = true
+  parseError.value = ''
   try {
     importResult.value = await props.commit(mappedRows.value)
     emit('imported')
@@ -176,7 +177,7 @@ defineExpose({processFile})
 
 <template>
   <!-- 일괄 추가는 열 매핑과 미리보기를 나란히 보는 화면이라 화면을 꽉 채운다(95vw × 95vh, 학생 일괄 추가와 같다). -->
-  <BaseModal :title="spec.title" width="95vw" max-width="95vw" height="95vh" @close="emit('close')">
+  <BaseModal :title="spec.title" width="95vw" max-width="95vw" height="95vh" :busy="importing" @close="emit('close')">
 
     <input
         ref="fileInputRef"
@@ -358,7 +359,7 @@ defineExpose({processFile})
 
     <template #footer>
       <div class="flex items-center justify-end gap-2 w-full">
-        <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
+        <button type="button" class="btn-secondary" :disabled="importing" @click="emit('close')">닫기</button>
         <button type="button"
             class="btn-primary"
             :disabled="!importable || importing || previewing || !!importResult"

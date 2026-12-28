@@ -117,6 +117,8 @@ function startInstall() {
       </div>
     </div>
 
+    <p v-if="update.installBlocked" role="alert" class="msg-error m-0">{{ update.installBlocked }}</p>
+
     <!-- 단추 줄은 확인 중에도 남긴다(비활성) — 사라지면 아래 내용이 위아래로 출렁인다. -->
     <div class="flex gap-2.5">
       <button type="button"
@@ -162,7 +164,7 @@ function startInstall() {
     >
       <!-- break-keep: 한국어가 글자 단위로 꺾여 '습니/다'처럼 갈라지지 않게 어절 단위로 줄을 바꾼다. -->
       <p class="px-6 py-5 text-base text-ink-3 m-0 leading-relaxed break-keep">
-        최신 버전 다운로드가 끝나면 자동으로 설치가 진행되니 잠시 기다려 주세요. 설치가 끝나면 프로그램이 자동으로 다시 시작됩니다. 여러 PC에서 사용하신다면 모든 PC의 프로그램을 최신 버전으로 업데이트해 주세요.
+        최신 버전 다운로드가 끝나면 자동으로 설치가 진행되니 잠시 기다려 주세요. 받는 동안에는 다른 작업을 할 수 없습니다. 설치가 끝나면 프로그램이 자동으로 다시 시작됩니다. 여러 PC에서 사용하신다면 모든 PC의 프로그램을 최신 버전으로 업데이트해 주세요.
       </p>
       <template #footer>
         <button type="button" class="btn-secondary" @click="confirmOpen = false">나중에</button>

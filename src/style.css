@@ -417,6 +417,16 @@ input[type="password"]::-ms-clear {
   color: var(--c-ink-3);
 }
 
+.install-cover {
+  @apply absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 text-ink;
+  background-color: color-mix(in srgb, var(--c-base) 88%, transparent);
+}
+
+.modal-close:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
 /* ── QuickReplaceModal ────────────────────────────── */
 .quick-replace-body       { @apply flex flex-col overflow-hidden flex-1 min-h-0; }
 .quick-replace-inputs     { @apply flex items-end gap-3 px-6 py-5 border-b border-line shrink-0; }

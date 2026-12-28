@@ -42,6 +42,7 @@ defineExpose({setServerError})
       title="기본 영역 추가"
       description="추가할 영역을 선택하세요. 영역마다 샘플 활동이 함께 만들어져 연결됩니다. 같은 이름의 영역이 이미 있으면 선택할 수 없습니다."
       max-width="820px"
+      :busy="submitting"
       @close="emit('close')"
   >
     <div class="grid grid-cols-2 gap-3 px-6 py-5">
@@ -68,7 +69,7 @@ defineExpose({setServerError})
     <template #footer>
       <div/>
       <div class="flex items-center gap-2">
-        <button type="button" class="btn-secondary" @click="emit('close')">취소</button>
+        <button type="button" class="btn-secondary" :disabled="submitting" @click="emit('close')">취소</button>
         <button type="button" class="btn-primary" :disabled="submitting || !selected.length" @click="submit">추가</button>
       </div>
     </template>

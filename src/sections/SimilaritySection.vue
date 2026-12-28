@@ -3,7 +3,7 @@
  * 유사도 검증(Similarity) — #59. 단위·범위를 고르면 Rust(check_similarity)가 비슷한 기록의 그룹과 반복 표현을
  * 계산해 돌려주고, 이 화면은 두 슬라이더 기준으로 거르고 보여 준다. 계산·diff는 스토어를 거쳐 Rust가 한다.
  */
-import {computed, nextTick, onActivated, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch} from 'vue'
 import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
 import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
@@ -12,26 +12,31 @@ import {useAreaStore} from '../stores/area.js'
 import {useActivityStore} from '../stores/activity.js'
 import {useSimilarityStore} from '../stores/similarity.js'
 import {useFileStore} from '../stores/file.js'
+import {useRecordStore} from '../stores/record.js'
+import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {exportSimilarity} from '../services/similarityExport'
+import {filterGroups} from '../services/similarityFilter'
 import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
 
 const areaStore = useAreaStore()
 const activityStore = useActivityStore()
 const sim = useSimilarityStore()
 const fileStore = useFileStore()
+const recordStore = useRecordStore()
 // 영역 목록은 처음부터 모두 불러와 보여 준다. '특정 영역'을 고르면 비활성화가 풀린다.
 const loadError = ref('')
-// 이 화면은 다른 화면에 다녀와도 상태가 남는다(KeepAlive). 돌아올 때마다 목록을 다시 읽고,
-// 지난 오류를 비우며, 그사이 지워졌거나 기록이 없어진 항목은 선택에서 뺀다. 빼지 않으면 보이지 않는 선택 때문에
-// 검증 시작이 켜지고, Rust가 없는 id를 걸러 '0그룹' 결과가 나온다.
+// 이 화면은 다른 화면에 다녀와도 상태가 남는다(KeepAlive). 돌아올 때마다 목록을 다시 읽고 지난 오류를 비운다.
+// 지워진 항목은 아래 useLiveSelection이 선택에서 뺀다.
+let active = true
+onDeactivated(() => { active = false })
 onActivated(async () => {
+  active = true
+  dropIfStale()
   loadError.value = ''
   const [areas, activities] = await Promise.allSettled([areaStore.fetchAreas(), activityStore.fetchActivities()])
   const errors = []
   if (areas.status === 'rejected') errors.push('영역 목록을 불러오지 못했습니다: ' + String(areas.reason))
-  else selectedAreaIds.value = selectedAreaIds.value.filter(id => areaStore.areas.some(a => a.id === id))
   if (activities.status === 'rejected') errors.push('활동 목록을 불러오지 못했습니다: ' + String(activities.reason))
-  else selectedActivityIds.value = selectedActivityIds.value.filter(id => activityStore.activities.some(a => a.id === id && hasRecords(a)))
   loadError.value = errors.join(' ')
 })
 
@@ -66,6 +71,11 @@ function activityDesc(act) {
   return where + (hasRecords(act) ? ' · 기록 ' + act.record_count + '명' : ' · 기록 없음')
 }
 
+// 보이지 않는 선택이 남으면 검증 시작이 켜지고, Rust가 없는 id를 걸러 '0그룹' 결과가 나온다.
+useLiveSelection(selectedAreaIds, () => areaStore.loading || areaStore.error ? null : areaStore.areas.map(a => a.id))
+useLiveSelection(selectedActivityIds, () => activityStore.loading || activityStore.error
+    ? null : activityStore.activities.filter(hasRecords).map(a => a.id))
+
 // 영역 단위와 활동 단위는 같은 목록·같은 도구줄(이름 검색, 모두 선택/해제)을 쓴다. 고르는 대상만 다르다.
 const items = computed(() => unit.value === 'area'
     ? areaStore.areas.map(a => ({id: a.id, name: a.name, desc: '활동 ' + a.activities.length + '개', selectable: true}))
@@ -93,7 +103,29 @@ const selectedCount = computed(() => unit.value === 'area' ? selectedAreaIds.val
 const canStart = computed(() => scopeMode.value === 'all' || selectedCount.value > 0)
 
 const searching = computed(() => sim.loading)
+const results = useResultStamp('report', ['records', 'students', 'areas', 'activities'])
+const staleNotice = ref('')
+
+// 검증한 뒤 바탕 데이터가 바뀌었으면 결과를 비우고 실행 직전 단계로 돌린다(범위·기준은 남긴다).
+function dropIfStale() {
+  if (step.value !== 3 || !results.isStale.value || exporting.value) return
+  sim.reset()
+  results.clear()
+  selectedGroup.value = 0
+  selectedPhrase.value = 0
+  compare.value = []
+  exportNotice.value = ''
+  exportError.value = ''
+  staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
+  step.value = 2
+}
+watch(results.isStale, () => { if (active) dropIfStale() })
+
 async function startSearch() {
+  staleNotice.value = ''
+  // 기록 화면에서 맡긴 저장이 끝난 뒤에 번호를 잡는다.
+  await recordStore.waitLeavingSave()
+  const at = results.stamp()
   const ids = scopeMode.value === 'all' ? null : [...selectedIds.value]
   const pooled = unit.value === 'activity' && pool.value === 'pooled'
   let result
@@ -103,6 +135,12 @@ async function startSearch() {
     return // 오류는 스토어(sim.error)에 담겨 Step 2에 표시된다. 결과 화면으로 넘어가지 않는다.
   }
   if (result === null) return // 더 새 검증에 밀린 호출 — 새 호출이 화면을 다룬다.
+  if (results.changedSince(at)) {
+    sim.reset()
+    staleNotice.value = '검증하는 사이 내용이 바뀌었습니다. 다시 검증하세요.'
+    return
+  }
+  results.commit(at)
   selectedGroup.value = 0
   selectedPhrase.value = 0
   compare.value = []
@@ -171,12 +209,8 @@ function activityPlace(part) {
 // 기록 옆에 적을 위치: 모아 비교면 활동 위치, 아니면 범위 제목.
 const recordPlace = (scope, e) => resultPooled.value && e.parts[0] ? activityPlace(e.parts[0]) : placeOf(scope)
 
-// 기준을 바꾸면 계산 없이 즉시 거른다. 포함도·코사인 중 하나가 유사도 기준 이상이거나,
-// 연속 일치가 연속 일치 기준 이상이면 남긴다. 남은 학생이 없는 그룹은 사라진다.
-const passes = m => Math.max(m.overlap, m.cosine) >= threshold.value || m.run >= runMin.value
-const groups = computed(() => (report.value?.scopes ?? [])
-    .flatMap(sc => sc.groups.map(g => ({...g, scope: sc, members: g.members.filter(passes)})))
-    .filter(g => g.members.length > 0))
+// 기준을 바꾸면 계산 없이 즉시 거른다(services/similarityFilter.ts).
+const groups = computed(() => filterGroups(report.value?.scopes ?? [], threshold.value, runMin.value))
 
 // 왼쪽 목록은 검증 범위마다 제목을 달고 그 아래에 그룹을 놓는다.
 // 그룹은 그 범위 안에서만 만들어지므로 제목이 곧 "무엇끼리 비교했나"다.
@@ -326,6 +360,7 @@ async function exportExcel() {
     exportError.value = '엑셀로 내보내지 못했습니다: ' + String(e)
   } finally {
     exporting.value = false
+    dropIfStale()
   }
 }
 
@@ -348,6 +383,7 @@ onBeforeUnmount(() => sim.reset())
         :currentStep="step"
         :canGoNext="step === 1"
         :isNavigating="false"
+        :busy="sim.loading || exporting"
         :showFooter="true"
         @prev="step = Math.max(1, step - 1)"
         @next="step = 2"
@@ -427,6 +463,7 @@ onBeforeUnmount(() => sim.reset())
           </div>
         </section>
 
+        <div v-if="staleNotice" role="status" class="msg-error">{{ staleNotice }}</div>
         <div v-if="sim.error" role="alert" class="msg-error">{{ sim.error }}</div>
 
       </div>

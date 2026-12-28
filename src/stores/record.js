@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 export const useRecordStore = defineStore('record', () => {
     const gridData = ref(null)
@@ -32,6 +32,31 @@ export const useRecordStore = defineStore('record', () => {
     // "DB not open"으로 실패해 그 글을 잃는다.
     async function waitLeavingSave() {
         if (leavingSave) await leavingSave
+    }
+
+    // 기록 화면이 떠 있는 동안, 메뉴로 다른 화면에 가기 전에 부를 저장 관문. 없으면 null.
+    let menuLeaveHandler = null
+
+    function setMenuLeaveHandler(handler) {
+        menuLeaveHandler = handler
+    }
+
+    // 옮겨도 되면 true. true면 셀 입력은 막힌 채이므로 화면을 바꾼 같은 틱에 project.endLeave()를 부른다.
+    async function leaveByMenu() {
+        return menuLeaveHandler ? await menuLeaveHandler() : true
+    }
+
+    // 기록 화면이 떠 있는 동안 남은 셀 저장을 끝내는 함수. 없으면 null.
+    let flushHandler = null
+
+    function setFlushHandler(handler) {
+        flushHandler = handler
+    }
+
+    // 화면 밖에서 DB를 그대로 뜨기 전에 부른다(왼쪽 메뉴의 빠른 스냅샷). 저장하지 못하면 던진다.
+    async function flushScreen() {
+        await waitLeavingSave()
+        if (flushHandler) await flushHandler()
     }
 
     // 그리드를 읽어 돌려주기만 한다. 체크리스트·내보내기처럼 자기 화면에 쓸 값만 필요한 곳이 쓴다.
@@ -147,5 +172,5 @@ export const useRecordStore = defineStore('record', () => {
         return await invoke('bulk_quick_replace', {areaId, searchText, replaceWith})
     }
 
-    return {gridData, loading, error, pendingSaveError, trackLeavingSave, waitLeavingSave, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
+    return {gridData, loading, error, pendingSaveError, trackLeavingSave, waitLeavingSave, setMenuLeaveHandler, leaveByMenu, setFlushHandler, flushScreen, readAreaGrid, fetchAreaGrid, resetGrid, widthBusy, setColumnWidth, upsertRecord, fetchRecordHistory, saveHistorySnapshot, updateHistoryNote, previewImportRecords, bulkImportRecords, bulkQuickReplace}
 })

@@ -1,6 +1,7 @@
 import HomeView from '../views/HomeView.vue'
 import WorkspaceView from '../views/WorkspaceView.vue'
 import { useProjectStore } from '../stores/project'
+import { useUpdateStore } from '../stores/updateStore.js'
 
 // 기록(history) 종류와 무관한 경로·가드. 테스트가 메모리 기록으로 같은 가드를 돌리려고 index.js와 나눴다.
 export const routes = [
@@ -40,6 +41,11 @@ export const routes = [
  * 위 두 가드와 기록 화면의 떠나기 훅은 던지지 않는다.
  */
 export function installGuards(router) {
+  // 업데이트를 받는 동안에는 작업 화면을 떠나지 않는다(뒤로 가기 포함). 떠나면 파일을 닫는다.
+  router.beforeEach((to, from) => {
+    if (from.path === '/workspace' && to.path !== '/workspace' && useUpdateStore().installing) return false
+  })
+
   router.afterEach((to) => {
     if (to.path !== '/workspace') return
     const project = useProjectStore()

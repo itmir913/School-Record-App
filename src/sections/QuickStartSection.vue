@@ -3,7 +3,7 @@
 // 파일의 학생을 등록·배정하고, 내용이 있는 기록만 가져온다(빈 칸은 건너뛴다).
 // 판정과 집계는 services/quickStart.ts, invoke는 stores/quickStart.js. 여기는 표시와 상태만 둔다.
 // 초안은 이 화면의 지역 상태에만 둔다 — 다른 파일을 열면 WorkspaceView가 언마운트되어 사라진다.
-import {computed, onActivated, ref, watch} from 'vue'
+import {computed, onActivated, onDeactivated, ref, watch} from 'vue'
 import {AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, X} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFormList from '../components/NeisFormList.vue'
@@ -145,12 +145,17 @@ async function refresh() {
 }
 
 // Step 2에서 파일을 빼면 보낼 기록이 바뀐다. 영역 이름·바이트는 미리보기와 무관하다(다시 부르지 않는다).
+// 숨은 동안에는 다시 읽지 않는다(공용 로딩·오류를 건드린다). 돌아올 때 onActivated가 읽는다.
+let active = true
+onDeactivated(() => { active = false })
 watch(recordsSig, () => {
+  if (!active) return
   // 도는 중인 refresh는 끝에서 바뀐 목록을 스스로 다시 보낸다.
   if (step.value === 2 && !refreshing.value) refresh()
 })
 
 onActivated(() => {
+  active = true
   if (step.value === 2) refresh()
 })
 
@@ -270,6 +275,7 @@ async function goNext() {
         :currentStep="step"
         :canGoNext="canGoNext"
         :isNavigating="running || refreshing"
+        :busy="running"
         :showFooter="step < 3"
         @prev="goPrev"
         @next="goNext"

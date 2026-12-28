@@ -30,15 +30,18 @@ const props = defineProps({
   overlayClass: { type: String, default: '' },
   /** 머리의 닫기(X). 바닥 단추로만 닫아야 하는 모달은 끈다. */
   showClose: { type: Boolean, default: true },
-  /** ESC로 닫기를 막는다(진행 중이라 끊으면 안 되는 작업이 있을 때). */
-  escapeDisabled: { type: Boolean, default: false },
+  /**
+   * 저장·적용처럼 끊으면 안 되는 작업 중. ESC와 머리의 닫기(X)를 막는다. 바닥의 취소 단추는 부르는 쪽이 끈다.
+   * 모달이 먼저 사라지면 Vue가 뒤늦은 emit을 버려, DB는 바뀌었는데 화면은 옛 값으로 남는다.
+   */
+  busy: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
 const slots = useSlots()
 
 useEscapeKey(() => {
-  if (!props.escapeDisabled) emit('close')
+  if (!props.busy) emit('close')
 })
 const dialogRef = ref(null)
 const titleId = useId()
@@ -75,6 +78,7 @@ useModalFocus(dialogRef)
                 type="button"
                 class="modal-close ml-auto"
                 aria-label="닫기" title="닫기"
+                :disabled="busy"
                 @click="emit('close')"
             >
               <X :size="18"/>

@@ -12,6 +12,9 @@
 //!
 //! 그룹은 "대표 문장 중심"이다. 이웃(바닥 기준을 넘는 쌍)이 가장 많은 기록을 대표로 세우고, 대표와
 //! 이어진 기록을 그룹원으로 묶은 뒤, 남은 기록으로 되풀이한다. 그룹원의 점수는 모두 대표와의 점수다.
+//! 이웃이 모두 다른 그룹에 묶여 남은 기록은 가장 비슷한 이웃의 그룹에 붙인다(#133). 화면이 기록을 거를 때는
+//! 대표와의 점수가 아니라 **그 기록이 모든 상대와 낸 가장 높은 값**(`Best`)을 본다 — 대표와의 점수만 보면
+//! 글이 똑같은 두 학생이 '비슷한 문장 없음'으로 나올 수 있다.
 //! 겹친 구간(강조)은 대표와 그룹원을 어절 단위로 diff(`similar`)해 같은 구간을 찾고, 대표 쪽 위치가
 //! 겹치는 구간끼리 같은 번호(=같은 색)를 준다.
 
@@ -35,9 +38,9 @@ pub const PHRASE_MIN_STUDENTS: usize = 2;
 pub const MAX_PHRASES_PER_SCOPE: usize = 50;
 /// 반복 표현의 변형: 글자 2-gram 코사인이 이 % 이상이면 같은 표현의 변형으로 묶는다.
 pub const PHRASE_VARIANT_MIN_PCT: u32 = 85;
-/// 한 shingle이 이 수보다 많은 기록에 나오면 연속 일치 후보 쌍을 만들 때 건너뛴다.
-/// 상투 표현 하나가 모든 쌍을 후보로 만들어 계산이 제곱으로 불어나는 것을 막는다. 그런 표현은
-/// 반복 표현 탭이 보여 주고, 진짜 복사라면 그 앞뒤 다른 shingle도 함께 겹치므로 run은 그쪽으로 잡힌다.
+/// 한 shingle이 이 수보다 많은 기록에 나오면 모든 쌍 대신 첫 기록과 나머지만 후보로 잇는다.
+/// 상투 표현 하나가 모든 쌍을 후보로 만들어 계산이 제곱으로 불어나는 것을 막는다. 기록마다의 가장 긴
+/// 연속 일치와 그 상대는 `longest_shared_runs`가 상한 없이 따로 찾아 후보에 더한다.
 pub const MAX_SHINGLE_POSTINGS: usize = 200;
 
 /// 기록 하나의 조각: 활동 단위면 조각이 하나, 영역 단위면 영역의 활동마다 하나.
@@ -71,9 +74,26 @@ pub struct Seg {
     pub cluster: Option<u32>,
 }
 
+/// 기록 하나가 모든 상대와 낸 가장 높은 값. 화면의 거르기 기준이다.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Best {
+    /// 포함도·코사인 중 높은 쪽(%).
+    pub pct: u32,
+    /// 연속 일치 어절 수.
+    pub run: u32,
+}
+
+impl Best {
+    /// 그룹 정렬 키. 연속 일치도 같은 눈금(12어절 = 100)으로 보아, 연속으로만 묶인 그룹이 먼저 잘리지 않게 한다.
+    fn rank(&self) -> u32 {
+        self.pct.max(self.run.min(12) * 100 / 12)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct GroupMember {
     pub doc: usize,
+    pub best: Best,
     pub overlap: u32,
     pub cosine: u32,
     pub run: u32,
@@ -85,6 +105,7 @@ pub struct GroupMember {
 #[derive(Clone, Debug)]
 pub struct Group {
     pub rep: usize,
+    pub rep_best: Best,
     pub rep_parts: Vec<MarkedPart>,
     pub members: Vec<GroupMember>,
 }
@@ -250,7 +271,14 @@ pub fn analyze_scope(docs: &[Doc]) -> ScopeAnalysis {
     }
 
     // 연속 일치 후보: FLOOR_RUN어절 shingle을 공유하는 쌍만 DP로 잰다.
-    let run_candidates = shingle_pairs(&keys, FLOOR_RUN as usize);
+    let mut run_candidates = shingle_pairs(&keys, FLOOR_RUN as usize);
+    for (d, partner) in longest_shared_runs(&keys).into_iter().enumerate() {
+        if let Some((p, len)) = partner {
+            if len >= FLOOR_RUN {
+                run_candidates.insert((d.min(p), d.max(p)));
+            }
+        }
+    }
 
     let mut edges: HashMap<(usize, usize), PairScore> = HashMap::new();
     for i in 0..n {
@@ -288,7 +316,12 @@ fn shingle_pairs(keys: &[Vec<u64>], k: usize) -> HashSet<(usize, usize)> {
     }
     let mut out = HashSet::new();
     for docs in index.values() {
-        if docs.len() < 2 || docs.len() > MAX_SHINGLE_POSTINGS {
+        if docs.len() < 2 {
+            continue;
+        }
+        if docs.len() > MAX_SHINGLE_POSTINGS {
+            // 기록 번호 순으로 담았으므로 docs[0]이 가장 앞이다. 같은 문장을 쓴 기록이 한 그룹으로 모인다.
+            out.extend(docs[1..].iter().map(|&d| (docs[0], d)));
             continue;
         }
         for a in 0..docs.len() {
@@ -298,6 +331,91 @@ fn shingle_pairs(keys: &[Vec<u64>], k: usize) -> HashSet<(usize, usize)> {
         }
     }
     out
+}
+
+/// 기록마다 (다른 기록과 겹치는 가장 긴 연속 어절의 상대, 길이). 겹치는 어절이 없으면 None.
+///
+/// 모든 기록의 어절을 이은 일반화 접미사 배열과 LCP로 구한다(기록마다 다른 끝 표식을 두어 경계를 넘지 않는다).
+/// 접미사마다 정렬에서 앞·뒤로 가장 가까운 **다른 기록**의 접미사까지의 LCP 최소값이 그 자리의 최장 일치다.
+/// 같은 문장을 쓴 기록이 아무리 많아도 값이 정확하다.
+pub fn longest_shared_runs(keys: &[Vec<u64>]) -> Vec<Option<(usize, u32)>> {
+    let docs = keys.len();
+    let mut uniq: Vec<u64> = keys.iter().flatten().copied().collect();
+    uniq.sort_unstable();
+    uniq.dedup();
+    // s: 어절 번호(끝 표식 0..docs 다음부터), of: 그 자리가 속한 기록
+    let (mut s, mut of) = (Vec::new(), Vec::new());
+    for (d, ks) in keys.iter().enumerate() {
+        for k in ks {
+            s.push(docs + uniq.binary_search(k).expect("uniq는 모든 어절을 담는다"));
+            of.push(d);
+        }
+        s.push(d);
+        of.push(d);
+    }
+    let n = s.len();
+    let mut best: Vec<Option<(usize, u32)>> = vec![None; docs];
+    if n == 0 {
+        return best;
+    }
+
+    // 접미사 배열(prefix doubling)
+    let mut sa: Vec<usize> = (0..n).collect();
+    let mut rank = s.clone();
+    let mut k = 1;
+    loop {
+        let key = |i: usize| (rank[i], if i + k < n { rank[i + k] + 1 } else { 0 });
+        sa.sort_unstable_by_key(|&i| key(i));
+        let mut next = vec![0; n];
+        for i in 1..n {
+            next[sa[i]] = next[sa[i - 1]] + usize::from(key(sa[i]) != key(sa[i - 1]));
+        }
+        rank = next;
+        if rank[sa[n - 1]] == n - 1 {
+            break;
+        }
+        k *= 2;
+    }
+
+    // LCP(Kasai): lcp[r]은 정렬에서 r-1번과 r번 접미사의 공통 길이
+    let mut lcp = vec![0usize; n];
+    let mut h = 0;
+    for i in 0..n {
+        if rank[i] == 0 {
+            h = 0;
+            continue;
+        }
+        let j = sa[rank[i] - 1];
+        while i + h < n && j + h < n && s[i + h] == s[j + h] {
+            h += 1;
+        }
+        lcp[rank[i]] = h;
+        h = h.saturating_sub(1);
+    }
+
+    // 앞에서 한 번, 뒤에서 한 번 훑으며 가장 가까운 다른 기록까지의 최소 LCP를 들고 간다.
+    let mut update = |d: usize, partner: usize, len: usize| {
+        if len > 0 && best[d].is_none_or(|b| len as u32 > b.1) {
+            best[d] = Some((partner, len as u32));
+        }
+    };
+    let mut cur: Option<(usize, usize)> = None;
+    for i in 1..n {
+        let (a, b) = (of[sa[i - 1]], of[sa[i]]);
+        cur = if a != b { Some((a, lcp[i])) } else { cur.map(|c| (c.0, c.1.min(lcp[i]))) };
+        if let Some((p, len)) = cur {
+            update(b, p, len);
+        }
+    }
+    cur = None;
+    for i in (1..n).rev() {
+        let (a, b) = (of[sa[i]], of[sa[i - 1]]);
+        cur = if a != b { Some((a, lcp[i])) } else { cur.map(|c| (c.0, c.1.min(lcp[i]))) };
+        if let Some((p, len)) = cur {
+            update(b, p, len);
+        }
+    }
+    best
 }
 
 fn edge(edges: &HashMap<(usize, usize), PairScore>, a: usize, b: usize) -> Option<PairScore> {
@@ -319,8 +437,17 @@ fn build_groups(
     for list in adj.iter_mut() {
         list.sort_unstable();
     }
+    let mut bests = vec![Best::default(); n];
+    for (&(a, b), e) in edges {
+        for i in [a, b] {
+            bests[i].pct = bests[i].pct.max(e.rank());
+            bests[i].run = bests[i].run.max(e.run);
+        }
+    }
+
     let mut assigned = vec![false; n];
-    let mut groups = Vec::new();
+    // (대표, 그룹원)
+    let mut picked: Vec<(usize, Vec<(usize, PairScore)>)> = Vec::new();
     loop {
         // 아직 묶이지 않은 이웃이 가장 많은 기록(동률이면 점수 합, 그다음 앞 번호)을 대표로.
         let mut best: Option<(usize, usize, u64)> = None;
@@ -343,7 +470,7 @@ fn build_groups(
         }
         let Some((rep, _, _)) = best else { break };
         assigned[rep] = true;
-        let mut members: Vec<(usize, PairScore)> = adj[rep]
+        let members: Vec<(usize, PairScore)> = adj[rep]
             .iter()
             .copied()
             .filter(|&j| !assigned[j])
@@ -352,12 +479,48 @@ fn build_groups(
         for &(j, _) in &members {
             assigned[j] = true;
         }
-        members.sort_by(|a, b| b.1.rank().cmp(&a.1.rank()).then(b.1.run.cmp(&a.1.run)).then(a.0.cmp(&b.0)));
-        groups.push(mark_group(docs, prepared, keys, rep, &members));
+        picked.push((rep, members));
     }
-    // 그룹 순서: 가장 비슷한 그룹원이 있는 그룹부터.
+
+    // 이웃은 있는데 남은 기록(이웃이 모두 다른 그룹의 그룹원)은 가장 비슷한 이웃의 그룹에 붙인다.
+    // 점수는 다른 그룹원처럼 대표와의 것이다(바닥 기준 아래일 수 있다).
+    let mut group_of = vec![None; n];
+    for (g, (rep, members)) in picked.iter().enumerate() {
+        group_of[*rep] = Some(g);
+        for &(m, _) in members {
+            group_of[m] = Some(g);
+        }
+    }
+    for i in 0..n {
+        if assigned[i] || adj[i].is_empty() {
+            continue;
+        }
+        let near = adj[i]
+            .iter()
+            .copied()
+            .filter(|&j| group_of[j].is_some())
+            .max_by_key(|&j| {
+                let e = edge(edges, i, j).expect("adj에 있으면 edge도 있다");
+                (e.rank(), e.run, std::cmp::Reverse(j))
+            });
+        // 대표가 될 수 없었던 기록의 이웃은 모두 묶여 있다.
+        let g = group_of[near.expect("남은 기록의 이웃은 묶여 있다")].expect("위에서 걸렀다");
+        let rep = picked[g].0;
+        let (overlap, cosine) = overlap_cosine(&prepared[i].bigrams, &prepared[rep].bigrams);
+        let run = longest_common_run(&keys[i], &keys[rep]);
+        picked[g].1.push((i, PairScore { overlap, cosine, run }));
+    }
+
+    let mut groups: Vec<Group> = picked
+        .into_iter()
+        .map(|(rep, mut members)| {
+            members.sort_by(|a, b| b.1.rank().cmp(&a.1.rank()).then(b.1.run.cmp(&a.1.run)).then(a.0.cmp(&b.0)));
+            mark_group(docs, prepared, keys, &bests, rep, &members)
+        })
+        .collect();
+    // 그룹 순서: 가장 비슷한 기록이 있는 그룹부터.
     groups.sort_by(|a, b| {
-        let top = |g: &Group| g.members.first().map_or(0, |m| m.overlap.max(m.cosine));
+        let top = |g: &Group| g.members.iter().map(|m| m.best.rank()).fold(g.rep_best.rank(), u32::max);
         top(b).cmp(&top(a)).then(b.members.len().cmp(&a.members.len()))
     });
     groups
@@ -413,6 +576,7 @@ fn mark_group(
     docs: &[Doc],
     prepared: &[Prepared],
     keys: &[Vec<u64>],
+    bests: &[Best],
     rep: usize,
     members: &[(usize, PairScore)],
 ) -> Group {
@@ -449,6 +613,7 @@ fn mark_group(
                 .sum::<usize>() as u32;
             GroupMember {
                 doc: m,
+                best: bests[m],
                 overlap: s.overlap,
                 cosine: s.cosine,
                 run: s.run,
@@ -457,7 +622,7 @@ fn mark_group(
             }
         })
         .collect();
-    Group { rep, rep_parts, members }
+    Group { rep, rep_best: bests[rep], rep_parts, members }
 }
 
 /// 어절 구간 [a,b)가 덮는 글자 수(공백 제외). 조각을 넘는 구간도 센다.

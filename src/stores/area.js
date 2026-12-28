@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia'
 import {ref} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
+import {invoke} from './ipc.js'
 
 export const useAreaStore = defineStore('area', () => {
     const areas = ref([])
@@ -102,6 +102,16 @@ export const useAreaStore = defineStore('area', () => {
         }
     }
 
+    // 쓰기가 끝난 뒤 목록을 다시 읽는다. 이 읽기의 실패는 던지지 않는다 — 던지면 이미 저장·삭제된 것이
+    // 실패로 보인다. 대신 error에 밝혀 담는다(학생 스토어와 같다).
+    async function refreshAfterWrite(done) {
+        try {
+            await fetchAreas()
+        } catch (e) {
+            error.value = `${done} 목록을 다시 읽지 못했습니다. 화면을 다시 열어 주세요. ${String(e)}`
+        }
+    }
+
     // 영역 저장과 활동 연결은 save_area 한 번으로 끝난다. 둘을 따로 부르면 앞 단계만
     // 반영된 채 실패할 수 있어, 백엔드가 한 트랜잭션으로 묶는다. id가 없으면 추가다.
     async function saveArea({mode, id, name, byteLimit, activityIds}) {
@@ -111,7 +121,7 @@ export const useAreaStore = defineStore('area', () => {
             byteLimit,
             activityIds,
         })
-        await fetchAreas()
+        await refreshAfterWrite('영역을 저장했지만')
         return areaId
     }
 
@@ -121,13 +131,13 @@ export const useAreaStore = defineStore('area', () => {
         const added = await invoke('apply_default_areas', {
             areas: areas.map(({name, byteLimit, activity}) => ({name, byteLimit, activity})),
         })
-        await fetchAreas()
+        await refreshAfterWrite('영역을 추가했지만')
         return added
     }
 
     async function deleteArea(id) {
         await invoke('delete_area', {id})
-        await fetchAreas()
+        await refreshAfterWrite('영역을 삭제했지만')
     }
 
     async function getAreaStudents(areaId) {
