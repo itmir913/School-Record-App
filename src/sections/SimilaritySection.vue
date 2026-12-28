@@ -15,6 +15,7 @@ import {useFileStore} from '../stores/file.js'
 import {useRecordStore} from '../stores/record.js'
 import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {exportSimilarity} from '../services/similarityExport'
+import {filterGroups} from '../services/similarityFilter'
 import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
 
 const areaStore = useAreaStore()
@@ -208,12 +209,8 @@ function activityPlace(part) {
 // 기록 옆에 적을 위치: 모아 비교면 활동 위치, 아니면 범위 제목.
 const recordPlace = (scope, e) => resultPooled.value && e.parts[0] ? activityPlace(e.parts[0]) : placeOf(scope)
 
-// 기준을 바꾸면 계산 없이 즉시 거른다. 포함도·코사인 중 하나가 유사도 기준 이상이거나,
-// 연속 일치가 연속 일치 기준 이상이면 남긴다. 남은 학생이 없는 그룹은 사라진다.
-const passes = m => Math.max(m.overlap, m.cosine) >= threshold.value || m.run >= runMin.value
-const groups = computed(() => (report.value?.scopes ?? [])
-    .flatMap(sc => sc.groups.map(g => ({...g, scope: sc, members: g.members.filter(passes)})))
-    .filter(g => g.members.length > 0))
+// 기준을 바꾸면 계산 없이 즉시 거른다(services/similarityFilter.ts).
+const groups = computed(() => filterGroups(report.value?.scopes ?? [], threshold.value, runMin.value))
 
 // 왼쪽 목록은 검증 범위마다 제목을 달고 그 아래에 그룹을 놓는다.
 // 그룹은 그 범위 안에서만 만들어지므로 제목이 곧 "무엇끼리 비교했나"다.
