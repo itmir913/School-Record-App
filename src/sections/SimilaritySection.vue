@@ -463,6 +463,7 @@ onBeforeUnmount(() => sim.reset())
           </div>
         </section>
 
+        <div v-if="staleNotice" role="status" class="msg-error">{{ staleNotice }}</div>
         <div v-if="sim.error" role="alert" class="msg-error">{{ sim.error }}</div>
 
       </div>
