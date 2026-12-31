@@ -1,6 +1,11 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// 열린 WebDriver 포트로는 학생 기록까지 읽을 수 있다. 개발 실행(`tauri dev`)이 아닌 빌드는 막는다.
+// `dev`는 tauri-build가 정의하는 cfg라 `tauri build --debug`도 걸린다.
+#[cfg(all(feature = "webdriver", not(all(dev, debug_assertions))))]
+compile_error!("`webdriver` 기능은 개발 실행에서만 켭니다. 배포 빌드에 넣지 마세요.");
+
 mod commands;
 mod crypto;
 mod db;
@@ -20,7 +25,20 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 fn main() {
-    tauri::Builder::default()
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "webdriver")]
+    let builder = {
+        // 시험 창은 저장값(최근 파일 등)을 남기지 않는다. JS로 여는 창은 따르지 않으므로
+        // scripts/webdriver.mjs가 홈 폴더도 임시 폴더로 돌린다.
+        for window in &mut context.config_mut().app.windows {
+            window.incognito = true;
+        }
+        // `TAURI_WEBDRIVER_PORT`를 줄 때만 127.0.0.1에 연다.
+        builder.plugin(tauri_plugin_wdio_webdriver::init())
+    };
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -113,6 +131,6 @@ fn main() {
             fetch_app_update,
             install_app_update,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
