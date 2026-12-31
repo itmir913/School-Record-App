@@ -114,6 +114,7 @@ function dropIfStale() {
   sim.reset()
   results.clear()
   selectedGroup.value = 0
+  pickedGroup.value = ''
   selectedPhrase.value = 0
   compare.value = []
   // 내보내기 결과 안내는 지우지 않는다. 2단계에서 보여 준다.
@@ -145,6 +146,7 @@ async function startSearch() {
   }
   results.commit(at)
   selectedGroup.value = 0
+  pickedGroup.value = ''
   selectedPhrase.value = 0
   compare.value = []
   step.value = 3
@@ -220,8 +222,18 @@ const groupNo = computed(() => scopes.value.flatMap(s => s.items).find(it => it.
 // 왼쪽 목록(그룹·표현)을 접으면 결과를 한 열로 넓게 쓴다. 두 탭이 함께 쓴다.
 const listCollapsed = ref(false)
 const selectedGroup = ref(0)
-// 기준에 걸러져 고른 그룹이 사라지면 마지막 그룹을 보인다. 머리줄·목록 표시·이전/다음이 모두 이 값을 쓴다.
-const shownGroup = computed(() => Math.min(selectedGroup.value, groups.value.length - 1))
+// 고른 그룹은 범위와 대표로 기억한다(순번만 기억하면 기준을 바꿀 때 다른 활동의 그룹으로 바뀐다).
+// 그 그룹이 걸러져 사라지면 순번으로 대신한다. 머리줄·목록 표시·이전/다음이 모두 shownGroup을 쓴다.
+const pickedGroup = ref('')
+const groupKey = g => `${g.scope.id}|${entryKey(g.rep)}`
+const shownGroup = computed(() => {
+  const at = groups.value.findIndex(g => groupKey(g) === pickedGroup.value)
+  return at >= 0 ? at : Math.min(selectedGroup.value, groups.value.length - 1)
+})
+function pickGroup(gi) {
+  selectedGroup.value = gi
+  pickedGroup.value = groupKey(groups.value[gi])
+}
 const current = computed(() => groups.value[shownGroup.value] ?? null)
 // 오른쪽에 펼칠 기록: 대표 + 기준 이상인 학생 전부(유사도 높은 순)
 const currentEntries = computed(() => {
@@ -276,15 +288,16 @@ async function revealPanel() {
 const pager = computed(() => {
   const inGroups = tab.value === 'groups'
   const order = inGroups ? scopes.value.flatMap(s => s.items.map(it => it.gi)) : phrases.value.map((_, i) => i)
-  const picked = inGroups ? selectedGroup : selectedPhrase
+  const pick = inGroups ? pickGroup : i => { selectedPhrase.value = i }
   const at = Math.max(order.indexOf(inGroups ? shownGroup.value : shownPhrase.value), 0)
   const go = async step => {
     if (at + step < 0 || at + step >= order.length) return
-    picked.value = order[at + step]
+    pick(order[at + step])
     // 긴 항목의 아래쪽에서 키보드로 넘기면 짧은 항목이 화면 위로 벗어난다. 머리가 안 보일 때만 끌어온다.
     await nextTick()
     const panel = inGroups ? groupPanel.value : phrasePanel.value
-    if (panel?.getBoundingClientRect().bottom < 0) revealPanel()
+    const view = panel?.closest('.page-body')?.getBoundingClientRect().top ?? 0
+    if (panel?.getBoundingClientRect().top < view) revealPanel()
   }
   return {at, total: order.length, go}
 })
@@ -368,7 +381,11 @@ async function exportExcel() {
       rep: withPlace(s.scope, g.rep),
       members: g.members.map(m => withPlace(s.scope, m)),
     })))
-    const path = await exportSimilarity(list, '유사도 검증.xlsx', fileStore.writeBytesFile)
+    // 같은 이름은 덮어쓰지 않으므로(#55) 이름에 시각을 붙인다.
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`
+    const path = await exportSimilarity(list, `유사도검증결과_${stamp}.xlsx`, fileStore.writeBytesFile)
     if (path) exportNotice.value = `저장했습니다: ${splitPath(path).name}`
   } catch (e) {
     exportError.value = '엑셀로 내보내지 못했습니다: ' + String(e)
@@ -565,7 +582,7 @@ onBeforeUnmount(() => sim.reset())
                 </span>
               </div>
               <!-- 묶음 전체가 한 단추: 누르면 오른쪽에 묶음의 문장을 전부 펼친다 -->
-              <button type="button" class="sim-group-btn" :aria-pressed="gi === shownGroup" @click="selectedGroup = gi; revealPanel()">
+              <button type="button" class="sim-group-btn" :aria-pressed="gi === shownGroup" @click="pickGroup(gi); revealPanel()">
                 <span class="sim-row">
                   <!-- 이름은 모든 줄에서 같은 왼쪽 선에서 시작하고, 대표 배지는 점수 자리(오른쪽)에 둔다 -->
                   <span class="sim-who"><span class="text-ink-4">{{ whoNo(g.rep.student) }}</span><span>{{ whoName(g.rep) }}</span></span>
