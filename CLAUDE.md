@@ -138,7 +138,7 @@ ci         npm run test:rust && npm run test:ts   ← 진입점(검증)
 release    node scripts/release.mjs ← 진입점(로컬 Windows 굽기 + gh 릴리스 업로드)
 vite:dev   vite                 ← tauri.conf.json의 beforeDevCommand가 부른다
 vite:build vite build           ← tauri.conf.json의 beforeBuildCommand가 부른다
-test:rust  cargo test --manifest-path src-tauri/Cargo.toml
+test:rust  cargo test --manifest-path src-tauri/Cargo.toml && cargo check … --features webdriver
 test:ts    vitest run
 ```
 
@@ -158,6 +158,10 @@ test:ts    vitest run
   (배포 워크플로우가 이 방식을 쓴다).
 - `.idea/`는 `.gitignore`에 있지만 실행 구성은 **추적 대상이다**. 새로 추가하려면
   `git add -f`가 필요하다.
+
+## 실제 앱 실측 (맥)
+화면을 실제 앱(WKWebView + 실제 Rust)에서 재야 하면 `scripts/webdriver.mjs`를 쓴다. 방법과 주의는
+`docs/plans/webdriver-measure.md`. 사용자의 파일은 열지 않는다. `webdriver` 기능을 `default`에 넣지 말 것.
 
 ## 셸 힙독 금지
 - **Bash 도구에서 셸 힙독(`<<EOF`, `<<'EOF'` 등)을 쓰지 않는다.** 힙독은 백슬래시를 조용히
