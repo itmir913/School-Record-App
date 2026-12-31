@@ -10,9 +10,10 @@
  * - 브라우저(미리보기·테스트)에서는 창 단추도 신호등 자리도 그리지 않는다.
  */
 import {Menu, Minus, Moon, Square, Sun, X} from '@lucide/vue'
-import {watch} from 'vue'
+import {ref, watch} from 'vue'
 import {useConfigStore} from '../stores/configStore'
 import {
+  alignTrafficLights,
   closeWindow,
   minimizeWindow,
   onTitleBarDoubleClick,
@@ -44,6 +45,11 @@ async function windowAction(fn, what) {
 }
 
 watch(frameError, (msg) => { if (msg) emit('error', msg) }, {immediate: true})
+
+const bar = ref(null)
+watch([reservesTrafficLights, bar], ([reserves, el]) => {
+  if (reserves && el) windowAction(() => alignTrafficLights(el), '창 단추 위치를 맞추지')
+}, {immediate: true, flush: 'post'})
 const config = useConfigStore()
 
 // setTheme은 저장에 실패하면 되돌리고 던진다. 알림은 부르는 화면의 배너가 맡는다.
@@ -61,7 +67,7 @@ function onDouble(ev) {
 </script>
 
 <template>
-  <header class="titlebar" @dblclick="onDouble">
+  <header ref="bar" class="titlebar" @dblclick="onDouble">
     <span v-if="reservesTrafficLights" class="titlebar-lights" aria-hidden="true" data-tauri-drag-region/>
 
     <button

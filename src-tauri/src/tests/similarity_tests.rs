@@ -967,3 +967,44 @@ fn test_every_doc_with_a_neighbor_is_grouped_with_its_best_values() {
         }
     }
 }
+
+/// 대표의 상대가 다른 그룹에 있으면 그 그룹에 손님으로 올라가, 걸러져도 사라지지 않는다.
+#[test]
+fn every_rep_with_outside_partner_is_a_guest_there() {
+    let pool = ["확률과 통계의 원리를 탐구하여 발표함", "과학 실험 결과를 분석하고 보고서를 작성함", "모둠원과 협력하여 과제를 완성함", "수업에 성실하게 꾸준히 참여함", "역사 자료를 비교하며 자신의 견해를 밝힘", "알고리즘의 효율을 직접 측정해 설명함"];
+    let mut rng = Lcg(7);
+    let mut guests = 0;
+    for _ in 0..200 {
+        let docs: Vec<Doc> = (0..25).map(|_| doc1(&(0..2 + rng.below(3)).map(|_| pool[rng.below(pool.len())]).collect::<Vec<_>>().join(" "))).collect();
+        let a = analyze_scope(&docs);
+        for (i, home) in a.groups.iter().enumerate() {
+            let best = home.rep_best;
+            let in_own = home.members.iter().filter(|m| !m.guest).any(|m| m.best.pct >= best.pct);
+            let hosted = a.groups.iter().enumerate().any(|(j, g)| j != i && g.members.iter().any(|m| m.guest && m.doc == home.rep));
+            assert!(in_own || hosted, "대표 {}의 상대가 어디에도 없다", home.rep);
+        }
+        guests += a.groups.iter().flat_map(|g| &g.members).filter(|m| m.guest).count();
+    }
+    assert!(guests > 0, "손님이 생기는 입력이 아니다");
+}
+
+/// 더 많이 쓴 상투구로 끝나는 긴 문장도 반복 표현에 남는다.
+#[test]
+fn long_sentence_ending_in_common_phrase_is_kept() {
+    let common = "탐구 활동에 적극적으로 참여함";
+    let long = format!("신재생 에너지의 효율을 여러 조건에서 비교하는 {common}");
+    let mut docs: Vec<Doc> = ["가나 다라 마바", "사아 자차 카타", "파하 거너 더러", "머버 서어 저처"].iter().map(|h| doc1(&format!("{h} {common}"))).collect();
+    docs.extend((0..3).map(|_| doc1(&long)));
+    let phrases = analyze_scope(&docs).phrases;
+    assert!(phrases.iter().any(|p| p.text.contains("신재생")), "{:?}", phrases.iter().map(|p| &p.text).collect::<Vec<_>>());
+}
+
+/// 짧은 글은 무관한 기록을 끌어모으지 않고, 똑같은 글끼리만 묶인다.
+#[test]
+fn short_text_only_groups_with_identical_text() {
+    let long = "신재생 에너지의 효율을 여러 조건에서 비교하는 탐구 활동에 참여함";
+    assert!(analyze_scope(&[doc1("참여함."), doc1(long)]).groups.is_empty());
+    let groups = analyze_scope(&[doc1("활동에 참여함."), doc1("활동에 참여함"), doc1(long)]).groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].members.len(), 1);
+}

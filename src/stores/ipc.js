@@ -23,6 +23,7 @@ export const COMMANDS = {
   new_project: ALL,
   open_project: ALL,
   close_project: ALL,
+  center_window_buttons: R,
   backup_project: R,
   migrate_schema: ALL,
 

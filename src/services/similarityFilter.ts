@@ -5,14 +5,34 @@ export interface Scored {
   best_run: number
 }
 
+interface Member extends Scored {
+  /** 다른 그룹의 대표를 비슷한 상대 곁에 올려 둔 것. 원래 그룹이 걸러졌을 때만 보인다. */
+  guest?: boolean
+  /** 손님만: 그 그룹에 있는 상대와의 값. 상대가 기준을 못 넘는 그룹에는 보이지 않는다. */
+  host_pct?: number | null
+  host_run?: number | null
+}
+
 /**
- * 유사도 기준이나 연속 일치 기준 중 하나를 넘는 그룹원만 남긴다. 남은 그룹원이 없어도 대표가 넘으면
- * 그룹을 남긴다 — 비슷한 상대가 있는 기록은 어떤 슬라이더 값에서도 사라지면 안 된다.
+ * 유사도 기준이나 연속 일치 기준 중 하나를 넘는 그룹원만 남긴다. 남은 그룹원이 없는 그룹은 대표의 점수와
+ * 관계없이 없앤다(2026-12-31 소유자 결정). 그렇게 사라진 대표가 기준을 넘으면, 비슷한 상대의 그룹에
+ * 손님으로 한 번만 보인다 — 비슷한 상대가 있는 기록은 어떤 슬라이더 값에서도 사라지면 안 된다.
  */
-export function filterGroups<M extends Scored, G extends {rep: Scored, members: M[]}, S extends {groups: G[]}>(
-    scopes: S[], threshold: number, runMin: number) {
+export function filterGroups<M extends Member, G extends {rep: Scored, members: M[]}, S extends {groups: G[]}>(
+    scopes: S[], threshold: number, runMin: number, keyOf: (e: M | G['rep']) => unknown = e => e) {
   const passes = (e: Scored) => e.best_pct >= threshold || e.best_run >= runMin
-  return scopes.flatMap(scope => scope.groups
-      .map(g => ({...g, scope, members: g.members.filter(passes)}))
-      .filter(g => g.members.length > 0 || passes(g.rep)))
+  return scopes.flatMap(scope => {
+    const own = scope.groups.map(g => g.members.filter(m => !m.guest && passes(m)))
+    const shown = new Set(scope.groups.flatMap((g, i) => own[i].length ? [g.rep, ...own[i]].map(keyOf) : []))
+    return scope.groups.flatMap((g, i) => {
+      const members = g.members.filter(m => {
+        if (!m.guest) return passes(m)
+        if (!passes({best_pct: m.host_pct ?? m.best_pct, best_run: m.host_run ?? m.best_run})) return false
+        if (shown.has(keyOf(m))) return false
+        shown.add(keyOf(m))
+        return true
+      })
+      return members.length ? [{...g, scope, members}] : []
+    })
+  })
 }

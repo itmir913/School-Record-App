@@ -71,6 +71,9 @@ pub struct SimMember {
     pub cosine: u32,
     pub run: u32,
     pub overlap_chars: u32,
+    pub guest: bool,
+    pub host_pct: Option<u32>,
+    pub host_run: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -337,23 +340,36 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
     let mut scopes = Vec::new();
     let mut record_count = 0;
     let mut pair_count = 0;
-    let mut groups_left = MAX_GROUPS_TOTAL;
-    let mut truncated = false;
     let mut student_ids = std::collections::HashSet::new();
-    for input in inputs {
-        if input.docs.is_empty() {
-            continue;
-        }
+    let mut analyzed: Vec<_> = inputs
+        .into_iter()
+        .filter(|input| !input.docs.is_empty())
+        .map(|input| {
+            let a = analyze_scope(&input.docs);
+            (input, a)
+        })
+        .collect();
+    // 상한은 범위 순서가 아니라 전체에서 비슷한 정도가 높은 그룹부터 채운다. 범위 안 순서는 그대로다.
+    let mut order: Vec<(u32, usize, usize)> = analyzed
+        .iter()
+        .enumerate()
+        .flat_map(|(s, (_, a))| a.groups.iter().enumerate().map(move |(g, group)| (group.rank(), s, g)))
+        .collect();
+    order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let truncated = order.len() > MAX_GROUPS_TOTAL;
+    let mut keep = vec![0usize; analyzed.len()];
+    for &(_, s, _) in order.iter().take(MAX_GROUPS_TOTAL) {
+        keep[s] += 1;
+    }
+    // 범위 안의 그룹은 이미 rank 순이라 앞에서 keep개를 남기면 된다.
+    for ((_, a), n) in analyzed.iter_mut().zip(keep) {
+        a.groups.truncate(n);
+    }
+    for (input, a) in analyzed {
         record_count += input.docs.len();
         student_ids.extend(input.students.iter().map(|s| s.id));
-        let a = analyze_scope(&input.docs);
         pair_count += a.pair_count;
-        let mut groups = a.groups;
-        if groups.len() > groups_left {
-            groups.truncate(groups_left);
-            truncated = true;
-        }
-        groups_left -= groups.len();
+        let groups = a.groups;
         let st = |i: usize| input.students[i].clone();
         let groups = groups
             .into_iter()
@@ -371,6 +387,9 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
                         cosine: m.cosine,
                         run: m.run,
                         overlap_chars: m.overlap_chars,
+                        guest: m.guest,
+                        host_pct: m.host.map(|h| h.pct),
+                        host_run: m.host.map(|h| h.run),
                     })
                     .collect(),
             })
