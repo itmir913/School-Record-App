@@ -811,7 +811,7 @@ onActivated(() => {
                두 줄을 한 덩어리로 묶으려고 기록마다 tbody를 따로 두었다 — hover도 그 단위로
                걸린다. 아랫줄의 7:3은 표의 열 너비와 무관한 안쪽 격자라, 윗줄 칸 너비를
                바꿔도 흔들리지 않는다. -->
-          <table class="min-w-full table-fixed border-collapse text-base [&_tbody:hover_td]:bg-glass-hover [&_tbody:last-child_td]:border-b-0">
+          <table class="w-full table-fixed border-collapse text-base [&_tbody:hover_td]:bg-glass-hover [&_tbody:last-child_td]:border-b-0">
             <!-- 앞 넷은 들어갈 글자가 정해져 있어 고정 폭이다(학년·반·번호는 세 자리까지,
                  이름은 외국인 학생 이름까지). 남는 폭은 "영역 · 활동"이 쓴다. -->
             <colgroup>
@@ -835,7 +835,7 @@ onActivated(() => {
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.grade || '' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.class_num || '' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
-              <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
+              <td class="pt-3 px-3 align-top text-base text-ink-4 wrap-name">{{ record.student_name || '—' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top">
                 <div class="flex flex-wrap gap-1.5">
                   <button v-for="area in cellTargets(record)" :key="area.id" type="button" class="act-jump act-jump--wrap"
