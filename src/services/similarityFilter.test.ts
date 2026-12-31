@@ -16,4 +16,27 @@ describe('filterGroups', () => {
     expect(filterGroups(alone, 70, 8)).toEqual([])
     expect(filterGroups([{id: 1, groups: [{rep: e(45, 2), members: [e(45, 2)]}]}], 70, 8)).toEqual([])
   })
+
+  it('걸러진 그룹의 대표가 기준을 넘으면 상대의 그룹에 한 번만 보인다', () => {
+    const lone = e(80, 20)
+    const guest = {...lone, guest: true}
+    const two = [{id: 1, groups: [
+      {rep: e(75, 9), members: [e(84, 21), guest]},
+      {rep: lone, members: [e(30, 2)]},
+    ]}]
+    const out = filterGroups(two, 70, 8, m => `${m.best_pct}|${m.best_run}`)
+    expect(out).toHaveLength(1)
+    expect(out[0].members).toContain(guest)
+  })
+
+  it('대표가 제 그룹에 보이면 손님은 숨는다', () => {
+    const lone = e(80, 20)
+    const two = [{id: 1, groups: [
+      {rep: e(75, 9), members: [e(84, 21), {...lone, guest: true}]},
+      {rep: lone, members: [e(90, 30)]},
+    ]}]
+    const out = filterGroups(two, 70, 8, m => `${m.best_pct}|${m.best_run}`)
+    expect(out[0].members).toHaveLength(1)
+    expect(out).toHaveLength(2)
+  })
 })

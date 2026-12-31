@@ -100,6 +100,8 @@ pub struct GroupMember {
     /// 대표와 같은 구간(강조된 부분)의 글자 수(공백 제외).
     pub overlap_chars: u32,
     pub parts: Vec<MarkedPart>,
+    /// 다른 그룹의 대표를 가장 비슷한 상대 곁에도 올려 둔 것. 화면은 원래 그룹이 걸러졌을 때만 보인다.
+    pub guest: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -108,6 +110,17 @@ pub struct Group {
     pub rep_best: Best,
     pub rep_parts: Vec<MarkedPart>,
     pub members: Vec<GroupMember>,
+}
+
+impl Group {
+    /// 그룹 정렬 키: 그룹 안에서 가장 비슷한 기록의 값.
+    pub fn rank(&self) -> u32 {
+        self.members.iter().filter(|m| !m.guest).map(|m| m.best.rank()).fold(self.rep_best.rank(), u32::max)
+    }
+
+    fn size(&self) -> usize {
+        self.members.iter().filter(|m| !m.guest).count()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -515,26 +528,52 @@ fn build_groups(
     for (rep, members) in picked.iter_mut() {
         for (m, s) in members.iter_mut() {
             if s.run == 0 {
-                let run = longest_common_run(&keys[*rep], &keys[*m]);
-                if run >= FLOOR_RUN {
-                    s.run = run;
-                }
+                s.run = longest_common_run(&keys[*rep], &keys[*m]);
             }
+        }
+    }
+
+    // 화면은 그룹원이 모두 기준에 걸러진 그룹을 없앤다. 그 대표의 상대가 다른 그룹에 있으면 기록이 통째로
+    // 사라지므로, 포함도·연속이 가장 높은 바깥 상대의 그룹에 손님으로 올려 둔다.
+    let mut group_of = vec![None; n];
+    for (g, (rep, members)) in picked.iter().enumerate() {
+        group_of[*rep] = Some(g);
+        for &(m, _) in members {
+            group_of[m] = Some(g);
+        }
+    }
+    let mut guests: Vec<Vec<(usize, PairScore)>> = vec![vec![]; picked.len()];
+    for (home, (rep, _)) in picked.iter().enumerate() {
+        let outside = || adj[*rep].iter().copied().filter(|&j| group_of[j] != Some(home));
+        let by = |j: usize| edge(edges, *rep, j).expect("adj에 있으면 edge도 있다");
+        let by_pct = outside().max_by_key(|&j| (by(j).rank(), by(j).run, std::cmp::Reverse(j)));
+        let by_run = outside().max_by_key(|&j| (by(j).run, by(j).rank(), std::cmp::Reverse(j)));
+        let mut targets: Vec<usize> = [by_pct, by_run].into_iter().flatten().filter_map(|j| group_of[j]).collect();
+        targets.dedup();
+        for t in targets {
+            let host = picked[t].0;
+            let (overlap, cosine) = overlap_cosine(&prepared[*rep].bigrams, &prepared[host].bigrams);
+            let run = longest_common_run(&keys[*rep], &keys[host]);
+            guests[t].push((*rep, PairScore { overlap, cosine, run }));
         }
     }
 
     let mut groups: Vec<Group> = picked
         .into_iter()
-        .map(|(rep, mut members)| {
+        .zip(guests)
+        .map(|((rep, mut members), guests)| {
+            let guest_docs: Vec<usize> = guests.iter().map(|g| g.0).collect();
+            members.extend(guests);
             members.sort_by(|a, b| b.1.rank().cmp(&a.1.rank()).then(b.1.run.cmp(&a.1.run)).then(a.0.cmp(&b.0)));
-            mark_group(docs, prepared, keys, &bests, rep, &members)
+            let mut group = mark_group(docs, prepared, keys, &bests, rep, &members);
+            for m in &mut group.members {
+                m.guest = guest_docs.contains(&m.doc);
+            }
+            group
         })
         .collect();
     // 그룹 순서: 가장 비슷한 기록이 있는 그룹부터.
-    groups.sort_by(|a, b| {
-        let top = |g: &Group| g.members.iter().map(|m| m.best.rank()).fold(g.rep_best.rank(), u32::max);
-        top(b).cmp(&top(a)).then(b.members.len().cmp(&a.members.len()))
-    });
+    groups.sort_by(|a, b| b.rank().cmp(&a.rank()).then(b.size().cmp(&a.size())));
     groups
 }
 
@@ -631,6 +670,7 @@ fn mark_group(
                 run: s.run,
                 overlap_chars,
                 parts: render(&docs[m], &prepared[m].words, &marks),
+                guest: false,
             }
         })
         .collect();
@@ -771,7 +811,14 @@ fn find_phrases(docs: &[Doc], prepared: &[Prepared], keys: &[Vec<u64>]) -> Vec<P
     let mut kept: Vec<(Vec<u64>, Vec<usize>, Vec<u64>)> = Vec::new();
     for (c, ds, _) in scored {
         // 이미 고른 표현과 4어절 이상 겹치면 같은 문장의 다른 조각이다.
-        if kept.iter().any(|(kc, _, _)| c.windows(k).any(|w| find_all(kc, w).next().is_some())) {
+        // 다만 겹친 부분을 빼고도 표현 길이만큼 이어진 말이 남으면 다른 문장이다(상투구로 끝나는 긴 문장).
+        let mut covered = vec![false; c.len()];
+        for (at, w) in c.windows(k).enumerate() {
+            if kept.iter().any(|(kc, _, _)| find_all(kc, w).next().is_some()) {
+                covered[at..at + k].iter_mut().for_each(|x| *x = true);
+            }
+        }
+        if covered.contains(&true) && !covered.split(|&x| x).any(|free| free.len() >= k) {
             continue;
         }
         // 이미 고른 표현의 변형이면 따로 세우지 않는다. 그 표현의 변형 찾기(`find_variants`)가

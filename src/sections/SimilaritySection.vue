@@ -203,7 +203,7 @@ const placeOf = scope => scopePlace(scope, resultUnit.value, resultPooled.value)
 const recordPlace = (scope, e) => entryPlace(scope, e, resultUnit.value, resultPooled.value)
 
 // 기준을 바꾸면 계산 없이 즉시 거른다(services/similarityFilter.ts).
-const groups = computed(() => filterGroups(report.value?.scopes ?? [], threshold.value, runMin.value))
+const groups = computed(() => filterGroups(report.value?.scopes ?? [], threshold.value, runMin.value, entryKey))
 
 // 왼쪽 목록은 검증 범위마다 제목을 달고 그 아래에 그룹을 놓는다.
 // 그룹은 그 범위 안에서만 만들어지므로 제목이 곧 "무엇끼리 비교했나"다.
@@ -240,8 +240,10 @@ const currentEntries = computed(() => {
 const phrases = computed(() => {
   const byText = new Map()
   for (const sc of report.value?.scopes ?? []) for (const p of sc.phrases) {
-    let row = byText.get(p.text)
-    if (!row) byText.set(p.text, row = {text: p.text, recs: []})
+    // 범위마다 첫 기록의 원문을 쓰므로 끝의 문장부호만 다른 같은 표현이 올 수 있다.
+    const key = p.text.replace(/[\p{P}\s]+$/u, '')
+    let row = byText.get(key)
+    if (!row) byText.set(key, row = {text: p.text, recs: []})
     for (const r of p.records) row.recs.push({...r, scope: sc, variant: null})
     for (const r of p.variants ?? []) row.recs.push({...r, scope: sc})
   }
@@ -498,7 +500,7 @@ onBeforeUnmount(() => sim.reset())
             · 학생 {{ report?.student_count ?? 0 }}명 · 기록 {{ report?.record_count ?? 0 }}개 비교
           </p>
         </div>
-        <p v-if="report?.truncated" role="alert" class="msg-warning m-0">결과가 너무 많아 일부 그룹만 보여 줍니다(범위마다 비슷한 정도가 높은 그룹부터). 범위를 좁혀 다시 검증해 보세요.</p>
+        <p v-if="report?.truncated" role="alert" class="msg-warning m-0">결과가 너무 많아 일부 그룹만 보여 줍니다(전체에서 비슷한 정도가 높은 그룹부터). 범위를 좁혀 다시 검증해 보세요.</p>
         <p v-if="exportError" role="alert" class="msg-error m-0">{{ exportError }}</p>
         <p v-if="exportNotice" role="status" class="msg-success m-0">{{ exportNotice }}</p>
 
