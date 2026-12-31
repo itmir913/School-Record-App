@@ -37,10 +37,6 @@
 ## 2026-12-27 전수 감사 (0.4.3 이후)
 
 ### Rust 데이터 명령
-- 유의어 점검의 `all` 범위가 영역 이름을 활동 연결(`AreaActivity`)만 보고 붙인다. 학생 배정(`AreaStudent`)을 보지 않는다
-  (`synonym.rs` `get_all_records_for_inspect_impl`). 활동 A가 영역 X·Y에 연결되고 학생 S가 X에만 배정돼 있으면,
-  S의 기록이 "X,Y"로 표시되고 정렬도 Y 기준이 될 수 있다. `areas` 범위·치환·빠른 교체는 배정까지 본다. 표시만 틀린다.
-  유의어 점검을 손볼 때 우선 고칠 후보다.
 - 셀 저장(`record.rs` `upsert_record_impl`)이 FK 오류를 `constraint_err`로 번역하지 않아
   "FOREIGN KEY constraint failed" 원문이 뜬다. 활동·학생이 지워진 뒤 그 칸을 저장할 때만 생기며,
   같은 파일 한 창 잠금 이후로는 그 상황을 만들 길이 거의 없다.

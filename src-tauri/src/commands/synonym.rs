@@ -153,7 +153,7 @@ pub fn apply_default_synonyms_impl(
 /// 유의어 점검 대상 기록.
 ///
 /// 순서: (첫 영역 이름순, 활동 이름순, 학년, 반, 번호). 영역·활동 순서는 `text::sort_by_name`과 같다.
-/// - `all`: 한 기록이 여러 영역에 속하면 영역 이름을 이름순으로 `,`로 잇는다. 영역 없는 기록이 맨 앞이다.
+/// - `all`: 활동에 연결된 영역 중 학생이 배정된 영역만 이름순으로 `,`로 잇는다. 그런 영역이 없는 기록이 맨 앞이다.
 /// - `areas`: 고른 영역 중 이름순 첫 영역 하나로 한 번만 넣는다.
 ///
 /// 공백뿐인 기록은 빈 기록이라 넣지 않는다. 암호문은 SQL로 거를 수 없어 복호화한 뒤 거른다.
@@ -233,6 +233,8 @@ pub fn get_all_records_for_inspect_impl(
                  JOIN Activity act ON ar.activity_id = act.id
                  JOIN Student s ON ar.student_id = s.id
                  LEFT JOIN AreaActivity aa ON act.id = aa.activity_id
+                     AND EXISTS (SELECT 1 FROM AreaStudent ast
+                                 WHERE ast.area_id = aa.area_id AND ast.student_id = ar.student_id)
                  LEFT JOIN Area a ON aa.area_id = a.id
                  WHERE ar.content != ''
                  ORDER BY s.grade, s.class_num, s.number",

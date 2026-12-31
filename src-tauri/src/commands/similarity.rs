@@ -13,7 +13,7 @@ use crate::state::{CryptoStateHandle, DbState};
 use crate::text::{is_blank, sort_by_name};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 /// 화면으로 넘기는 그룹 수 상한(전체 범위 합). 넘으면 잘라 내고 `truncated`로 알린다.
@@ -36,6 +36,8 @@ pub struct SimStudent {
     /// 이 범위의 기록을 기록 화면에서 열 때 고를 영역. 영역 단위는 그 영역, 활동 단위는 그 활동이
     /// 속하고 이 학생이 배정된 영역(이름순 첫 번째). 그런 영역이 없으면 None — 기록 화면에는 그 칸이 없다.
     pub open_area_id: Option<i64>,
+    /// 활동 단위: 그 활동이 속하고 이 학생이 배정된 영역 이름들(이름순). 영역 단위: 빈 목록.
+    pub areas: Vec<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -97,7 +99,7 @@ pub struct SimVariant {
 pub struct SimScope {
     pub id: i64,
     pub name: String,
-    /// 활동 단위: 그 활동이 속한 영역 이름들(없으면 빈 목록). 영역 단위: 빈 목록.
+    /// 활동 단위: 비교에 들어간 학생이 한 명이라도 배정된 소속 영역 이름들(이름순). 영역 단위·모아 비교: 빈 목록.
     pub areas: Vec<String>,
     pub record_count: usize,
     pub groups: Vec<SimGroup>,
@@ -112,9 +114,6 @@ pub struct SimilarityReport {
     pub student_count: usize,
     pub pair_count: usize,
     pub truncated: bool,
-    /// 활동 단위: 보고서에 나오는 활동 id → 소속 영역 이름들(없으면 빈 목록). 한 범위에 여러 활동이 섞이는 "함께" 비교에서
-    /// 기록마다 어디의 기록인지 적는 데 쓴다. 영역 단위에서는 비어 있다.
-    pub activity_areas: HashMap<i64, Vec<String>>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -131,8 +130,6 @@ pub struct ScopeInput {
     pub areas: Vec<String>,
     pub students: Vec<SimStudent>,
     pub docs: Vec<Doc>,
-    /// 활동 단위: 이 범위에 나오는 활동 id → 그 활동이 속한 영역 이름들(이름순).
-    pub activity_areas: HashMap<i64, Vec<String>>,
 }
 
 fn err(e: rusqlite::Error) -> String {
@@ -163,12 +160,6 @@ pub fn load_scopes(
                 .collect::<Result<_, _>>()
                 .map_err(err)?;
             sort_by_name(&mut acts, |a| (a.1.as_str(), a.0));
-            let mut area_stmt = conn
-                .prepare(
-                    "SELECT a.id, a.name FROM Area a JOIN AreaActivity aa ON aa.area_id = a.id
-                     WHERE aa.activity_id = ?1",
-                )
-                .map_err(err)?;
             let mut rec_stmt = conn
                 .prepare(
                     "SELECT s.id, s.grade, s.class_num, s.number, s.name, ar.content
@@ -187,23 +178,18 @@ pub fn load_scopes(
                 )
                 .map_err(err)?;
             for (act_id, act_name) in acts.into_iter().filter(|(id, _)| wanted(*id)) {
-                let mut area_rows: Vec<(i64, String)> = area_stmt
-                    .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?)))
-                    .map_err(err)?
-                    .collect::<Result<_, _>>()
-                    .map_err(err)?;
-                sort_by_name(&mut area_rows, |a| (a.1.as_str(), a.0));
-                let areas: Vec<String> = area_rows.into_iter().map(|a| a.1).collect();
                 let mut open_area: HashMap<i64, i64> = HashMap::new();
                 let mut open_rows: Vec<(i64, i64, String)> = open_stmt
                     .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                     .map_err(err)?
                     .collect::<Result<_, _>>()
                     .map_err(err)?;
-                // 이름순으로 세운 뒤 학생마다 처음 나온 영역을 쓴다.
+                // 이름순으로 세운 뒤 학생마다 모은다. 처음 나온 영역이 "기록에서 열기"의 목적지다.
                 sort_by_name(&mut open_rows, |r| (r.2.as_str(), r.1));
-                for (student_id, area_id, _) in open_rows {
-                    open_area.entry(student_id).or_insert(area_id);
+                let mut assigned: HashMap<i64, Vec<String>> = HashMap::new();
+                for (student_id, area_id, area_name) in &open_rows {
+                    open_area.entry(*student_id).or_insert(*area_id);
+                    assigned.entry(*student_id).or_default().push(area_name.clone());
                 }
                 let rows: Vec<(i64, i64, i64, i64, String, String)> = rec_stmt
                     .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
@@ -224,14 +210,22 @@ pub fn load_scopes(
                         number,
                         name: maybe_decrypt(name, key)?,
                         open_area_id: open_area.get(&id).copied(),
+                        areas: assigned.get(&id).cloned().unwrap_or_default(),
                     });
                     docs.push(Doc {
                         student_id: id,
                         parts: vec![DocPart { activity_id: act_id, activity_name: act_name.clone(), text }],
                     });
                 }
-                let activity_areas = HashMap::from([(act_id, areas.clone())]);
-                out.push(ScopeInput { id: act_id, name: act_name, areas, students, docs, activity_areas });
+                let included: HashSet<i64> = students.iter().map(|s| s.id).collect();
+                let mut seen = HashSet::new();
+                let areas: Vec<String> = open_rows
+                    .into_iter()
+                    .filter(|(student_id, area_id, _)| included.contains(student_id) && seen.insert(*area_id))
+                    .map(|r| r.2)
+                    .collect();
+                // 영역은 학생 순이 아니라 영역 순으로 읽은 목록에서 거르므로 이름순이 유지된다.
+                out.push(ScopeInput { id: act_id, name: act_name, areas, students, docs });
             }
         }
         SimilarityUnit::Area => {
@@ -307,10 +301,11 @@ pub fn load_scopes(
                         number,
                         name: maybe_decrypt(name, key)?,
                         open_area_id: Some(area_id),
+                        areas: vec![],
                     });
                     docs.push(Doc { student_id: id, parts });
                 }
-                out.push(ScopeInput { id: area_id, name: area_name, areas: vec![], students, docs, activity_areas: HashMap::new() });
+                out.push(ScopeInput { id: area_id, name: area_name, areas: vec![], students, docs });
             }
         }
     }
@@ -321,12 +316,10 @@ pub fn load_scopes(
             areas: vec![],
             students: vec![],
             docs: vec![],
-            activity_areas: HashMap::new(),
         };
         for s in out {
             merged.students.extend(s.students);
             merged.docs.extend(s.docs);
-            merged.activity_areas.extend(s.activity_areas);
         }
         return Ok(vec![merged]);
     }
@@ -352,20 +345,12 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
     let mut groups_left = MAX_GROUPS_TOTAL;
     let mut truncated = false;
     let mut student_ids = std::collections::HashSet::new();
-    let mut activity_areas: HashMap<i64, Vec<String>> = HashMap::new();
     for input in inputs {
         if input.docs.is_empty() {
             continue;
         }
         record_count += input.docs.len();
         student_ids.extend(input.students.iter().map(|s| s.id));
-        for d in &input.docs {
-            for p in &d.parts {
-                if let Some(a) = input.activity_areas.get(&p.activity_id) {
-                    activity_areas.entry(p.activity_id).or_insert_with(|| a.clone());
-                }
-            }
-        }
         let a = analyze_scope(&input.docs);
         pair_count += a.pair_count;
         let mut groups = a.groups;
@@ -417,7 +402,7 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
             phrases,
         });
     }
-    SimilarityReport { scopes, record_count, student_count: student_ids.len(), pair_count, truncated, activity_areas }
+    SimilarityReport { scopes, record_count, student_count: student_ids.len(), pair_count, truncated }
 }
 
 /// 읽기와 계산을 한 번에 하는 테스트용 진입점. 커맨드는 잠금을 짧게 쥐려고 둘을 나눠 부른다.
