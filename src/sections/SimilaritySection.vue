@@ -16,6 +16,7 @@ import {useRecordStore} from '../stores/record.js'
 import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {exportSimilarity} from '../services/similarityExport'
 import {filterGroups} from '../services/similarityFilter'
+import {entryPlace, scopePlace} from '../services/similarityPlace'
 import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
 
 const areaStore = useAreaStore()
@@ -196,19 +197,9 @@ const whoNo = s => `${s.grade}학년 ${s.class_num}반 ${s.number}번`
 const whoName = e => resultPooled.value && e.parts[0] ? `${e.student.name} · ${e.parts[0].activity_name}` : e.student.name
 const fullLabel = e => `${whoNo(e.student)} ${whoName(e)}`
 
-// 범위 제목(어디끼리 비교했나): 영역 단위는 영역 이름, 활동 단위는 "영역, 영역 · 활동"(영역이 없으면 활동 이름만),
-// 모아 비교하면 범위 이름("고른 활동 전체") 그대로.
-function placeOf(scope) {
-  if (resultUnit.value === 'area' || resultPooled.value) return scope.name
-  return scope.areas.length ? `${scope.areas.join(', ')} · ${scope.name}` : scope.name
-}
-// 기록 하나가 어느 활동의 것인가. 모아 비교에서만 쓴다(한 범위에 여러 활동이 섞인다).
-function activityPlace(part) {
-  const areas = report.value?.activity_areas?.[part.activity_id] ?? []
-  return areas.length ? `${areas.join(', ')} · ${part.activity_name}` : part.activity_name
-}
-// 기록 옆에 적을 위치: 모아 비교면 활동 위치, 아니면 범위 제목.
-const recordPlace = (scope, e) => resultPooled.value && e.parts[0] ? activityPlace(e.parts[0]) : placeOf(scope)
+// 범위 제목과 기록 옆 위치 문구(services/similarityPlace.ts).
+const placeOf = scope => scopePlace(scope, resultUnit.value, resultPooled.value)
+const recordPlace = (scope, e) => entryPlace(scope, e, resultUnit.value, resultPooled.value)
 
 // 기준을 바꾸면 계산 없이 즉시 거른다(services/similarityFilter.ts).
 const groups = computed(() => filterGroups(report.value?.scopes ?? [], threshold.value, runMin.value))
@@ -582,7 +573,7 @@ onBeforeUnmount(() => sim.reset())
                   <span v-if="e.isRep" class="badge badge--blue shrink-0">대표</span>
                   <span class="text-base font-semibold text-ink-2 min-w-0">{{ whoNo(e.student) }} {{ e.student.name }}</span>
                   <!-- 모아 비교하면 한 그룹에 여러 활동의 기록이 섞이므로 기록마다 어느 활동의 것인지 적는다 -->
-                  <span v-if="resultPooled" class="text-base text-ink-4 min-w-0">{{ activityPlace(e.parts[0]) }}</span>
+                  <span v-if="resultPooled" class="text-base text-ink-4 min-w-0">{{ recordPlace(current.scope, e) }}</span>
                 </label>
                 <span v-if="!e.isRep" class="text-base text-ink-4 tabular-nums @2xl:whitespace-nowrap @2xl:shrink-0">
                   포함도 <b class="sim-num">{{ e.overlap }}%</b> · 코사인 <b class="sim-num">{{ e.cosine }}%</b> · 연속 일치 <b class="sim-num">{{ e.run }}어절</b> · 중복 {{ e.overlap_chars }}자

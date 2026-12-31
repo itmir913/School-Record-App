@@ -283,7 +283,9 @@ fn order_inspect_keeps_student_order_within_activity() {
     let s2 = insert_student(&f.conn, 1, 1, 3, "셋");
     let s0 = insert_student(&f.conn, 1, 1, 1, "영");
     for s in [s2, s0] {
-        assign(&f.conn, f.area_ids[0], s);
+        for &a in &f.area_ids {
+            assign(&f.conn, a, s);
+        }
         upsert_record_impl(&f.conn, f.act_ids[3], s, "글", None).unwrap();
     }
     let recs = get_all_records_for_inspect_impl(&f.conn, "all", vec![], None).unwrap();

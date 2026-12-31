@@ -410,6 +410,16 @@ fn test_activity_unit_includes_unassigned_activity_and_skips_empty_records() {
         insert_record(&conn, act, s1, &base_text(seed));
         insert_record(&conn, act, s2, &base_text(seed + 10));
     }
+    for a in conn
+        .prepare("SELECT id FROM Area")
+        .unwrap()
+        .query_map([], |r| r.get::<_, i64>(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect::<Vec<_>>()
+    {
+        link_area_student(&conn, a, s1);
+    }
     insert_record(&conn, act_in, s3, "");
     insert_record(&conn, act_free, s3, "   \n ");
     insert_record(&conn, act_single, s1, &base_text(3));
@@ -456,6 +466,18 @@ fn test_open_area_id_is_first_assigned_area_containing_activity() {
     let inputs = load_scopes(&conn, SimilarityUnit::Activity, None, false, None).unwrap();
     let open: Vec<(i64, Option<i64>)> = inputs[0].students.iter().map(|s| (s.id, s.open_area_id)).collect();
     assert_eq!(open, vec![(both, Some(area_a)), (only_b, Some(area_b)), (none, None)]);
+    let areas: Vec<Vec<String>> = inputs[0].students.iter().map(|s| s.areas.clone()).collect();
+    assert_eq!(areas, vec![vec!["가영역".to_string(), "나영역".to_string()], vec!["나영역".to_string()], vec![]]);
+    assert_eq!(inputs[0].areas, vec!["가영역", "나영역"]);
+
+    // 빈 기록 학생만 배정된 영역은 범위 제목에서 빠진다.
+    let empty = insert_student(&conn, 1, 1, 4, "빈칸");
+    let area_empty = insert_area(&conn, "라영역", 500);
+    link_area_activity(&conn, area_empty, act);
+    link_area_student(&conn, area_empty, empty);
+    insert_record(&conn, act, empty, " ");
+    let again = load_scopes(&conn, SimilarityUnit::Activity, None, false, None).unwrap();
+    assert_eq!(again[0].areas, vec!["가영역", "나영역"]);
 
     // 영역 단위는 늘 그 영역이다.
     let a = load_scopes(&conn, SimilarityUnit::Area, Some(&[area_b]), false, None).unwrap();
@@ -608,6 +630,8 @@ fn test_pooled_compares_across_activities_and_same_student() {
     insert_record(&conn, a2, s2, &base_text(3));
     insert_record(&conn, a3, s2, &base_text(4));
     insert_record(&conn, a3, s1, &base_text(5));
+    link_area_student(&conn, area, s1);
+    link_area_student(&conn, area, s2);
 
     let sel = [a1, a2];
     let pooled = check_similarity_impl(&conn, SimilarityUnit::Activity, Some(&sel), true, None).unwrap();
@@ -624,9 +648,10 @@ fn test_pooled_compares_across_activities_and_same_student() {
     entries.extend(g.members.iter().map(|m| (m.student.id, m.parts[0].activity_id)));
     entries.sort();
     assert_eq!(entries, vec![(s1, a1), (s1, a2), (s2, a2)]);
-    assert_eq!(pooled.activity_areas.len(), 2, "고르지 않은 활동은 없다");
-    assert_eq!(pooled.activity_areas[&a1], vec!["국어"]);
-    assert!(pooled.activity_areas[&a2].is_empty());
+    for e in std::iter::once((&g.rep.student, &g.rep.parts)).chain(g.members.iter().map(|m| (&m.student, &m.parts))) {
+        let expected: Vec<&str> = if e.1[0].activity_id == a1 { vec!["국어"] } else { vec![] };
+        assert_eq!(e.0.areas, expected);
+    }
 
     // 모으지 않으면 활동마다 따로다.
     let separate = check_similarity_impl(&conn, SimilarityUnit::Activity, Some(&sel), false, None).unwrap();
@@ -654,7 +679,6 @@ fn test_pooled_is_ignored_in_area_unit() {
     }
     let r = check_similarity_impl(&conn, SimilarityUnit::Area, None, true, None).unwrap();
     assert_eq!(r.scopes[0].id, area);
-    assert!(r.activity_areas.is_empty());
 }
 
 #[test]

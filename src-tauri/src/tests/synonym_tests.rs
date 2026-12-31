@@ -296,6 +296,32 @@ fn test_inspect_area_student_filter() {
 }
 
 #[test]
+fn test_inspect_all_scope_shows_only_assigned_areas() {
+    let conn = setup_inspect_db();
+    let act: i64 = conn.query_row("SELECT id FROM Activity", [], |r| r.get(0)).unwrap();
+    // 같은 활동에 연결됐지만 다른 학생만 배정된 영역
+    conn.execute("INSERT INTO Area (name, byte_limit) VALUES ('영역B', 500)", []).unwrap();
+    let other = conn.last_insert_rowid();
+    conn.execute("INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)", rusqlite::params![other, act]).unwrap();
+    conn.execute("INSERT INTO Student (grade, class_num, number, name) VALUES (1, 1, 2, '다른학생')", []).unwrap();
+    let stu = conn.last_insert_rowid();
+    conn.execute("INSERT INTO AreaStudent (area_id, student_id) VALUES (?1, ?2)", rusqlite::params![other, stu]).unwrap();
+
+    let records = get_all_records_for_inspect_impl(&conn, "all", vec![], None).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].area_name, "영역A");
+}
+
+#[test]
+fn test_inspect_all_scope_keeps_unassigned_record_without_area() {
+    let conn = setup_inspect_db();
+    conn.execute("DELETE FROM AreaStudent", []).unwrap();
+    let records = get_all_records_for_inspect_impl(&conn, "all", vec![], None).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].area_name, "");
+}
+
+#[test]
 fn test_inspect_coalesce_null_area_name() {
     let conn = setup_test_db();
 
