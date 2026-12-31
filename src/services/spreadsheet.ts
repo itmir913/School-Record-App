@@ -194,6 +194,27 @@ export async function loadXlsxRows(buffer: ArrayBuffer): Promise<string[][]> {
 }
 
 /**
+ * 병합 범위의 칸마다 첫 칸의 값을 넣는다. exceljs가 그렇게 읽으므로 두 경로의 병합 값이 같아진다.
+ * `!merges`는 시트 절대 좌표다. 시트 범위 밖은 채우지 않고, 겹친 병합은 앞선 것이 이긴다.
+ */
+function fillMerges(ws: XLSX.WorkSheet, range: XLSX.Range) {
+  const done: XLSX.Range[] = []
+  for (const m of ws['!merges'] ?? []) {
+    if (done.some(d => m.s.r <= d.e.r && d.s.r <= m.e.r && m.s.c <= d.e.c && d.s.c <= m.e.c)) continue
+    done.push(m)
+    const first = ws[XLSX.utils.encode_cell(m.s)]
+    for (let r = Math.max(m.s.r, range.s.r); r <= Math.min(m.e.r, range.e.r); r++) {
+      for (let c = Math.max(m.s.c, range.s.c); c <= Math.min(m.e.c, range.e.c); c++) {
+        if (r === m.s.r && c === m.s.c) continue
+        const at = XLSX.utils.encode_cell({r, c})
+        if (first) ws[at] = {...first}
+        else delete ws[at]
+      }
+    }
+  }
+}
+
+/**
  * 한셀 등 exceljs가 못 읽는 xlsx의 폴백. 시트 범위가 1행보다 아래에서 시작하면
  * 그만큼 빈 행을 앞에 붙여 `rows[i]` = i+1행을 지킨다.
  */
@@ -202,6 +223,7 @@ export function sheetJsRows(buffer: ArrayBuffer): string[][] {
   const ws = wb.Sheets[wb.SheetNames[0]]
   const ref = ws['!ref']
   if (!ref) return []
+  fillMerges(ws, XLSX.utils.decode_range(ref))
   const start = XLSX.utils.decode_range(ref).s.r
   const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {header: 1, defval: '', blankrows: true})
   const lead: string[][] = Array.from({length: start}, () => [])
