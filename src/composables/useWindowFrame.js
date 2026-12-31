@@ -14,6 +14,7 @@
  */
 import {computed, ref} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
+import {invoke} from '../stores/ipc.js'
 
 const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -46,6 +47,15 @@ export const showsWindowButtons = computed(() => isDesktop && nativeBar.value ==
 
 /** 머리 왼쪽에 운영체제 신호등 자리를 비우는가. showsWindowButtons와 배타다. */
 export const reservesTrafficLights = computed(() => isDesktop && nativeBar.value === true)
+
+/**
+ * 신호등을 제목 줄의 세로 가운데에 놓고, 비울 폭을 그 줄에 적는다. 좌표는 Rust가 OS의 단추
+ * 크기에서 계산한다. macOS가 아니면 0이 와서 아무것도 바꾸지 않는다.
+ */
+export async function alignTrafficLights(bar) {
+    const width = await invoke('center_window_buttons', {barHeight: bar.offsetHeight})
+    if (width > 0) bar.style.setProperty('--titlebar-lights-w', `${width}px`)
+}
 
 export function useWindowFrame() {
     ask()
