@@ -278,10 +278,10 @@ const currentPhrase = computed(() => phrases.value[shownPhrase.value] ?? null)
 // 목록에서 고르면 오른쪽 카드의 맨 위로 스크롤한다. 여백은 .sim-panel의 scroll-margin-top이 맡는다.
 const groupPanel = ref(null)
 const phrasePanel = ref(null)
-async function revealPanel() {
+async function revealPanel(behavior = 'smooth') {
   await nextTick()
   const el = tab.value === 'groups' ? groupPanel.value : phrasePanel.value
-  el?.scrollIntoView({block: 'start', behavior: 'smooth'})
+  el?.scrollIntoView({block: 'start', behavior})
 }
 
 // 목록을 접은 동안에도 다음 그룹·표현으로 넘어갈 수 있게 목록에 보이는 순서대로 앞뒤를 고른다.
@@ -297,7 +297,8 @@ const pager = computed(() => {
     await nextTick()
     const panel = inGroups ? groupPanel.value : phrasePanel.value
     const view = panel?.closest('.page-body')?.getBoundingClientRect().top ?? 0
-    if (panel?.getBoundingClientRect().top < view) revealPanel()
+    // 내용이 짧아지며 스크롤이 당겨지면 WebKit이 부드러운 스크롤을 끊는다. 여기서는 바로 옮긴다.
+    if (panel?.getBoundingClientRect().top < view) revealPanel('auto')
   }
   return {at, total: order.length, go}
 })
@@ -329,7 +330,12 @@ function openCell(student, activityId, areaId) {
 // 그룹 안에서 아무 두 기록을 체크하면, 둘 중 뒤에 있는 기록 바로 아래에 차이를 펼친다.
 // 셋째를 체크하면 가장 먼저 체크한 기록이 빠진다(항상 최대 둘). 차이는 Rust(diff_records)가 계산한다.
 const compare = ref([])
-watch([current, resultUnit], () => { compare.value = [] })
+// 기준을 바꾸면 같은 그룹도 새 객체가 된다. 그룹이 바뀔 때만 비우고, 걸러져 안 보이는 기록은 체크에서 뺀다.
+watch([() => (current.value ? groupKey(current.value) : ''), resultUnit], () => { compare.value = [] })
+watch(currentEntries, entries => {
+  const shown = new Set(entries.map(entryKey))
+  if (compare.value.some(k => !shown.has(k))) compare.value = compare.value.filter(k => shown.has(k))
+})
 function toggleCompare(key) {
   const c = compare.value
   compare.value = c.includes(key) ? c.filter(k => k !== key) : [...c, key].slice(-2)
