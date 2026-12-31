@@ -2806,7 +2806,7 @@ fn test_disable_encryption_backup_is_valid_and_readable() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("학생부.db");
 
-    let db = DbState(std::sync::Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(std::sync::Mutex::new(None));
     let crypto = crypto_state(None);
     let cache: crate::state::ReplaceCacheState = std::sync::Mutex::new(ReplaceCache {

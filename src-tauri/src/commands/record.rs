@@ -368,6 +368,8 @@ pub fn save_snapshot_internal(
     // 사용자가 직접 쓴 메모였다면 덮인다 — 감사에서 "메모 손실"로 반복 보고되는
     // 지점이지만 바꾸지 말 것. 직접 편집한 메모도 보호하지 않는다(#62에서 확정).
     if inserted == 0 {
+        // 트랜잭션 없이 이어 쓰는 경로가 있다(`save_history_snapshot`).
+        crate::db::release_journal(conn)?;
         conn.execute(
             "UPDATE ActivityRecordHistory SET note = COALESCE(?3, note)
              WHERE id = (

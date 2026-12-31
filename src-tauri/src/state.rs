@@ -1,10 +1,65 @@
 use rusqlite::Connection;
 use std::collections::HashMap;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-pub struct DbState(pub Mutex<Option<Connection>>);
+pub struct DbState(pub DbMutex);
+
+impl DbState {
+    pub fn new(conn: Option<Connection>) -> Self {
+        DbState(DbMutex(Mutex::new(conn)))
+    }
+}
+
+/// 연결을 감싼 mutex. **저널을 놓는 일을 명령마다 적지 않도록** 여기 한 곳에 둔다
+/// (`db::release_journal`, macOS). guard가 놓일 때 놓고, 내주기 전에도 확인한다.
+pub struct DbMutex(Mutex<Option<Connection>>);
+
+impl DbMutex {
+    pub fn lock(&self) -> Result<DbGuard<'_>, String> {
+        let mut guard = self.0.lock().map_err(|e| e.to_string())?;
+        if cfg!(target_os = "macos") {
+            if let Some(conn) = guard.as_mut() {
+                crate::db::reclaim_connection(conn)?;
+            }
+        }
+        Ok(DbGuard(guard))
+    }
+
+    /// 닫기 전용. 저널이 고장 난 파일도 닫을 수 있어야 하므로 확인 없이 내준다.
+    pub(crate) fn lock_for_close(&self) -> Result<DbGuard<'_>, String> {
+        self.0.lock().map(DbGuard).map_err(|e| e.to_string())
+    }
+}
+
+pub struct DbGuard<'a>(MutexGuard<'a, Option<Connection>>);
+
+impl Deref for DbGuard<'_> {
+    type Target = Option<Connection>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for DbGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl Drop for DbGuard<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
+        if let Some(conn) = self.0.as_ref() {
+            // 여기서는 오류를 돌려줄 곳이 없다. 다음 `lock()`이 다시 시도하고 알린다.
+            let _ = crate::db::release_journal(conn);
+        }
+    }
+}
 pub struct DbPathState(pub Mutex<Option<PathBuf>>);
 
 /// 이번 실행의 메모리에 올린 데이터 키와, **그 키를 만든 salt**.

@@ -97,18 +97,25 @@ pub fn with_transaction<T>(
     if !conn.is_autocommit() {
         return Err("내부 오류: 이미 열린 트랜잭션 안에서 트랜잭션을 열려고 했습니다.".to_string());
     }
+    // 앞선 쓰기의 저널을 놓지 못한 채로 이어 쓰지 않는다(`release_journal`).
+    release_journal(conn)?;
     conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
     match action(conn) {
         Ok(value) => {
             if let Err(e) = conn.execute_batch("COMMIT") {
                 // COMMIT 실패도 트랜잭션을 열어둔다. 반드시 되돌린다.
                 let _ = conn.execute_batch("ROLLBACK");
+                let _ = release_journal(conn);
                 return Err(e.to_string());
             }
+            // 커밋은 끝났다. 여기의 실패를 작업의 실패로 알리지 않는다 — 다음 `lock()`이 다시 시도한다.
+            let _ = release_journal(conn);
             Ok(value)
         }
         Err(e) => {
             let _ = conn.execute_batch("ROLLBACK");
+            // 원래 오류를 돌려준다. 정리하지 못했으면 다음 `lock()`이 알린다.
+            let _ = release_journal(conn);
             Err(e)
         }
     }
@@ -153,6 +160,9 @@ pub fn migrate(
                 .get(idx)
                 .copied()
                 .ok_or_else(|| format!("마이그레이션 스크립트 누락: v{v} → v{}", v + 1))?;
+
+            // 앞 단계의 저널을 놓는다. 커밋 **뒤**에 두면 마지막 단계의 실패가 열기를 막는다.
+            release_journal(conn)?;
 
             // Transaction: 스코프 이탈(에러 포함) 시 자동 ROLLBACK
             let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -226,6 +236,122 @@ pub fn migrate(
         (Err(e), Err(fk)) => Err(format!("{e}
 외래키 설정 복구에도 실패했습니다: {fk}")),
     }
+}
+
+// ── 저널 놓기 (macOS) ────────────────────────────────────────
+//
+// 맥의 OneDrive 폴더에서는 쉬는 사이에 `-journal` 파일이 새 파일로 바뀐다. 독점 모드는 그 핸들을 계속
+// 쥐고 있어, 옛 핸들에 쓰면 `ETIMEDOUT`(SQLite 778)이 난다. 그래서 쓰기가 끝날 때마다 SQLite가 저널을
+// 닫고 지우게 한다. 설계와 실측은 `docs/plans/mac-onedrive-journal.md`.
+
+const IOERR_TRUNCATE: i32 = 1546;
+const REOPEN: &str = "저장 파일의 임시 기록(-journal)을 정리하지 못했습니다. 파일을 닫고 다시 열어 주세요.";
+
+/// 쓰기가 끝난 연결에서 저널을 놓는다. macOS가 아니면 아무것도 하지 않는다.
+pub fn release_journal(conn: &Connection) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        release_journal_now(conn)
+    } else {
+        Ok(())
+    }
+}
+
+fn reopen_err(e: impl std::fmt::Display) -> String {
+    format!("{REOPEN} ({e})")
+}
+
+fn pragma_text(conn: &Connection, pragma: &str) -> rusqlite::Result<String> {
+    conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get(0))
+}
+
+/// 값을 바꾸고 SQLite가 그 값을 받아들였는지 확인한다.
+fn set_mode(conn: &Connection, name: &str, value: &str) -> Result<(), String> {
+    let got = pragma_text(conn, &format!("{name} = {value}")).map_err(reopen_err)?;
+    if got.eq_ignore_ascii_case(value) {
+        Ok(())
+    } else {
+        Err(reopen_err(format!("{name} = {got}")))
+    }
+}
+
+fn set_journal_limit(conn: &Connection, limit: i64) -> Result<(), String> {
+    let got: i64 = conn
+        .query_row(&format!("PRAGMA journal_size_limit = {limit}"), [], |r| r.get(0))
+        .map_err(reopen_err)?;
+    if got == limit {
+        Ok(())
+    } else {
+        Err(reopen_err(format!("journal_size_limit = {got}")))
+    }
+}
+
+fn read_schema(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))
+}
+
+fn extended_code(e: &rusqlite::Error) -> Option<i32> {
+    e.sqlite_error().map(|f| f.extended_code)
+}
+
+/// SQLite가 저널을 닫고 지우게 한다. EXCLUSIVE 잠금을 이미 쥐고 있어 이 사이에 잠금은 풀리지 않는다.
+/// **`NORMAL`인 동안 다른 문장을 실행하지 말 것** — 읽으면 잠금이 풀린다.
+fn close_and_delete_journal(conn: &Connection) -> Result<(), String> {
+    let steps = set_mode(conn, "journal_mode", "truncate")
+        .and_then(|()| set_mode(conn, "locking_mode", "normal"))
+        .and_then(|()| set_mode(conn, "journal_mode", "delete"));
+    // 앞 단계가 실패해도 독점은 반드시 되돌린다.
+    let restored = set_mode(conn, "locking_mode", "exclusive");
+    steps.and(restored)
+}
+
+/// `release_journal`의 본체. 테스트가 모든 OS에서 부른다.
+///
+/// 트랜잭션 안, 메모리 DB, 독점이 아닌 연결에서는 아무것도 하지 않는다.
+///
+/// **먼저 읽는 것을 빼지 말 것.** 실패한 큰 트랜잭션이 아직 되돌려지지 않았다면 이 읽기가 **쥐고 있는
+/// 핸들로** 되돌리기를 끝낸다. 읽지 않고 닫으면 취소됐다고 알린 변경의 일부가 DB에 남는다. 또 스키마를
+/// 미리 올려 두어 `NORMAL`인 동안 SQLite가 다시 읽지 않게 한다.
+pub(crate) fn release_journal_now(conn: &Connection) -> Result<(), String> {
+    if !conn.is_autocommit() || conn.path().map_or(true, str::is_empty) {
+        return Ok(());
+    }
+    if pragma_text(conn, "locking_mode").map_err(reopen_err)? != "exclusive" {
+        return Ok(());
+    }
+    match read_schema(conn) {
+        Ok(_) => close_and_delete_journal(conn),
+        // 저널 자르기 실패일 수도, **되돌리기 전의 DB 본체 자르기 실패**일 수도 있다. 크기 제한을 잠시
+        // 풀어 저널 자르기를 건너뛰게 한 뒤 다시 읽어 가른다.
+        Err(e) if extended_code(&e) == Some(IOERR_TRUNCATE) => {
+            set_journal_limit(conn, -1)?;
+            let again = read_schema(conn);
+            set_journal_limit(conn, 0)?;
+            match again {
+                Ok(_) => close_and_delete_journal(conn),
+                Err(e) if extended_code(&e) == Some(IOERR_TRUNCATE) => Err(reopen_err(e)),
+                Err(_) => {
+                    // 지우지 않고 핸들만 닫은 뒤 새로 읽는다.
+                    set_mode(conn, "journal_mode", "memory")?;
+                    set_mode(conn, "journal_mode", "delete")?;
+                    read_schema(conn).map_err(reopen_err)?;
+                    close_and_delete_journal(conn)
+                }
+            }
+        }
+        Err(e) => Err(reopen_err(e)),
+    }
+}
+
+/// `DbState`의 연결을 내주기 전에 부른다. 앱의 연결은 언제나 독점이어야 하므로, `NORMAL`에 남았으면
+/// 되돌리고 잠금을 다시 잡은 뒤 저널을 놓는다.
+pub fn reclaim_connection(conn: &mut Connection) -> Result<(), String> {
+    if conn.is_autocommit() && conn.path().map_or(false, |p| !p.is_empty()) {
+        if pragma_text(conn, "locking_mode").map_err(reopen_err)? != "exclusive" {
+            set_mode(conn, "locking_mode", "exclusive")?;
+            take_exclusive_lock(conn).map_err(reopen_err)?;
+        }
+    }
+    release_journal_now(conn)
 }
 
 // ── 공개 API ─────────────────────────────────────────────────
