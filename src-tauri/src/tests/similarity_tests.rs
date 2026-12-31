@@ -445,7 +445,7 @@ fn test_activity_unit_includes_unassigned_activity_and_skips_empty_records() {
 }
 
 #[test]
-fn test_open_area_id_is_first_assigned_area_containing_activity() {
+fn test_student_areas_are_every_assigned_area_containing_activity() {
     let conn = setup_test_db();
     let area_b = insert_area(&conn, "나영역", 500);
     let area_a = insert_area(&conn, "가영역", 500);
@@ -464,10 +464,11 @@ fn test_open_area_id_is_first_assigned_area_containing_activity() {
         insert_record(&conn, act, s, &base_text(seed));
     }
     let inputs = load_scopes(&conn, SimilarityUnit::Activity, None, false, None).unwrap();
-    let open: Vec<(i64, Option<i64>)> = inputs[0].students.iter().map(|s| (s.id, s.open_area_id)).collect();
-    assert_eq!(open, vec![(both, Some(area_a)), (only_b, Some(area_b)), (none, None)]);
-    let areas: Vec<Vec<String>> = inputs[0].students.iter().map(|s| s.areas.clone()).collect();
-    assert_eq!(areas, vec![vec!["가영역".to_string(), "나영역".to_string()], vec!["나영역".to_string()], vec![]]);
+    let areas = |s: &crate::commands::similarity::SimStudent| s.areas.iter().map(|a| (a.id, a.name.clone())).collect::<Vec<_>>();
+    let ga = (area_a, "가영역".to_string());
+    let na = (area_b, "나영역".to_string());
+    assert_eq!(inputs[0].students.iter().map(|s| s.id).collect::<Vec<_>>(), vec![both, only_b, none]);
+    assert_eq!(inputs[0].students.iter().map(areas).collect::<Vec<_>>(), vec![vec![ga, na.clone()], vec![na.clone()], vec![]]);
     assert_eq!(inputs[0].areas, vec!["가영역", "나영역"]);
 
     // 빈 기록 학생만 배정된 영역은 범위 제목에서 빠진다.
@@ -479,9 +480,9 @@ fn test_open_area_id_is_first_assigned_area_containing_activity() {
     let again = load_scopes(&conn, SimilarityUnit::Activity, None, false, None).unwrap();
     assert_eq!(again[0].areas, vec!["가영역", "나영역"]);
 
-    // 영역 단위는 늘 그 영역이다.
+    // 영역 단위는 그 범위의 영역 하나다. 학생이 다른 영역에도 배정돼 있어도 넣지 않는다.
     let a = load_scopes(&conn, SimilarityUnit::Area, Some(&[area_b]), false, None).unwrap();
-    assert!(a[0].students.iter().all(|s| s.open_area_id == Some(area_b)));
+    assert!(a[0].students.iter().all(|s| areas(s) == vec![na.clone()]));
 }
 
 #[test]
@@ -650,7 +651,7 @@ fn test_pooled_compares_across_activities_and_same_student() {
     assert_eq!(entries, vec![(s1, a1), (s1, a2), (s2, a2)]);
     for e in std::iter::once((&g.rep.student, &g.rep.parts)).chain(g.members.iter().map(|m| (&m.student, &m.parts))) {
         let expected: Vec<&str> = if e.1[0].activity_id == a1 { vec!["국어"] } else { vec![] };
-        assert_eq!(e.0.areas, expected);
+        assert_eq!(e.0.areas.iter().map(|a| a.name.clone()).collect::<Vec<_>>(), expected);
     }
 
     // 모으지 않으면 활동마다 따로다.

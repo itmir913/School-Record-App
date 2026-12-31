@@ -11,6 +11,7 @@ use crate::crypto::maybe_decrypt;
 use crate::similarity::{analyze_scope, diff_texts, DiffKind, Doc, DocPart, MarkedPart};
 use crate::state::{CryptoStateHandle, DbState};
 use crate::text::{is_blank, sort_by_name};
+use crate::types::AreaRef;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -33,11 +34,9 @@ pub struct SimStudent {
     pub class_num: i64,
     pub number: i64,
     pub name: String,
-    /// 이 범위의 기록을 기록 화면에서 열 때 고를 영역. 영역 단위는 그 영역, 활동 단위는 그 활동이
-    /// 속하고 이 학생이 배정된 영역(이름순 첫 번째). 그런 영역이 없으면 None — 기록 화면에는 그 칸이 없다.
-    pub open_area_id: Option<i64>,
-    /// 활동 단위: 그 활동이 속하고 이 학생이 배정된 영역 이름들(이름순). 영역 단위: 빈 목록.
-    pub areas: Vec<String>,
+    /// 이 기록을 기록 화면에서 열 수 있는 영역(이름순). 활동 단위: 그 활동이 속하고 학생이 배정된 영역,
+    /// 영역 단위: 그 범위의 영역. 비었으면 칸이 없다.
+    pub areas: Vec<AreaRef>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -168,7 +167,7 @@ pub fn load_scopes(
                      ORDER BY s.grade, s.class_num, s.number, s.id",
                 )
                 .map_err(err)?;
-            // 활동이 속한 영역 중 학생이 배정된 곳(이름순). 학생마다 첫 영역이 "기록에서 열기"의 목적지다.
+            // 활동이 속한 영역 중 학생이 배정된 곳(이름순). 영역마다 "기록에서 열기" 단추가 된다.
             let mut open_stmt = conn
                 .prepare(
                     "SELECT x.student_id, a.id, a.name FROM Area a
@@ -178,18 +177,16 @@ pub fn load_scopes(
                 )
                 .map_err(err)?;
             for (act_id, act_name) in acts.into_iter().filter(|(id, _)| wanted(*id)) {
-                let mut open_area: HashMap<i64, i64> = HashMap::new();
                 let mut open_rows: Vec<(i64, i64, String)> = open_stmt
                     .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                     .map_err(err)?
                     .collect::<Result<_, _>>()
                     .map_err(err)?;
-                // 이름순으로 세운 뒤 학생마다 모은다. 처음 나온 영역이 "기록에서 열기"의 목적지다.
+                // 이름순으로 세운 뒤 학생마다 모은다.
                 sort_by_name(&mut open_rows, |r| (r.2.as_str(), r.1));
-                let mut assigned: HashMap<i64, Vec<String>> = HashMap::new();
+                let mut assigned: HashMap<i64, Vec<AreaRef>> = HashMap::new();
                 for (student_id, area_id, area_name) in &open_rows {
-                    open_area.entry(*student_id).or_insert(*area_id);
-                    assigned.entry(*student_id).or_default().push(area_name.clone());
+                    assigned.entry(*student_id).or_default().push(AreaRef { id: *area_id, name: area_name.clone() });
                 }
                 let rows: Vec<(i64, i64, i64, i64, String, String)> = rec_stmt
                     .query_map([act_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
@@ -209,7 +206,6 @@ pub fn load_scopes(
                         class_num,
                         number,
                         name: maybe_decrypt(name, key)?,
-                        open_area_id: open_area.get(&id).copied(),
                         areas: assigned.get(&id).cloned().unwrap_or_default(),
                     });
                     docs.push(Doc {
@@ -300,8 +296,7 @@ pub fn load_scopes(
                         class_num,
                         number,
                         name: maybe_decrypt(name, key)?,
-                        open_area_id: Some(area_id),
-                        areas: vec![],
+                        areas: vec![AreaRef { id: area_id, name: area_name.clone() }],
                     });
                     docs.push(Doc { student_id: id, parts });
                 }

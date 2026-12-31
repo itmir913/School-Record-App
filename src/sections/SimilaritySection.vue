@@ -16,7 +16,7 @@ import {useRecordStore} from '../stores/record.js'
 import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {exportSimilarity} from '../services/similarityExport'
 import {filterGroups} from '../services/similarityFilter'
-import {openCellTitle, openInRecord} from '../services/openInRecord'
+import {cellLabel, cellTargets, openCellTitle, openInRecord} from '../services/openInRecord'
 import {entryPlace, scopePlace} from '../services/similarityPlace'
 import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
 
@@ -283,9 +283,8 @@ function markClass(s) {
 // ── 기록에서 열기 ───────────────────────────────────
 // 영역 선택·셀 이동은 기록 화면이 한다. 여기서는 열 셀을 스토어에 맡기고 화면만 옮긴다.
 const emit = defineEmits(['navigate'])
-const openTitle = (student, activityName) => openCellTitle(student.open_area_id, activityName)
-function openCell(student, activityId) {
-  openInRecord({areaId: student.open_area_id, activityId, studentId: student.id},
+function openCell(student, activityId, areaId) {
+  openInRecord({areaId, activityId, studentId: student.id},
       areaStore.requestOpenCell, screen => emit('navigate', screen))
 }
 
@@ -579,14 +578,15 @@ onBeforeUnmount(() => sim.reset())
                 </span>
               </div>
               <!-- 한 덩어리 글: 영역 단위는 활동 문장을 합친 글로 비교하므로 화면도 합친 그대로 잇는다.
-                   활동마다 첫머리에 활동 이름 배지를 두고(활동이 하나여도), 그 표시를 누르면 그 활동 셀을 기록 화면에서 연다. -->
+                   활동마다 첫머리에 영역마다 "영역 · 활동" 단추를 두고, 누르면 그 영역의 기록 화면에서 그 활동 셀을 연다. -->
               <p class="text-base text-ink-2 leading-relaxed m-0">
                 <template v-for="(p, pi) in e.parts" :key="p.activity_id">
                   <template v-if="pi > 0">{{ ' ' }}</template>
-                  <button type="button" class="act-jump"
-                          :disabled="e.student.open_area_id == null"
-                          :title="openTitle(e.student, p.activity_name)"
-                          @click="openCell(e.student, p.activity_id)"><span class="act-jump-name">{{ p.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
+                  <button v-for="area in cellTargets(e.student.areas)" :key="area.id" type="button"
+                          class="act-jump act-jump--wrap act-jump--inline"
+                          :disabled="area.id == null"
+                          :title="openCellTitle(area.id, cellLabel(area, p.activity_name))"
+                          @click="openCell(e.student, p.activity_id, area.id)"><span class="act-jump-name">{{ cellLabel(area, p.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
                   <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" :class="markClass(s)">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                 </template>
               </p>
@@ -652,10 +652,11 @@ onBeforeUnmount(() => sim.reset())
                 <p class="text-base text-ink-2 leading-relaxed m-0">
                   <template v-for="(p, pi) in r.parts" :key="p.activity_id">
                     <template v-if="pi > 0">{{ ' ' }}</template>
-                    <button type="button" class="act-jump"
-                            :disabled="r.student.open_area_id == null"
-                            :title="openTitle(r.student, p.activity_name)"
-                            @click="openCell(r.student, p.activity_id)"><span class="act-jump-name">{{ p.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
+                    <button v-for="area in cellTargets(r.student.areas)" :key="area.id" type="button"
+                            class="act-jump act-jump--wrap act-jump--inline"
+                            :disabled="area.id == null"
+                            :title="openCellTitle(area.id, cellLabel(area, p.activity_name))"
+                            @click="openCell(r.student, p.activity_id, area.id)"><span class="act-jump-name">{{ cellLabel(area, p.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
                     <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark" :class="{'sim-mark-var': s.cluster === 1}">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                   </template>
                 </p>

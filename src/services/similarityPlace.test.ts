@@ -2,13 +2,14 @@ import {describe, expect, it} from 'vitest'
 import {entryPlace, scopePlace} from './similarityPlace'
 
 const scope = {name: '활동', areas: ['가', '나']}
-const entry = (areas: string[]) => ({student: {areas}, parts: [{activity_name: '활동'}]})
+const entry = (areas: string[]) => ({student: {areas: areas.map(name => ({name}))}, parts: [{activity_name: '활동'}]})
 
 describe('similarityPlace', () => {
   it('영역 단위는 영역 이름만 적는다', () => {
     const area = {name: '국어', areas: []}
     expect(scopePlace(area, 'area', false)).toBe('국어')
     expect(entryPlace(area, entry([]), 'area', false)).toBe('국어')
+    expect(entryPlace(area, entry(['국어']), 'area', false)).toBe('국어')
   })
 
   it('활동 단위의 기록에는 그 학생이 배정된 영역만 적는다', () => {

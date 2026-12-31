@@ -240,8 +240,8 @@ fn order_similarity_scopes_and_open_area() {
     let acts = load_scopes(&f.conn, SimilarityUnit::Activity, None, false, None).unwrap();
     assert_eq!(acts.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), EXPECTED);
     assert_eq!(acts[0].areas, EXPECTED);
-    // "기록에서 열기"는 이름순 첫 영역('2반' = MADE[3])
-    assert_eq!(acts[0].students[0].open_area_id, Some(f.area_ids[3]));
+    // "기록에서 열기" 단추의 영역도 이름순이다('2반' = MADE[3]이 맨 앞)
+    assert_eq!(acts[0].students[0].areas[0].id, f.area_ids[3]);
     let pooled = load_scopes(&f.conn, SimilarityUnit::Activity, None, true, None).unwrap();
     let order: Vec<&str> = pooled[0].docs.iter().map(|d| d.parts[0].activity_name.as_str()).collect();
     assert_eq!(order, EXPECTED);

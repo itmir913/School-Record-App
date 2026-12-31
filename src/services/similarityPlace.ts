@@ -10,7 +10,7 @@ interface Scope {
 }
 
 interface Entry {
-  student: {areas: string[]}
+  student: {areas: {name: string}[]}
   parts: {activity_name: string}[]
 }
 
@@ -25,5 +25,5 @@ export function scopePlace(scope: Scope, unit: Unit, pooled: boolean): string {
 /** 기록 하나의 위치. 활동 단위는 그 학생이 배정된 영역만 적는다. */
 export function entryPlace(scope: Scope, entry: Entry, unit: Unit, pooled: boolean): string {
   if (unit === 'area') return scope.name
-  return join(entry.student.areas, pooled && entry.parts[0] ? entry.parts[0].activity_name : scope.name)
+  return join(entry.student.areas.map(a => a.name), pooled && entry.parts[0] ? entry.parts[0].activity_name : scope.name)
 }
