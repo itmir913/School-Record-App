@@ -130,6 +130,9 @@
 GitHub Actions의 관문(`gate.yml`)만은 `ci`가 잇는 조각(`test:rust`, `test:ts`)을 잡으로 나눠 부른다 —
 나눈 것은 실행뿐이고 검사의 정의는 `ci` 하나다(2026-10-22, 784d540). 조각을 더하거나 빼면 `ci`와
 `gate.yml`을 함께 고친다. `package.json`의 나머지는 이 넷이 부르는 내부 단계다.
+**자동 CI(push·PR)는 macOS를 돌리지 않는다**(2027-01-01 소유자 결정, 호스티드 맥 러너 대기 실패). **머지 전에 맥에서
+`npm run ci`를 돌린다.** GitHub의 맥 러너가 필요하면 `gh workflow run ci.yml --ref <브랜치> -f macos=true`.
+릴리스 경로(`publish.yml` → `build.yml` → `gate.yml`)는 맥까지 그대로 검사한다.
 
 ```
 dev        tauri dev            ← 진입점
