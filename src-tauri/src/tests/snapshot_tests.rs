@@ -1,4 +1,4 @@
-use crate::commands::record::upsert_record_impl;
+use crate::commands::record::{get_record_history_impl, upsert_record_impl};
 use crate::commands::snapshot::{
     create_snapshot_impl, get_snapshots_impl, restore_snapshot_impl, update_snapshot_memo_impl,
 };
@@ -804,8 +804,8 @@ fn damaged_values_block_restore_but_not_list() {
     let key = Some(crate::crypto::derive_key("pw", b"0123456789abcdef"));
     super::insert_record(&conn, act, student, &crate::crypto::maybe_encrypt("처음", key).unwrap());
     let snap = create_snapshot_impl(&mut conn, Some("메모".into()), key).unwrap();
-    conn.execute("UPDATE ActivityRecordHistory SET content = \x27깨진값\x27", []).unwrap();
-    conn.execute("UPDATE Snapshot SET memo = \x27깨진값\x27", []).unwrap();
+    conn.execute("UPDATE ActivityRecordHistory SET content = '깨진값'", []).unwrap();
+    conn.execute("UPDATE Snapshot SET memo = '깨진값'", []).unwrap();
     conn.execute("UPDATE ActivityRecord SET content = \x27그대로\x27", []).unwrap();
 
     let err = restore_snapshot_impl(&mut conn, snap.id, key).unwrap_err();
@@ -815,4 +815,53 @@ fn damaged_values_block_restore_but_not_list() {
 
     let list = get_snapshots_impl(&conn, key).unwrap();
     assert!(list[0].memo_damaged && list[0].memo.is_none());
+}
+
+/// 복원이 고르지 않는 행의 손상은 복원을 막지 않는다. 히스토리 목록은 손상 값만 표시하고,
+/// 손상 메모를 덮으면 암호화를 끌 수 있다.
+#[test]
+fn damage_outside_the_restored_rows_does_not_block() {
+    let mut conn = setup_test_db();
+    let act = insert_activity(&conn, "활동");
+    let student = insert_student(&conn, 1, 1, 1, "학생");
+    let key = crate::crypto::derive_key("pw", b"0123456789abcdef");
+    let enc = |v: &str| crate::crypto::maybe_encrypt(v, Some(key)).unwrap();
+    super::insert_record(&conn, act, student, &enc("처음"));
+    let snap = create_snapshot_impl(&mut conn, None, Some(key)).unwrap();
+    // 스냅샷 뒤에 생긴 손상 행: 복원 대상이 아니다.
+    conn.execute(
+        "INSERT INTO ActivityRecordHistory (activity_record_id, content, note) SELECT id, '깨진값', '깨진값' FROM ActivityRecord",
+        [],
+    )
+    .unwrap();
+
+    let history = get_record_history_impl(&conn, act, student, 10, 0, Some(key)).unwrap();
+    assert!(history[0].content_damaged && history[0].note_damaged && history[0].content.is_none());
+    assert!(!history[1].content_damaged);
+    assert_eq!(history[1].content.as_deref(), Some("처음"));
+
+    restore_snapshot_impl(&mut conn, snap.id, Some(key)).unwrap();
+
+    conn.execute("UPDATE Snapshot SET memo = '깨진값'", []).unwrap();
+    update_snapshot_memo_impl(&conn, snap.id, Some("새 메모".into()), Some(key)).unwrap();
+    assert!(!get_snapshots_impl(&conn, Some(key)).unwrap()[0].memo_damaged);
+}
+
+/// 거부 문구는 손상된 이름을 빼고, 칸이 많으면 줄여 적는다.
+#[test]
+fn restore_refusal_shortens_and_skips_damaged_names() {
+    let mut conn = setup_test_db();
+    let act = insert_activity(&conn, "활동");
+    let key = crate::crypto::derive_key("pw", b"0123456789abcdef");
+    let enc = |v: &str| crate::crypto::maybe_encrypt(v, Some(key)).unwrap();
+    for n in 1..=7 {
+        let student = insert_student(&conn, 1, 1, n, "학생");
+        super::insert_record(&conn, act, student, &enc("처음"));
+    }
+    let snap = create_snapshot_impl(&mut conn, None, Some(key)).unwrap();
+    conn.execute("UPDATE ActivityRecordHistory SET content = '깨진값'", []).unwrap();
+    conn.execute("UPDATE Student SET name = '깨진값'", []).unwrap();
+
+    let err = restore_snapshot_impl(&mut conn, snap.id, Some(key)).unwrap_err();
+    assert!(err.contains("1학년 1반 1번(활동)") && err.contains("외 2건") && !err.contains("깨진값"), "{err}");
 }

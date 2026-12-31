@@ -290,7 +290,7 @@ async function saveManualSnapshot() {
                 type="button"
                 class="btn-ghost-sm"
                 :aria-label="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
-                :title="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
+                :title="entry.content_damaged ? '손상되어 복사할 수 없습니다' : copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
                 :disabled="entry.content_damaged"
                 @click="copyEntry(entry)"
             >

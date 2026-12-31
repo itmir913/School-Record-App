@@ -768,7 +768,7 @@ fn test_restore_snapshot_with_encryption() {
     assert_eq!(grid_v2.records[0].content, "v2 내용");
 
     // 스냅샷 복원
-    restore_snapshot_impl(&mut conn, snapshot.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id, Some(key)).unwrap();
 
     // 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -1662,7 +1662,7 @@ fn test_restore_plaintext_snapshot_after_encryption_enabled() {
 
     // 5. 암호화 전 생성된 스냅샷으로 복원
     //    restore_snapshot_impl은 암호화된 history에서 읽어 ActivityRecord에 복사
-    restore_snapshot_impl(&mut conn, snapshot.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id, Some(key)).unwrap();
 
     // 6. 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -1964,13 +1964,13 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
     enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 순서를 섞어 복원해도 올바른 내용이 나와야 한다
-    restore_snapshot_impl(&mut conn, snap1.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snap1.id, Some(key)).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v1 내용", "snap1 복원 후 v1이어야 한다");
-    restore_snapshot_impl(&mut conn, snap3.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snap3.id, Some(key)).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v3 내용", "snap3 복원 후 v3이어야 한다");
-    restore_snapshot_impl(&mut conn, snap2.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snap2.id, Some(key)).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v2 내용", "snap2 복원 후 v2이어야 한다");
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -2442,7 +2442,7 @@ fn test_snapshot_after_change_password_still_restorable() {
         .unwrap();
     let new_key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 스냅샷 복원 → v1 기록이 새 키로 복호화되어야 한다
-    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, Some(new_key)).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(new_key)).unwrap();
     assert_eq!(
         grid.records[0].content, "v1 기록",

@@ -40,8 +40,8 @@ function looksLikeSplitId(text: string, groups: string[]): boolean {
   const between = text.slice(first, last)
   if (/\p{L}/u.test(between.replace(/학년|반|번/g, ''))) return false
   if (groups.length === 3) return true
-  // 천 단위 쉼표(`10,203`)는 숫자 칸의 표시 형식이다.
-  if (between === `${groups[0]},`) return true
+  // 천 단위 쉼표(`10,203`)는 숫자 칸의 표시 형식이다. 뒤가 세 자리일 때만이다(`10203,5`는 아니다).
+  if (between === `${groups[0]},` && groups[1].length === 3) return true
   return SPLIT_PAIRS.includes(`${groups[0].length},${groups[1].length}`)
 }
 
@@ -52,7 +52,7 @@ function looksLikeSplitId(text: string, groups: string[]): boolean {
  * 예전에는 구분자를 지운 뒤 자릿수로만 나눠 `3-12-7`을 3학년 1반 27번으로 읽었다. 그 결과 다른 학생의 이름을 덮거나
  * 기록을 다른 학생 칸에 덮어썼다(2026-12-27 감사).
  *
- * 그 밖에는 숫자가 아닌 문자를 버리고 자릿수로 형식을 판단한다.
+ * 덩어리가 하나이거나 학번을 끊어 쓴 모양(`looksLikeSplitId`)이면 숫자만 이어 붙여 자릿수로 형식을 판단한다.
  *   4자리 ABCC  → 1학년 1반 01번
  *   5자리 ABBCC → 1학년 01반 01번
  *   6자리 ABBCCC→ 1학년 01반 001번
