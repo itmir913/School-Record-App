@@ -4,7 +4,7 @@
  * 계산해 돌려주고, 이 화면은 두 슬라이더 기준으로 거르고 보여 준다. 계산·diff는 스토어를 거쳐 Rust가 한다.
  */
 import {computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch} from 'vue'
-import {ExternalLink, FileDown, Info, Loader2, Blend} from '@lucide/vue'
+import {ExternalLink, FileDown, Info, Loader2, Blend, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen} from '@lucide/vue'
 import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -216,9 +216,13 @@ const scopes = computed(() => {
   })
   return out
 })
-const groupNo = computed(() => scopes.value.flatMap(s => s.items).find(it => it.gi === selectedGroup.value)?.n ?? 1)
+const groupNo = computed(() => scopes.value.flatMap(s => s.items).find(it => it.gi === shownGroup.value)?.n ?? 1)
+// 왼쪽 목록(그룹·표현)을 접으면 결과를 한 열로 넓게 쓴다. 두 탭이 함께 쓴다.
+const listCollapsed = ref(false)
 const selectedGroup = ref(0)
-const current = computed(() => groups.value[Math.min(selectedGroup.value, groups.value.length - 1)] ?? null)
+// 기준에 걸러져 고른 그룹이 사라지면 마지막 그룹을 보인다. 머리줄·목록 표시·이전/다음이 모두 이 값을 쓴다.
+const shownGroup = computed(() => Math.min(selectedGroup.value, groups.value.length - 1))
+const current = computed(() => groups.value[shownGroup.value] ?? null)
 // 오른쪽에 펼칠 기록: 대표 + 기준 이상인 학생 전부(유사도 높은 순)
 const currentEntries = computed(() => {
   const g = current.value
@@ -254,7 +258,8 @@ const phrases = computed(() => {
       .sort((a, b) => b.people - a.people || b.recs.length - a.recs.length)
 })
 const selectedPhrase = ref(0)
-const currentPhrase = computed(() => phrases.value[Math.min(selectedPhrase.value, phrases.value.length - 1)] ?? null)
+const shownPhrase = computed(() => Math.min(selectedPhrase.value, phrases.value.length - 1))
+const currentPhrase = computed(() => phrases.value[shownPhrase.value] ?? null)
 
 // 목록에서 고르면 오른쪽 카드의 맨 위로 스크롤한다. 여백은 .sim-panel의 scroll-margin-top이 맡는다.
 const groupPanel = ref(null)
@@ -264,6 +269,15 @@ async function revealPanel() {
   const el = tab.value === 'groups' ? groupPanel.value : phrasePanel.value
   el?.scrollIntoView({block: 'start', behavior: 'smooth'})
 }
+
+// 목록을 접은 동안에도 다음 그룹·표현으로 넘어갈 수 있게 목록에 보이는 순서대로 앞뒤를 고른다.
+const pager = computed(() => {
+  const inGroups = tab.value === 'groups'
+  const order = inGroups ? scopes.value.flatMap(s => s.items.map(it => it.gi)) : phrases.value.map((_, i) => i)
+  const picked = inGroups ? selectedGroup : selectedPhrase
+  const at = Math.max(order.indexOf(inGroups ? shownGroup.value : shownPhrase.value), 0)
+  return {at, total: order.length, go: step => { if (at + step >= 0 && at + step < order.length) picked.value = order[at + step] }}
+})
 
 // ── 비슷한 구간끼리 같은 색 ──────────────────────────
 // 같은 구간은 Rust가 같은 묶음 번호(cluster)를 준다. 색은 기록 화면 미리보기 열의 활동 색(act-hl-0~11)을 빌려 쓴다.
@@ -501,23 +515,30 @@ onBeforeUnmount(() => sim.reset())
           </div>
         </section>
 
-        <div class="flex gap-2" role="tablist">
-          <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
-            비슷한 문장 <span class="tabular-nums">{{ groups.length }}그룹</span>
+        <div class="flex gap-2">
+          <button type="button" class="btn-secondary hidden lg:inline-flex items-center gap-2" :aria-expanded="!listCollapsed"
+                  @click="listCollapsed = !listCollapsed">
+            <component :is="listCollapsed ? PanelLeftOpen : PanelLeftClose" :size="18" aria-hidden="true"/>
+            {{ listCollapsed ? '목록 펴기' : '목록 접기' }}
           </button>
-          <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
-            반복 표현 <span class="tabular-nums">{{ phrases.length }}개</span>
-          </button>
+          <div class="flex gap-2" role="tablist">
+            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
+              비슷한 문장 <span class="tabular-nums">{{ groups.length }}그룹</span>
+            </button>
+            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
+              반복 표현 <span class="tabular-nums">{{ phrases.length }}개</span>
+            </button>
+          </div>
         </div>
 
         <!-- 비슷한 문장: 왼쪽 그룹 목록(이름·점수만이라 폭 고정), 오른쪽 고른 그룹의 기록 전부(남은 폭 전부).
              기록은 장문이라 넓은 화면에서는 두 열로 놓아 대표와 나란히 읽게 한다. -->
-        <div v-if="tab === 'groups'" class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
+        <div v-if="tab === 'groups'" class="grid grid-cols-1 gap-5 items-start" :class="{'lg:grid-cols-[380px_minmax(0,1fr)]': !listCollapsed}">
           <div v-if="!groups.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">기준 이상인 비슷한 문장이 없습니다</p>
           </div>
-          <div v-else class="flex flex-col gap-5">
+          <div v-else class="flex flex-col gap-5" :class="{'lg:hidden': listCollapsed}">
            <div v-for="s in scopes" :key="s.scope.id" class="flex flex-col gap-2">
             <!-- 범위 제목: 이 아래 그룹은 모두 이 활동(영역) 안에서만 비교한 결과다 -->
             <h4 class="text-base font-semibold text-ink m-0 flex items-baseline gap-2">
@@ -525,7 +546,7 @@ onBeforeUnmount(() => sim.reset())
               <span class="font-normal text-ink-5 tabular-nums">{{ s.items.length }}그룹</span>
             </h4>
             <section v-for="{g, gi, n} in s.items" :key="gi" class="card overflow-hidden"
-                     :class="{'sim-group-on': gi === selectedGroup}">
+                     :class="{'sim-group-on': gi === shownGroup}">
               <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-3 bg-base">
                 <span class="text-base font-semibold text-ink-2 truncate flex-1 min-w-0">그룹 {{ n }} <span class="font-normal text-ink-5 tabular-nums">· {{ g.members.length + 1 }}명</span></span>
                 <!-- 아래 학생 줄의 세 점수 열 머리 -->
@@ -534,7 +555,7 @@ onBeforeUnmount(() => sim.reset())
                 </span>
               </div>
               <!-- 묶음 전체가 한 단추: 누르면 오른쪽에 묶음의 문장을 전부 펼친다 -->
-              <button type="button" class="sim-group-btn" :aria-pressed="gi === selectedGroup" @click="selectedGroup = gi; revealPanel()">
+              <button type="button" class="sim-group-btn" :aria-pressed="gi === shownGroup" @click="selectedGroup = gi; revealPanel()">
                 <span class="sim-row">
                   <!-- 이름은 모든 줄에서 같은 왼쪽 선에서 시작하고, 대표 배지는 점수 자리(오른쪽)에 둔다 -->
                   <span class="sim-who"><span class="text-ink-4">{{ whoNo(g.rep.student) }}</span><span>{{ whoName(g.rep) }}</span></span>
@@ -555,10 +576,17 @@ onBeforeUnmount(() => sim.reset())
           </div>
 
           <!-- 고른 묶음의 문장 전부: 대표 먼저, 그다음 유사도 높은 순. 겹친 구간 강조, 셀로 이동 -->
-          <section v-if="current" ref="groupPanel" class="card sim-panel flex flex-col">
+          <section v-if="current" ref="groupPanel" class="card sim-panel flex flex-col" :class="{'lg:min-h-screen': listCollapsed}">
             <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
               <span class="text-base font-semibold text-ink-2 truncate">{{ placeOf(current.scope) }} · 그룹 {{ groupNo }}</span>
-              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">비슷한 문장 {{ currentEntries.length }}개</span>
+              <span class="flex items-center gap-4 shrink-0 text-base text-ink-4">
+                <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">비슷한 문장 {{ currentEntries.length }}개</span>
+                <span v-if="listCollapsed" class="hidden lg:flex items-center gap-2">
+                  <button type="button" class="btn-secondary sim-pager-btn" aria-label="이전 그룹" :aria-disabled="pager.at === 0" @click="pager.go(-1)"><ChevronLeft :size="18" aria-hidden="true"/></button>
+                  <span class="tabular-nums" aria-live="polite">{{ pager.at + 1 }} / {{ pager.total }}</span>
+                  <button type="button" class="btn-secondary sim-pager-btn" aria-label="다음 그룹" :aria-disabled="pager.at >= pager.total - 1" @click="pager.go(1)"><ChevronRight :size="18" aria-hidden="true"/></button>
+                </span>
+              </span>
             </div>
             <div class="sim-entries">
             <template v-for="e in currentEntries" :key="entryKey(e)">
@@ -618,22 +646,33 @@ onBeforeUnmount(() => sim.reset())
 
         <!-- 반복 표현 -->
         <!-- 왼쪽 표현 목록(누르면 고름), 오른쪽 그 표현이 든 기록 전부(그 표현만 노랑) — 비슷한 문장 탭과 같은 짜임 -->
-        <div v-else class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-5 items-start">
+        <div v-else class="grid grid-cols-1 gap-5 items-start" :class="{'lg:grid-cols-[380px_minmax(0,1fr)]': !listCollapsed}">
           <div v-if="!phrases.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">여러 학생에게 반복된 표현이 없습니다</p>
           </div>
-          <div v-else class="card overflow-hidden">
+          <div v-else class="card overflow-hidden" :class="{'lg:hidden': listCollapsed}">
             <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
-                    :aria-pressed="pi === selectedPhrase" @click="selectedPhrase = pi; revealPanel()">
-              <span class="text-base text-ink-2 flex-1 min-w-0">{{ p.text }}<span v-if="p.variants.length" class="badge badge--amber sim-var-badge">부분 일치 {{ p.variants.length }}</span></span>
+                    :aria-pressed="pi === shownPhrase" @click="selectedPhrase = pi; revealPanel()">
+              <span class="flex-1 min-w-0 flex items-center gap-2">
+                <span class="text-base text-ink-2 min-w-0">{{ p.text }}</span>
+                <span v-if="p.variants.length" class="badge badge--amber shrink-0">부분 일치 {{ p.variants.length }}</span>
+              </span>
               <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
             </button>
           </div>
-          <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col">
+          <!-- 목록을 접으면 페이지 높이를 잡아 주는 것이 없어, 짧은 항목으로 넘어갈 때 스크롤이 위로 당겨진다. -->
+          <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col" :class="{'lg:min-h-screen': listCollapsed}">
             <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
               <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="sim-mark">{{ currentPhrase.text }}</mark></span>
-              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ currentPhrase.people }}명</span>
+              <span class="flex items-center gap-4 shrink-0 text-base text-ink-4">
+                <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ currentPhrase.people }}명</span>
+                <span v-if="listCollapsed" class="hidden lg:flex items-center gap-2">
+                  <button type="button" class="btn-secondary sim-pager-btn" aria-label="이전 표현" :aria-disabled="pager.at === 0" @click="pager.go(-1)"><ChevronLeft :size="18" aria-hidden="true"/></button>
+                  <span class="tabular-nums" aria-live="polite">{{ pager.at + 1 }} / {{ pager.total }}</span>
+                  <button type="button" class="btn-secondary sim-pager-btn" aria-label="다음 표현" :aria-disabled="pager.at >= pager.total - 1" @click="pager.go(1)"><ChevronRight :size="18" aria-hidden="true"/></button>
+                </span>
+              </span>
             </div>
             <!-- 변형이 있으면 그대로 쓴 인원과 변형별 인원을 나눠 적는다. 변형은 점선 밑줄로 기록 속 강조와 짝을 맞춘다. -->
             <ul v-if="currentPhrase.variants.length" class="list-none m-0 px-5 pb-3 flex flex-col gap-1 bg-base text-base text-ink-4">
@@ -744,7 +783,6 @@ onBeforeUnmount(() => sim.reset())
 /* 두 기준 슬라이더의 이름 칸: 긴 쪽("연속 일치 기준")에 맞춰 고정해 슬라이더 시작선을 맞춘다 */
 .sim-info { display: inline-flex; vertical-align: -2px; margin-left: 0.375rem; padding: 0; border: none; background: none; color: var(--c-ink-5); cursor: pointer; border-radius: 999px; }
 .sim-info[aria-expanded="true"] { color: var(--c-blue); }
-.sim-var-badge { margin-left: 0.5rem; vertical-align: 1px; }
 .sim-var-text, .sim-mark-var { text-decoration: underline dashed var(--c-amber, currentColor); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .sim-help { padding: 0.625rem 0.875rem; border-radius: var(--radius-btn); background: var(--c-glass-hover); color: var(--c-ink-3); line-height: 1.6; }
 .sim-info:hover, .sim-info:focus-visible { color: var(--c-ink-2); outline: none; }
@@ -768,4 +806,5 @@ onBeforeUnmount(() => sim.reset())
 .sim-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
 .sim-unit-card :deep(.ui-choice-body) { gap: 0.625rem; }
 .sim-unit-card :deep(.ui-choice-title) { font-size: 1.25rem; }
+.sim-pager-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 </style>

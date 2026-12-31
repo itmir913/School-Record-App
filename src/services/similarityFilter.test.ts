@@ -11,9 +11,9 @@ describe('filterGroups', () => {
     expect(filterGroups(scopes, 40, 8)[0].members).toHaveLength(2)
   })
 
-  it('그룹원이 다 걸러져도 대표가 넘으면 남고, 아무도 못 넘으면 사라진다', () => {
+  it('그룹원이 다 걸러지면 대표가 기준을 넘어도 그룹이 사라진다', () => {
     const alone = [{id: 1, groups: [{rep: e(100, 20), members: [e(45, 2)]}]}]
-    expect(filterGroups(alone, 70, 8)).toHaveLength(1)
+    expect(filterGroups(alone, 70, 8)).toEqual([])
     expect(filterGroups([{id: 1, groups: [{rep: e(45, 2), members: [e(45, 2)]}]}], 70, 8)).toEqual([])
   })
 })
