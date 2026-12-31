@@ -16,6 +16,7 @@ import {useRecordStore} from '../stores/record.js'
 import {useLiveSelection, useResultStamp} from '../composables/freshness'
 import {exportSimilarity} from '../services/similarityExport'
 import {filterGroups} from '../services/similarityFilter'
+import {openCellTitle, openInRecord} from '../services/openInRecord'
 import {entryPlace, scopePlace} from '../services/similarityPlace'
 import {SIMILARITY_DEFAULTS} from '../data/similarityDefaults'
 
@@ -282,12 +283,10 @@ function markClass(s) {
 // ── 기록에서 열기 ───────────────────────────────────
 // 영역 선택·셀 이동은 기록 화면이 한다. 여기서는 열 셀을 스토어에 맡기고 화면만 옮긴다.
 const emit = defineEmits(['navigate'])
-const NO_AREA_REASON = '이 학생이 배정된 영역에 이 활동이 없어 기록 화면에 칸이 없습니다.'
-const openTitle = (student, activityName) => student.open_area_id == null ? NO_AREA_REASON : `${activityName} 셀을 기록 화면에서 엽니다`
+const openTitle = (student, activityName) => openCellTitle(student.open_area_id, activityName)
 function openCell(student, activityId) {
-  if (student.open_area_id == null) return
-  areaStore.requestOpenCell({areaId: student.open_area_id, activityId, studentId: student.id})
-  emit('navigate', 'record')
+  openInRecord({areaId: student.open_area_id, activityId, studentId: student.id},
+      areaStore.requestOpenCell, screen => emit('navigate', screen))
 }
 
 // ── 두 학생 비교(diff) ──────────────────────────────

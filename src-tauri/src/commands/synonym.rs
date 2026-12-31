@@ -3,7 +3,7 @@ use crate::crypto::maybe_decrypt;
 use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::text::{is_blank, name_key, sort_by_name};
-use crate::types::{InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
+use crate::types::{InspectArea, InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
 use tauri::State;
@@ -154,7 +154,7 @@ pub fn apply_default_synonyms_impl(
 ///
 /// 순서: (첫 영역 이름순, 활동 이름순, 학년, 반, 번호). 영역·활동 순서는 `text::sort_by_name`과 같다.
 /// - `all`: 활동에 연결된 영역 중 학생이 배정된 영역만 이름순으로 `,`로 잇는다. 그런 영역이 없는 기록이 맨 앞이다.
-/// - `areas`: 고른 영역 중 이름순 첫 영역 하나로 한 번만 넣는다.
+/// - `areas`: 고른 영역 중 학생이 배정된 곳을 모두 적고, 기록은 한 번만 넣는다. 정렬은 그 첫 영역이 기준이다.
 ///
 /// 공백뿐인 기록은 빈 기록이라 넣지 않는다. 암호문은 SQL로 거를 수 없어 복호화한 뒤 거른다.
 pub fn get_all_records_for_inspect_impl(
@@ -163,8 +163,8 @@ pub fn get_all_records_for_inspect_impl(
     area_ids: Vec<i64>,
     key: Option<[u8; 32]>,
 ) -> Result<Vec<InspectRecord>, String> {
-    // 기록 id, 활동 id, 활동 이름, 학생 이름, 영역 id, 영역 이름, 학년, 반, 번호, 내용
-    type RawRow = (i64, i64, String, String, Option<i64>, Option<String>, i64, i64, i64, String);
+    // 기록 id, 활동 id, 활동 이름, 학생 이름, 영역 id, 영역 이름, 학년, 반, 번호, 내용, 학생 id
+    type RawRow = (i64, i64, String, String, Option<i64>, Option<String>, i64, i64, i64, String, i64);
     let map_row = |row: &rusqlite::Row| -> rusqlite::Result<RawRow> {
         Ok((
             row.get(0)?,
@@ -177,6 +177,7 @@ pub fn get_all_records_for_inspect_impl(
             row.get(7)?,
             row.get(8)?,
             row.get(9)?,
+            row.get(10)?,
         ))
     };
 
@@ -226,9 +227,9 @@ pub fn get_all_records_for_inspect_impl(
 
     let grouped: Vec<Grouped> = match scope_type {
         "all" => {
-            let grouped = read_grouped(
+            read_grouped(
                 "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
-                        s.grade, s.class_num, s.number, ar.content
+                        s.grade, s.class_num, s.number, ar.content, s.id
                  FROM ActivityRecord ar
                  JOIN Activity act ON ar.activity_id = act.id
                  JOIN Student s ON ar.student_id = s.id
@@ -239,8 +240,7 @@ pub fn get_all_records_for_inspect_impl(
                  WHERE ar.content != ''
                  ORDER BY s.grade, s.class_num, s.number",
                 &[],
-            )?;
-            grouped
+            )?
         }
         "areas" => {
             if area_ids.is_empty() {
@@ -249,7 +249,7 @@ pub fn get_all_records_for_inspect_impl(
             let placeholders = area_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
             let sql = format!(
                 "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
-                        s.grade, s.class_num, s.number, ar.content
+                        s.grade, s.class_num, s.number, ar.content, s.id
                  FROM AreaActivity aa
                  JOIN Area a ON a.id = aa.area_id
                  JOIN Activity act ON act.id = aa.activity_id
@@ -259,19 +259,14 @@ pub fn get_all_records_for_inspect_impl(
                  WHERE ar.content != '' AND aa.area_id IN ({placeholders})
                  ORDER BY s.grade, s.class_num, s.number"
             );
-            let mut grouped = read_grouped(&sql, &area_ids)?;
-            // 이름순 첫 영역 하나로만 넣는다.
-            for g in &mut grouped {
-                g.areas.truncate(1);
-            }
-            grouped
+            read_grouped(&sql, &area_ids)?
         }
         _ => return Err(format!("알 수 없는 scope_type: {scope_type}")),
     };
 
     let mut result = Vec::with_capacity(grouped.len());
     for Grouped { row, areas } in grouped {
-        let (id, _activity_id, activity_name, student_name, _, _, grade, class_num, number, content) = row;
+        let (id, activity_id, activity_name, student_name, _, _, grade, class_num, number, content, student_id) = row;
         let content = maybe_decrypt(content, key)?;
         if is_blank(&content) {
             continue;
@@ -285,6 +280,9 @@ pub fn get_all_records_for_inspect_impl(
             class_num,
             number,
             content,
+            activity_id,
+            student_id,
+            areas: areas.into_iter().map(|(name, id)| InspectArea { id, name }).collect(),
         });
     }
     Ok(result)

@@ -375,6 +375,9 @@ input[type="password"]::-ms-clear {
 /* 이름이 길면 알약이 여러 줄로 부풀지 않게 한 줄로 두고 끝을 줄인다. 전체 이름은 title로 본다. */
 .act-jump { max-width: 100%; }
 .act-jump-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 표의 칸처럼 이름을 다 보여야 하는 곳: 여러 줄로 접는다. 한 줄로 두면 칸이 표를 밀어 넓힌다. */
+.act-jump--wrap { margin-right: 0; border-radius: 0.75rem; text-align: left; }
+.act-jump--wrap .act-jump-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 /* ── Modal overlay ────────────────────────────────── */
 .modal-overlay {
   @apply fixed inset-0 z-50 flex items-center justify-center;

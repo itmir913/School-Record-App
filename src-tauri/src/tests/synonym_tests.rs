@@ -322,6 +322,37 @@ fn test_inspect_all_scope_keeps_unassigned_record_without_area() {
 }
 
 #[test]
+fn test_inspect_returns_target_cells_of_record() {
+    let conn = setup_inspect_db();
+    let id = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    let act = id("SELECT id FROM Activity");
+    let stu = id("SELECT id FROM Student");
+    let area_a = id("SELECT id FROM Area");
+    conn.execute("INSERT INTO Area (name, byte_limit) VALUES ('가영역', 500)", []).unwrap();
+    let first = conn.last_insert_rowid();
+    conn.execute("INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)", rusqlite::params![first, act]).unwrap();
+    conn.execute("INSERT INTO AreaStudent (area_id, student_id) VALUES (?1, ?2)", rusqlite::params![first, stu]).unwrap();
+    // 활동에 연결됐지만 학생이 배정되지 않은 영역은 나오지 않는다.
+    conn.execute("INSERT INTO Area (name, byte_limit) VALUES ('나영역', 500)", []).unwrap();
+    let unassigned = conn.last_insert_rowid();
+    conn.execute("INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)", rusqlite::params![unassigned, act]).unwrap();
+
+    let pairs = |scope: &str, ids: Vec<i64>| {
+        let r = get_all_records_for_inspect_impl(&conn, scope, ids, None).unwrap();
+        assert_eq!(r.len(), 1, "기록당 한 행");
+        assert_eq!((r[0].activity_id, r[0].student_id), (act, stu));
+        r[0].areas.iter().map(|a| (a.id, a.name.clone())).collect::<Vec<_>>()
+    };
+    let both = vec![(first, "가영역".to_string()), (area_a, "영역A".to_string())];
+    assert_eq!(pairs("all", vec![]), both);
+    assert_eq!(pairs("areas", vec![area_a, first, unassigned]), both);
+    assert_eq!(pairs("areas", vec![area_a]), vec![(area_a, "영역A".to_string())], "고른 영역만");
+
+    conn.execute("DELETE FROM AreaStudent", []).unwrap();
+    assert!(pairs("all", vec![]).is_empty());
+}
+
+#[test]
 fn test_inspect_coalesce_null_area_name() {
     let conn = setup_test_db();
 
