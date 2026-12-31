@@ -377,7 +377,7 @@ input[type="password"]::-ms-clear {
 .act-jump-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 표의 칸처럼 이름을 다 보여야 하는 곳: 여러 줄로 접는다. 한 줄로 두면 칸이 표를 밀어 넓힌다. */
 .act-jump--wrap { margin-right: 0; border-radius: 0.75rem; text-align: left; }
-.act-jump--wrap .act-jump-name { white-space: normal; overflow-wrap: anywhere; }
+.act-jump--wrap .act-jump-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 /* ── Modal overlay ────────────────────────────────── */
 .modal-overlay {
   @apply fixed inset-0 z-50 flex items-center justify-center;
