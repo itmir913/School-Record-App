@@ -8,6 +8,7 @@ const group = (id: number, name: string, words: string[]) => ({
 const record = (id: number, content: string) => ({
   id, activity_name: '활동', student_name: '홍길동', area_name: '영역',
   grade: 1, class_num: 1, number: 1, content,
+  activity_id: 1, student_id: id, areas: [{id: 1, name: '영역'}],
 })
 
 describe('performInspection', () => {

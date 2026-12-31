@@ -270,11 +270,11 @@ fn order_inspect_all_puts_records_without_area_first() {
 }
 
 #[test]
-fn order_inspect_areas_uses_first_area_by_name_once() {
+fn order_inspect_areas_lists_every_picked_area_by_name() {
     let f = fixture(None);
     let recs = get_all_records_for_inspect_impl(&f.conn, "areas", f.area_ids.clone(), None).unwrap();
     assert_eq!(recs.iter().map(|r| r.activity_name.as_str()).collect::<Vec<_>>(), EXPECTED);
-    assert!(recs.iter().all(|r| r.area_name == "2반"), "이름순 첫 영역 하나");
+    assert!(recs.iter().all(|r| r.area_name == EXPECTED.join(",")), "고른 영역 모두, 이름순");
 }
 
 #[test]

@@ -3,7 +3,7 @@ use crate::crypto::maybe_decrypt;
 use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::text::{is_blank, name_key, sort_by_name};
-use crate::types::{InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
+use crate::types::{InspectArea, InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
 use tauri::State;
@@ -154,7 +154,7 @@ pub fn apply_default_synonyms_impl(
 ///
 /// 순서: (첫 영역 이름순, 활동 이름순, 학년, 반, 번호). 영역·활동 순서는 `text::sort_by_name`과 같다.
 /// - `all`: 활동에 연결된 영역 중 학생이 배정된 영역만 이름순으로 `,`로 잇는다. 그런 영역이 없는 기록이 맨 앞이다.
-/// - `areas`: 고른 영역 중 이름순 첫 영역 하나로 한 번만 넣는다.
+/// - `areas`: 고른 영역 중 학생이 배정된 곳을 모두 적고, 기록은 한 번만 넣는다. 정렬은 그 첫 영역이 기준이다.
 ///
 /// 공백뿐인 기록은 빈 기록이라 넣지 않는다. 암호문은 SQL로 거를 수 없어 복호화한 뒤 거른다.
 pub fn get_all_records_for_inspect_impl(
@@ -227,7 +227,7 @@ pub fn get_all_records_for_inspect_impl(
 
     let grouped: Vec<Grouped> = match scope_type {
         "all" => {
-            let grouped = read_grouped(
+            read_grouped(
                 "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
                         s.grade, s.class_num, s.number, ar.content, s.id
                  FROM ActivityRecord ar
@@ -240,8 +240,7 @@ pub fn get_all_records_for_inspect_impl(
                  WHERE ar.content != ''
                  ORDER BY s.grade, s.class_num, s.number",
                 &[],
-            )?;
-            grouped
+            )?
         }
         "areas" => {
             if area_ids.is_empty() {
@@ -260,12 +259,7 @@ pub fn get_all_records_for_inspect_impl(
                  WHERE ar.content != '' AND aa.area_id IN ({placeholders})
                  ORDER BY s.grade, s.class_num, s.number"
             );
-            let mut grouped = read_grouped(&sql, &area_ids)?;
-            // 이름순 첫 영역 하나로만 넣는다.
-            for g in &mut grouped {
-                g.areas.truncate(1);
-            }
-            grouped
+            read_grouped(&sql, &area_ids)?
         }
         _ => return Err(format!("알 수 없는 scope_type: {scope_type}")),
     };
@@ -288,7 +282,7 @@ pub fn get_all_records_for_inspect_impl(
             content,
             activity_id,
             student_id,
-            open_area_id: areas.first().map(|a| a.1),
+            areas: areas.into_iter().map(|(name, id)| InspectArea { id, name }).collect(),
         });
     }
     Ok(result)

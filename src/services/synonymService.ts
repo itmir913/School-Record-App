@@ -20,6 +20,9 @@ interface InspectRecord {
   class_num: number
   number: number
   content: string
+  activity_id: number
+  student_id: number
+  areas: {id: number; name: string}[]
 }
 
 export interface InspectResult {
