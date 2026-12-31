@@ -163,8 +163,8 @@ pub fn get_all_records_for_inspect_impl(
     area_ids: Vec<i64>,
     key: Option<[u8; 32]>,
 ) -> Result<Vec<InspectRecord>, String> {
-    // 기록 id, 활동 id, 활동 이름, 학생 이름, 영역 id, 영역 이름, 학년, 반, 번호, 내용
-    type RawRow = (i64, i64, String, String, Option<i64>, Option<String>, i64, i64, i64, String);
+    // 기록 id, 활동 id, 활동 이름, 학생 이름, 영역 id, 영역 이름, 학년, 반, 번호, 내용, 학생 id
+    type RawRow = (i64, i64, String, String, Option<i64>, Option<String>, i64, i64, i64, String, i64);
     let map_row = |row: &rusqlite::Row| -> rusqlite::Result<RawRow> {
         Ok((
             row.get(0)?,
@@ -177,6 +177,7 @@ pub fn get_all_records_for_inspect_impl(
             row.get(7)?,
             row.get(8)?,
             row.get(9)?,
+            row.get(10)?,
         ))
     };
 
@@ -228,7 +229,7 @@ pub fn get_all_records_for_inspect_impl(
         "all" => {
             let grouped = read_grouped(
                 "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
-                        s.grade, s.class_num, s.number, ar.content
+                        s.grade, s.class_num, s.number, ar.content, s.id
                  FROM ActivityRecord ar
                  JOIN Activity act ON ar.activity_id = act.id
                  JOIN Student s ON ar.student_id = s.id
@@ -249,7 +250,7 @@ pub fn get_all_records_for_inspect_impl(
             let placeholders = area_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
             let sql = format!(
                 "SELECT ar.id, act.id, act.name, s.name, a.id, a.name,
-                        s.grade, s.class_num, s.number, ar.content
+                        s.grade, s.class_num, s.number, ar.content, s.id
                  FROM AreaActivity aa
                  JOIN Area a ON a.id = aa.area_id
                  JOIN Activity act ON act.id = aa.activity_id
@@ -271,7 +272,7 @@ pub fn get_all_records_for_inspect_impl(
 
     let mut result = Vec::with_capacity(grouped.len());
     for Grouped { row, areas } in grouped {
-        let (id, _activity_id, activity_name, student_name, _, _, grade, class_num, number, content) = row;
+        let (id, activity_id, activity_name, student_name, _, _, grade, class_num, number, content, student_id) = row;
         let content = maybe_decrypt(content, key)?;
         if is_blank(&content) {
             continue;
@@ -285,6 +286,9 @@ pub fn get_all_records_for_inspect_impl(
             class_num,
             number,
             content,
+            activity_id,
+            student_id,
+            open_area_id: areas.first().map(|a| a.1),
         });
     }
     Ok(result)

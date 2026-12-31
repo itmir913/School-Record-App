@@ -14,6 +14,7 @@ import {useStudentStore} from '../stores/student'
 import {useAreaStore} from '../stores/area'
 import {byteLength, isBlankText, joinActivityTexts} from '../services/recordText'
 import {useConfigStore} from '../stores/configStore'
+import {openCellTitle, openInRecord} from '../services/openInRecord'
 
 const props = defineProps({
   /** 넘겨 볼 학생 목록(명단 순서). */
@@ -78,8 +79,8 @@ const unassigned = computed(() => studentStore.overview?.unassigned ?? [])
 
 /** 활동 바로가기: 그 영역·활동·학생 셀을 기록 화면에서 연다. 셀 이동은 기록 화면이 한다. */
 function openCell(areaId, activityId) {
-  areaStore.requestOpenCell({areaId, activityId, studentId: current.value.id})
-  emit('navigate', 'record')
+  openInRecord({areaId, activityId, studentId: current.value.id},
+      areaStore.requestOpenCell, screen => emit('navigate', screen))
 }
 
 function scrollToArea(id) {
@@ -156,7 +157,7 @@ function scrollToArea(id) {
             </header>
             <ul class="list-none m-0 p-0 flex flex-col gap-3">
               <li v-for="x in a.activities" :key="x.id" class="grid grid-cols-1 @2xl:grid-cols-[12rem_1fr] gap-1 @2xl:gap-4">
-                <span class="pt-0.5"><button type="button" class="act-jump" :title="`${x.name} 셀을 기록 화면에서 엽니다`"
+                <span class="pt-0.5"><button type="button" class="act-jump" :title="openCellTitle(a.id, x.name)"
                         @click="openCell(a.id, x.id)"><span class="act-jump-name">{{ x.name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button></span>
                 <p v-if="!isBlankText(x.content)" class="text-base text-ink-2 whitespace-pre-wrap leading-[1.7] m-0">{{ x.content }}</p>
                 <p v-else class="text-base text-ink-5 italic m-0">미작성</p>

@@ -286,6 +286,11 @@ pub struct InspectRecord {
     pub class_num: i64,
     pub number: i64,
     pub content: String,
+    pub activity_id: i64,
+    pub student_id: i64,
+    /// 이 기록을 기록 화면에서 열 때 고를 영역. 활동이 속하고 학생이 배정된 영역(`area_name`의 첫 번째).
+    /// 그런 영역이 없으면 None — 기록 화면에는 그 칸이 없다.
+    pub open_area_id: Option<i64>,
 }
 
 // ── 치환 규칙·유의어 일괄 추가(#76) ─────────────────────────────

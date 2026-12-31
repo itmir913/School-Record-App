@@ -9,6 +9,7 @@ import {Workbook} from 'exceljs'
 import {
   Check,
   ChevronRight,
+  ExternalLink,
   FileDown,
   Loader2,
   Plus,
@@ -24,6 +25,7 @@ import {useFileStore} from '../stores/file'
 import {buildSynonymMatcher, highlightParts, performInspection} from '../services/synonymService'
 import {bufferToBase64} from '../services/spreadsheet'
 import {splitPath} from '../utils/pathLabel'
+import {openCellTitle, openInRecord} from '../services/openInRecord'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -35,6 +37,14 @@ const store = useSynonymStore()
 const areaStore = useAreaStore()
 const fileStore = useFileStore()
 const recordStore = useRecordStore()
+
+// ── 기록에서 열기 ───────────────────────────────────────────
+// 고치고 돌아오면 결과는 비워진다(dropIfStale).
+const emit = defineEmits(['navigate'])
+function openCell(record) {
+  openInRecord({areaId: record.open_area_id, activityId: record.activity_id, studentId: record.student_id},
+      areaStore.requestOpenCell, screen => emit('navigate', screen))
+}
 
 // ── 단계 ─────────────────────────────────────────────────────
 
@@ -828,7 +838,12 @@ onActivated(() => {
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.number || '—' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-2 whitespace-nowrap text-base text-ink-4">{{ record.student_name || '—' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top text-ink-5 text-base wrap-name">{{ record.area_name || '—' }}</td><!-- table cell preview -->
-              <td class="pt-3 px-3 align-top text-ink-2 font-medium wrap-name">{{ record.activity_name }}</td>
+              <td class="pt-3 px-3 align-top">
+                <button type="button" class="act-jump act-jump--wrap"
+                        :disabled="record.open_area_id == null"
+                        :title="openCellTitle(record.open_area_id, record.activity_name)"
+                        @click="openCell(record)"><span class="act-jump-name">{{ record.activity_name }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
+              </td>
             </tr>
             <tr>
               <!-- relative가 필요하다. 안에 둔 sr-only가 position:absolute라, 담는 블록이

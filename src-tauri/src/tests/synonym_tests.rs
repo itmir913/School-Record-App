@@ -322,6 +322,29 @@ fn test_inspect_all_scope_keeps_unassigned_record_without_area() {
 }
 
 #[test]
+fn test_inspect_returns_target_cell_of_record() {
+    let conn = setup_inspect_db();
+    let id = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    let act = id("SELECT id FROM Activity");
+    let stu = id("SELECT id FROM Student");
+    let area_a = id("SELECT id FROM Area");
+    // 이름순으로 앞서는 영역에도 배정한다. 여는 영역은 표시의 첫 영역이다.
+    conn.execute("INSERT INTO Area (name, byte_limit) VALUES ('가영역', 500)", []).unwrap();
+    let first = conn.last_insert_rowid();
+    conn.execute("INSERT INTO AreaActivity (area_id, activity_id) VALUES (?1, ?2)", rusqlite::params![first, act]).unwrap();
+    conn.execute("INSERT INTO AreaStudent (area_id, student_id) VALUES (?1, ?2)", rusqlite::params![first, stu]).unwrap();
+
+    let all = get_all_records_for_inspect_impl(&conn, "all", vec![], None).unwrap();
+    assert_eq!((all[0].activity_id, all[0].student_id, all[0].open_area_id), (act, stu, Some(first)));
+    let picked = get_all_records_for_inspect_impl(&conn, "areas", vec![area_a], None).unwrap();
+    assert_eq!(picked[0].open_area_id, Some(area_a), "고른 영역 안에서 연다");
+
+    conn.execute("DELETE FROM AreaStudent", []).unwrap();
+    let none = get_all_records_for_inspect_impl(&conn, "all", vec![], None).unwrap();
+    assert_eq!(none[0].open_area_id, None);
+}
+
+#[test]
 fn test_inspect_coalesce_null_area_name() {
     let conn = setup_test_db();
 
