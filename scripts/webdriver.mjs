@@ -93,6 +93,56 @@ function client(session, dir) {
   return app
 }
 
+// 어떤 길로 끝나든 띄운 것을 남기지 않는다. 인증 없는 서버가 든 앱이 계속 돌면 안 된다.
+// SIGKILL은 막을 수 없다.
+let cleanup = async () => {}
+
+async function fail(error, code = 1) {
+  console.error(error?.message ?? error)
+  await cleanup()
+  process.exit(code)
+}
+
+function guard(child, dir) {
+  let done
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal)
+      return true
+    } catch (e) {
+      if (e.code === 'ESRCH') return false
+      throw e
+    }
+  }
+  const busy = () => [PORT, DEV_PORT].filter((port) => listeners(port).length)
+  const removeDir = () => rmSync(dir, {recursive: true, force: true, maxRetries: 5})
+  let cleaned = false
+
+  cleanup = () => (done ??= (async () => {
+    signalGroup('SIGTERM')
+    for (let i = 0; i < 50 && (signalGroup(0) || busy().length); i++) await sleep(200)
+    signalGroup('SIGKILL')
+    await sleep(200)
+    for (const port of busy()) console.error(`경고: 포트 ${port}이 아직 열려 있습니다.`)
+    removeDir()
+    cleaned = true
+  })())
+
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    process.on(signal, () => fail(`${signal}을 받아 끝냅니다.`, code))
+  }
+  process.on('uncaughtException', (e) => fail(e))
+  process.on('unhandledRejection', (e) => fail(e))
+  // 시나리오가 process.exit()를 부른 경우의 안전망. 여기서는 기다릴 수 없다.
+  process.on('exit', () => {
+    if (cleaned) return
+    signalGroup('SIGKILL')
+    removeDir()
+    console.error('정리를 마치기 전에 끝났습니다. 시나리오에서 process.exit()를 부르지 마세요.')
+    process.exitCode = 1
+  })
+}
+
 async function main(scenarioPath) {
   if (process.platform !== 'darwin') throw new Error('맥에서만 확인한 도우미입니다.')
   const scenario = (await import(pathToFileURL(resolve(scenarioPath)))).default
@@ -103,7 +153,8 @@ async function main(scenarioPath) {
 
   const dir = mkdtempSync(join(tmpdir(), 'sra-webdriver-'))
   // 새 프로세스 그룹으로 띄워, 끝낼 때 tauri·vite·앱을 함께 끝낸다.
-  const child = spawn('npm', ['run', 'dev', '--', '--features', 'webdriver'], {
+  // --no-watch: 빌드가 실패하면 스스로 끝나고, 재는 도중 소스를 고쳐도 앱이 다시 뜨지 않는다.
+  const child = spawn('npm', ['run', 'dev', '--', '--no-watch', '--features', 'webdriver'], {
     detached: true,
     stdio: ['ignore', 'inherit', 'inherit'],
     env: {...process.env, TAURI_WEBDRIVER_PORT: String(PORT), CFFIXED_USER_HOME: dir},
@@ -111,14 +162,7 @@ async function main(scenarioPath) {
   let exited = false
   child.on('exit', () => { exited = true })
 
-  const stop = () => {
-    try {
-      process.kill(-child.pid, 'SIGTERM')
-    } catch (e) {
-      if (e.code !== 'ESRCH') throw e
-    }
-  }
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stop(); process.exit(130) })
+  guard(child, dir)
 
   try {
     const end = Date.now() + 600_000
@@ -138,12 +182,7 @@ async function main(scenarioPath) {
     await app.js(HIDDEN_WINDOW_FIX)
     await scenario(app)
   } finally {
-    stop()
-    for (let i = 0; i < 50 && (listeners(PORT).length || listeners(DEV_PORT).length); i++) await sleep(200)
-    for (const port of [PORT, DEV_PORT]) {
-      if (listeners(port).length) console.error(`경고: 포트 ${port}이 아직 열려 있습니다.`)
-    }
-    rmSync(dir, {recursive: true, force: true, maxRetries: 5})
+    await cleanup()
   }
 }
 
@@ -151,7 +190,4 @@ if (!process.argv[2]) {
   console.error('사용법: node scripts/webdriver.mjs <시나리오.mjs>')
   process.exit(2)
 }
-main(process.argv[2]).then(() => process.exit(0), (e) => {
-  console.error(e.message)
-  process.exit(1)
-})
+main(process.argv[2]).then(() => process.exit(0), (e) => fail(e))

@@ -25,6 +25,7 @@ export default async (app) => {
 ```
 
 ## 지킬 것
+- 도우미를 `kill -9`로 끝내면 앱이 남는다. 남았으면 직접 끝낸다.
 - 창을 손으로 닫으면 연결이 끊겨 `fetch failed`로 끝난다.
 - 좁은 창에서는 왼쪽 메뉴가 접혀 글자가 없으므로, `app.click`은 `app.size`로 줄이기 전에 한다.
 - `app.reload()`는 열어 둔 파일을 닫고 시작 화면으로 간다.
@@ -34,6 +35,7 @@ export default async (app) => {
   실제 마우스·키보드 입력(스크립트로 일으킨다).
 
 ## 구조
+- 앱은 `--no-watch`로 띄운다. 빌드 실패에 곧바로 끝나고, 재는 도중 다시 뜨지 않는다.
 - Cargo 기능 `webdriver`. `default`가 아니고, 개발 실행이 아닌 빌드는 `compile_error!`로 막힌다.
 - `TAURI_WEBDRIVER_PORT`를 줄 때만 127.0.0.1에 연다.
 - 저장값 분리: 설정의 창은 `incognito`. 매뉴얼 창처럼 JS로 여는 창은 따르지 않아, 도우미가
