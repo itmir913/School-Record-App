@@ -560,7 +560,7 @@ onBeforeUnmount(() => sim.reset())
 
         <!-- 비슷한 문장: 왼쪽 그룹 목록(이름·점수만이라 폭 고정), 오른쪽 고른 그룹의 기록 전부(남은 폭 전부).
              기록은 장문이라 넓은 화면에서는 두 열로 놓아 대표와 나란히 읽게 한다. -->
-        <div v-if="tab === 'groups'" class="grid grid-cols-1 gap-5 items-start" :class="{'lg:grid-cols-[380px_minmax(0,1fr)]': !listCollapsed}">
+        <div v-if="tab === 'groups'" class="grid grid-cols-1 gap-5 items-start" :class="listCollapsed ? 'lg:min-h-screen' : 'lg:grid-cols-[380px_minmax(0,1fr)]'">
           <div v-if="!groups.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">기준 이상인 비슷한 문장이 없습니다</p>
@@ -603,7 +603,7 @@ onBeforeUnmount(() => sim.reset())
           </div>
 
           <!-- 고른 묶음의 문장 전부: 대표 먼저, 그다음 유사도 높은 순. 겹친 구간 강조, 셀로 이동 -->
-          <section v-if="current" ref="groupPanel" class="card sim-panel flex flex-col" :class="{'lg:min-h-screen': listCollapsed}">
+          <section v-if="current" ref="groupPanel" class="card sim-panel flex flex-col">
             <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
               <span class="text-base font-semibold text-ink-2 truncate">{{ placeOf(current.scope) }} · 그룹 {{ groupNo }}</span>
               <span class="flex items-center gap-4 shrink-0 text-base text-ink-4">
@@ -673,7 +673,7 @@ onBeforeUnmount(() => sim.reset())
 
         <!-- 반복 표현 -->
         <!-- 왼쪽 표현 목록(누르면 고름), 오른쪽 그 표현이 든 기록 전부(그 표현만 노랑) — 비슷한 문장 탭과 같은 짜임 -->
-        <div v-else class="grid grid-cols-1 gap-5 items-start" :class="{'lg:grid-cols-[380px_minmax(0,1fr)]': !listCollapsed}">
+        <div v-else class="grid grid-cols-1 gap-5 items-start" :class="listCollapsed ? 'lg:min-h-screen' : 'lg:grid-cols-[380px_minmax(0,1fr)]'">
           <div v-if="!phrases.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">여러 학생에게 반복된 표현이 없습니다</p>
@@ -688,8 +688,8 @@ onBeforeUnmount(() => sim.reset())
               <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
             </button>
           </div>
-          <!-- 목록을 접으면 페이지 높이를 잡아 주는 것이 없어, 짧은 항목으로 넘어갈 때 스크롤이 위로 당겨진다. -->
-          <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col" :class="{'lg:min-h-screen': listCollapsed}">
+          <!-- 목록을 접으면 페이지 높이를 잡아 주는 것이 없어, 짧은 항목으로 넘어갈 때 스크롤이 위로 당겨진다. 최소 높이는 카드가 아니라 바깥에 준다(카드에 주면 빈 여백이 생긴다). -->
+          <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col">
             <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
               <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="sim-mark">{{ currentPhrase.text }}</mark></span>
               <span class="flex items-center gap-4 shrink-0 text-base text-ink-4">
