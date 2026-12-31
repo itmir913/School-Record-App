@@ -240,8 +240,8 @@ const currentEntries = computed(() => {
 const phrases = computed(() => {
   const byText = new Map()
   for (const sc of report.value?.scopes ?? []) for (const p of sc.phrases) {
-    // 범위마다 첫 기록의 원문을 쓰므로 끝의 문장부호만 다른 같은 표현이 올 수 있다.
-    const key = p.text.replace(/[\p{P}\s]+$/u, '')
+    // 범위마다 첫 기록의 원문을 쓰므로 부호·대소문자만 다른 같은 표현이 올 수 있다(Rust는 같게 본다).
+    const key = p.text.toLowerCase().split(/\s+/).map(w => w.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')).filter(Boolean).join(' ')
     let row = byText.get(key)
     if (!row) byText.set(key, row = {text: p.text, recs: []})
     for (const r of p.records) row.recs.push({...r, scope: sc, variant: null})

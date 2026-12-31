@@ -102,6 +102,8 @@ pub struct GroupMember {
     pub parts: Vec<MarkedPart>,
     /// 다른 그룹의 대표를 가장 비슷한 상대 곁에도 올려 둔 것. 화면은 원래 그룹이 걸러졌을 때만 보인다.
     pub guest: bool,
+    /// 손님만: 그 그룹에 있는 상대와의 값. 화면은 손님을 이 값으로 거른다.
+    pub host: Option<Best>,
 }
 
 #[derive(Clone, Debug)]
@@ -543,13 +545,23 @@ fn build_groups(
         }
     }
     let mut guests: Vec<Vec<(usize, PairScore)>> = vec![vec![]; picked.len()];
+    // 손님이 걸러지는 기준은 그 그룹에 있는 상대와의 값이다(기록 전체의 최고값이면 상대 없는 그룹에 보인다).
+    let mut guest_best: Vec<HashMap<usize, Best>> = vec![HashMap::new(); picked.len()];
     for (home, (rep, _)) in picked.iter().enumerate() {
         let outside = || adj[*rep].iter().copied().filter(|&j| group_of[j] != Some(home));
         let by = |j: usize| edge(edges, *rep, j).expect("adj에 있으면 edge도 있다");
         let by_pct = outside().max_by_key(|&j| (by(j).rank(), by(j).run, std::cmp::Reverse(j)));
         let by_run = outside().max_by_key(|&j| (by(j).run, by(j).rank(), std::cmp::Reverse(j)));
-        let mut targets: Vec<usize> = [by_pct, by_run].into_iter().flatten().filter_map(|j| group_of[j]).collect();
-        targets.dedup();
+        let mut targets: Vec<usize> = Vec::new();
+        for j in [by_pct, by_run].into_iter().flatten() {
+            let Some(t) = group_of[j] else { continue };
+            let best = guest_best[t].entry(*rep).or_default();
+            best.pct = best.pct.max(by(j).rank());
+            best.run = best.run.max(by(j).run);
+            if !targets.contains(&t) {
+                targets.push(t);
+            }
+        }
         for t in targets {
             let host = picked[t].0;
             let (overlap, cosine) = overlap_cosine(&prepared[*rep].bigrams, &prepared[host].bigrams);
@@ -560,14 +572,15 @@ fn build_groups(
 
     let mut groups: Vec<Group> = picked
         .into_iter()
-        .zip(guests)
-        .map(|((rep, mut members), guests)| {
+        .zip(guests.into_iter().zip(guest_best))
+        .map(|((rep, mut members), (guests, guest_best))| {
             let guest_docs: Vec<usize> = guests.iter().map(|g| g.0).collect();
             members.extend(guests);
             members.sort_by(|a, b| b.1.rank().cmp(&a.1.rank()).then(b.1.run.cmp(&a.1.run)).then(a.0.cmp(&b.0)));
             let mut group = mark_group(docs, prepared, keys, &bests, rep, &members);
             for m in &mut group.members {
                 m.guest = guest_docs.contains(&m.doc);
+                m.host = guest_best.get(&m.doc).copied();
             }
             group
         })
@@ -671,6 +684,7 @@ fn mark_group(
                 overlap_chars,
                 parts: render(&docs[m], &prepared[m].words, &marks),
                 guest: false,
+                host: None,
             }
         })
         .collect();

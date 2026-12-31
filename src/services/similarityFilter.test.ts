@@ -39,4 +39,12 @@ describe('filterGroups', () => {
     expect(out[0].members).toHaveLength(1)
     expect(out).toHaveLength(2)
   })
+
+  it('손님은 그 그룹 상대와의 값이 기준을 넘는 곳에만 보인다', () => {
+    const lone = e(80, 20)
+    const g = (hostPct: number) => ({rep: e(30, 2), members: [{...lone, guest: true, host_pct: hostPct, host_run: 2}]})
+    const out = filterGroups([{id: 1, groups: [g(50), g(80)]}], 70, 8, m => `${m.best_pct}|${m.best_run}`)
+    expect(out).toHaveLength(1)
+    expect(out[0].members[0].host_pct).toBe(80)
+  })
 })

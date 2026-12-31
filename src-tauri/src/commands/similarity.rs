@@ -72,6 +72,8 @@ pub struct SimMember {
     pub run: u32,
     pub overlap_chars: u32,
     pub guest: bool,
+    pub host_pct: Option<u32>,
+    pub host_run: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -386,6 +388,8 @@ pub fn analyze_scopes(inputs: Vec<ScopeInput>) -> SimilarityReport {
                         run: m.run,
                         overlap_chars: m.overlap_chars,
                         guest: m.guest,
+                        host_pct: m.host.map(|h| h.pct),
+                        host_run: m.host.map(|h| h.run),
                     })
                     .collect(),
             })

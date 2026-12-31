@@ -8,6 +8,9 @@ export interface Scored {
 interface Member extends Scored {
   /** 다른 그룹의 대표를 비슷한 상대 곁에 올려 둔 것. 원래 그룹이 걸러졌을 때만 보인다. */
   guest?: boolean
+  /** 손님만: 그 그룹에 있는 상대와의 값. 상대가 기준을 못 넘는 그룹에는 보이지 않는다. */
+  host_pct?: number | null
+  host_run?: number | null
 }
 
 /**
@@ -23,8 +26,8 @@ export function filterGroups<M extends Member, G extends {rep: Scored, members: 
     const shown = new Set(scope.groups.flatMap((g, i) => own[i].length ? [g.rep, ...own[i]].map(keyOf) : []))
     return scope.groups.flatMap((g, i) => {
       const members = g.members.filter(m => {
-        if (!passes(m)) return false
-        if (!m.guest) return true
+        if (!m.guest) return passes(m)
+        if (!passes({best_pct: m.host_pct ?? m.best_pct, best_run: m.host_run ?? m.best_run})) return false
         if (shown.has(keyOf(m))) return false
         shown.add(keyOf(m))
         return true
