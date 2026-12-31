@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import * as XLSX from 'xlsx'
 import {sheetJsRows} from './spreadsheet'
 
-function read(cells: string[][], merges: string[], origin = 'A1'): string[][] {
+function read(cells: (string | null)[][], merges: string[], origin = 'A1'): string[][] {
   const ws = XLSX.utils.aoa_to_sheet(cells, {origin})
   ws['!merges'] = merges.map(m => XLSX.utils.decode_range(m))
   const wb = XLSX.utils.book_new()
@@ -23,7 +23,8 @@ describe('sheetJsRows: 병합 칸', () => {
   })
 
   it('첫 칸이 비었으면 가려진 값도 지운다', () => {
-    expect(read([['', 'x'], ['10204', 'y']], ['A1:A2'])[1][0]).toBe('')
+    // null은 칸 자체가 없다(빈 글이 든 칸과 다르다).
+    expect(read([[null, 'x'], ['10204', 'y']], ['A1:A2'])[1][0]).toBe('')
   })
 
   it('가려진 값은 첫 칸의 값으로 덮는다', () => {

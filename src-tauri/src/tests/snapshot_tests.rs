@@ -806,7 +806,7 @@ fn damaged_values_block_restore_but_not_list() {
     let snap = create_snapshot_impl(&mut conn, Some("메모".into()), key).unwrap();
     conn.execute("UPDATE ActivityRecordHistory SET content = '깨진값'", []).unwrap();
     conn.execute("UPDATE Snapshot SET memo = '깨진값'", []).unwrap();
-    conn.execute("UPDATE ActivityRecord SET content = \x27그대로\x27", []).unwrap();
+    conn.execute("UPDATE ActivityRecord SET content = '그대로'", []).unwrap();
 
     let err = restore_snapshot_impl(&mut conn, snap.id, key).unwrap_err();
     assert!(err.contains("1학년 1반 1번"), "{err}");
@@ -818,7 +818,7 @@ fn damaged_values_block_restore_but_not_list() {
 }
 
 /// 복원이 고르지 않는 행의 손상은 복원을 막지 않는다. 히스토리 목록은 손상 값만 표시하고,
-/// 손상 메모를 덮으면 암호화를 끌 수 있다.
+/// 손상 메모는 새 값으로 덮으면 표시가 없어진다.
 #[test]
 fn damage_outside_the_restored_rows_does_not_block() {
     let mut conn = setup_test_db();
@@ -864,4 +864,20 @@ fn restore_refusal_shortens_and_skips_damaged_names() {
 
     let err = restore_snapshot_impl(&mut conn, snap.id, Some(key)).unwrap_err();
     assert!(err.contains("1학년 1반 1번(활동)") && err.contains("외 2건") && !err.contains("깨진값"), "{err}");
+    assert!(!err.contains("6번"), "다섯 칸까지만 적는다: {err}");
+}
+
+/// 손상 메모만 있는 파일은 메모를 덮으면 암호화를 끌 수 있다.
+#[test]
+fn overwriting_damaged_memo_allows_decrypt_all() {
+    let mut conn = setup_test_db();
+    let crypto = crate::state::CryptoStateHandle::new(crate::state::CryptoState::empty());
+    let (db_path, _tmp) = super::setup_temp_db_path_state();
+    crate::commands::crypto::enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
+    let key = crate::commands::crypto::resolve_data_key(&conn, &crypto).unwrap();
+    let snap = create_snapshot_impl(&mut conn, Some("메모".into()), key).unwrap();
+    conn.execute("UPDATE Snapshot SET memo = '깨진값'", []).unwrap();
+    assert!(crate::commands::crypto::disable_encryption_impl(&mut conn, &crypto, &db_path).is_err());
+    update_snapshot_memo_impl(&conn, snap.id, Some("새 메모".into()), key).unwrap();
+    crate::commands::crypto::disable_encryption_impl(&mut conn, &crypto, &db_path).unwrap();
 }
