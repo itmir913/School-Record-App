@@ -1087,7 +1087,7 @@ fn test_encrypted_save_snapshot_same_plaintext_updates_note_only() {
     // 의도된 동작(CLAUDE.md): 가장 최근 행의 note가 이번 작업 이름으로 갱신된다
     let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
     assert_eq!(entries[0].note.as_deref(), Some("두 번째"));
-    assert_eq!(entries[0].content, "같은 내용");
+    assert_eq!(entries[0].content.as_deref().unwrap(), "같은 내용");
 }
 
 #[test]
@@ -1104,8 +1104,8 @@ fn test_encrypted_save_snapshot_changed_content_adds_row() {
 
     let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
     assert_eq!(entries.len(), 2);
-    assert_eq!(entries[0].content, "바뀜");
-    assert_eq!(entries[1].content, "처음");
+    assert_eq!(entries[0].content.as_deref().unwrap(), "바뀜");
+    assert_eq!(entries[1].content.as_deref().unwrap(), "처음");
 }
 
 #[test]
@@ -1123,7 +1123,7 @@ fn test_encrypted_save_snapshot_compares_latest_not_oldest() {
     }
 
     let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
-    let contents: Vec<&str> = entries.iter().map(|e| e.content.as_str()).collect();
+    let contents: Vec<&str> = entries.iter().map(|e| e.content.as_deref().unwrap()).collect();
     assert_eq!(contents, ["A", "B", "A"]);
     assert_eq!(entries[1].note.as_deref(), Some("B"));
 }
@@ -1299,7 +1299,7 @@ fn test_update_history_note_changes_note_only() {
     let after = get_record_history_impl(&conn, act_id, stu_id, 10, 0, None).unwrap();
     assert_eq!(after.len(), 1, "메모 편집은 행을 늘리지 않는다");
     assert_eq!(after[0].note.as_deref(), Some("고친 메모"));
-    assert_eq!(after[0].content, "내용");
+    assert_eq!(after[0].content.as_deref().unwrap(), "내용");
     // 복원이 changed_at으로 시점을 가르므로 이 값이 움직이면 안 된다.
     assert_eq!(after[0].changed_at, "2020-01-02 03:04:05");
 }
@@ -1358,7 +1358,7 @@ fn test_update_history_note_encrypted_stores_ciphertext_reads_plaintext() {
     assert!(!stored.contains("고친"), "암호문에 평문이 비치면 안 된다");
     let entries = get_record_history_impl(&conn, act_id, stu_id, 10, 0, key).unwrap();
     assert_eq!(entries[0].note.as_deref(), Some("고친 평문 메모"));
-    assert_eq!(entries[0].content, "내용");
+    assert_eq!(entries[0].content.as_deref().unwrap(), "내용");
 }
 
 // ── get_student_overview (#78) ────────────────────────────────

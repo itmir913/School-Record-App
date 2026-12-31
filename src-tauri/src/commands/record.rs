@@ -3,7 +3,7 @@ use crate::commands::column_width::get_column_widths_impl;
 use crate::commands::crypto::resolve_data_key;
 use crate::commands::student::validate_student_identity;
 use crate::db::with_transaction;
-use crate::crypto::{maybe_decrypt, maybe_encrypt};
+use crate::crypto::{decrypt_or_damaged, maybe_decrypt, maybe_encrypt};
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::text::{blank_to_empty, is_blank, sort_by_name};
 use crate::types::{
@@ -228,14 +228,10 @@ pub fn get_record_history_impl(
 
     let mut entries = Vec::with_capacity(raw.len());
     for (id, content, changed_at, note) in raw {
-        entries.push(HistoryEntry {
-            id,
-            content: maybe_decrypt(content, key)?,
-            changed_at,
-            // note도 v2부터 암호화 대상이다. content만 풀고 note를 그대로 두면
-            // 화면에 암호문이 그대로 찍힌다.
-            note: note.map(|n| maybe_decrypt(n, key)).transpose()?,
-        });
+        let (content, content_damaged) = decrypt_or_damaged(Some(content), key);
+        // note도 v2부터 암호화 대상이다. content만 풀고 note를 그대로 두면 화면에 암호문이 그대로 찍힌다.
+        let (note, note_damaged) = decrypt_or_damaged(note, key);
+        entries.push(HistoryEntry { id, content, content_damaged, changed_at, note, note_damaged });
     }
     Ok(entries)
 }

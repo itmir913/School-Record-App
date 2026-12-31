@@ -122,9 +122,12 @@ pub struct AreaGridData {
 #[derive(Serialize)]
 pub struct HistoryEntry {
     pub id: i64,
-    pub content: String,
+    /// 손상돼 풀리지 않으면 None이고 `content_damaged`가 참이다. 안내 문구는 화면이 그린다.
+    pub content: Option<String>,
+    pub content_damaged: bool,
     pub changed_at: String,
     pub note: Option<String>,
+    pub note_damaged: bool,
 }
 
 // ── 가져오기 관련 ────────────────────────────────────────────
@@ -240,6 +243,7 @@ pub struct StudentOverview {
 pub struct SnapshotItem {
     pub id: i64,
     pub memo: Option<String>,
+    pub memo_damaged: bool,
     pub created_at: String,
 }
 

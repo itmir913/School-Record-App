@@ -258,7 +258,7 @@ fn test_get_record_history_with_key_decrypts_content() {
     let history = get_record_history_impl(&conn, act_id, stu_id, 10, 0, Some(key)).unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(
-        history[0].content, "발표 내용",
+        history[0].content.as_deref().unwrap(), "발표 내용",
         "복호화된 히스토리 content여야 한다"
     );
     // DB에는 여전히 암호화 값이 저장되어 있어야 한다
@@ -768,7 +768,7 @@ fn test_restore_snapshot_with_encryption() {
     assert_eq!(grid_v2.records[0].content, "v2 내용");
 
     // 스냅샷 복원
-    restore_snapshot_impl(&mut conn, snapshot.id).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id, None).unwrap();
 
     // 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -848,7 +848,7 @@ fn test_apply_replace_with_key_reencrypts_result() {
     // 치환 전 원본 content가 history에 암호화된 채로 저장되고 복호화 가능해야 한다
     let history = get_record_history_impl(&conn, act_id, stu_id, 10, 0, Some(key)).unwrap();
     assert!(!history.is_empty(), "치환 적용 시 history가 생성되어야 한다");
-    assert_eq!(history[0].content, "가나다 발표", "history에는 치환 전 원본 content가 저장되어야 한다");
+    assert_eq!(history[0].content.as_deref().unwrap(), "가나다 발표", "history에는 치환 전 원본 content가 저장되어야 한다");
 }
 
 // ── disable_encryption + 빈 이름 학생 회귀 테스트 ─────────────────
@@ -1019,7 +1019,7 @@ fn test_replace_then_history_roundtrip_with_encryption() {
     // upsert_record_impl만으로는 history가 생성되지 않으므로 항목은 1개여야 한다.
     let history = get_record_history_impl(&conn, act_id, stu_id, 10, 0, Some(key)).unwrap();
     assert_eq!(history.len(), 1, "apply_replace 후 history는 정확히 1개여야 한다");
-    assert_eq!(history[0].content, "원본 내용 ABC", "history[0]에는 치환 전 원본 content가 저장되어야 한다");
+    assert_eq!(history[0].content.as_deref().unwrap(), "원본 내용 ABC", "history[0]에는 치환 전 원본 content가 저장되어야 한다");
 }
 
 #[test]
@@ -1101,7 +1101,7 @@ fn test_bulk_import_history_readable_with_key() {
     let history = get_record_history_impl(&conn, act_id, stu_id, 10, 0, Some(key)).unwrap();
     assert_eq!(history.len(), 1, "bulk_import 후 history가 1개 생성되어야 한다");
     assert_eq!(
-        history[0].content, "발표 내용",
+        history[0].content.as_deref().unwrap(), "발표 내용",
         "bulk_import로 저장된 history content가 복호화되어야 한다"
     );
 
@@ -1662,7 +1662,7 @@ fn test_restore_plaintext_snapshot_after_encryption_enabled() {
 
     // 5. 암호화 전 생성된 스냅샷으로 복원
     //    restore_snapshot_impl은 암호화된 history에서 읽어 ActivityRecord에 복사
-    restore_snapshot_impl(&mut conn, snapshot.id).unwrap();
+    restore_snapshot_impl(&mut conn, snapshot.id, None).unwrap();
 
     // 6. 복원 후 v1이 복호화되어 나와야 한다
     let grid_restored = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
@@ -1964,13 +1964,13 @@ fn test_multiple_snapshots_restore_integrity_after_encryption() {
     enable_encryption_impl(&mut conn, &crypto, &db_path, "password").unwrap();
     let key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 순서를 섞어 복원해도 올바른 내용이 나와야 한다
-    restore_snapshot_impl(&mut conn, snap1.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap1.id, None).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v1 내용", "snap1 복원 후 v1이어야 한다");
-    restore_snapshot_impl(&mut conn, snap3.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap3.id, None).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v3 내용", "snap3 복원 후 v3이어야 한다");
-    restore_snapshot_impl(&mut conn, snap2.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap2.id, None).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(key)).unwrap();
     assert_eq!(grid.records[0].content, "v2 내용", "snap2 복원 후 v2이어야 한다");
     std::fs::remove_dir_all(&tmp_dir).ok();
@@ -2249,7 +2249,7 @@ fn test_record_history_multiple_entries_all_decryptable() {
     }
     let history = get_record_history_impl(&conn, act_id, stu_id, 10, 0, Some(key)).unwrap();
     assert_eq!(history.len(), 3, "history가 3개이어야 한다");
-    let contents: Vec<&str> = history.iter().map(|h| h.content.as_str()).collect();
+    let contents: Vec<&str> = history.iter().map(|h| h.content.as_deref().unwrap()).collect();
     assert!(contents.contains(&"이전 내용1"));
     assert!(contents.contains(&"이전 내용2"));
     assert!(contents.contains(&"이전 내용3"));
@@ -2442,7 +2442,7 @@ fn test_snapshot_after_change_password_still_restorable() {
         .unwrap();
     let new_key = resolve_data_key(&conn, &crypto).unwrap().unwrap();
     // 스냅샷 복원 → v1 기록이 새 키로 복호화되어야 한다
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
     let grid = get_area_grid_impl(&conn, area_id, Some(new_key)).unwrap();
     assert_eq!(
         grid.records[0].content, "v1 기록",

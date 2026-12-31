@@ -81,7 +81,7 @@ async function saveMemo(snap, value) {
     const stored = await snapshotStore.updateSnapshotMemo(snap.id, value)
     // 목록을 다시 불러오지 않는다 — 복원 확인 단계와 완료 메시지가 흔들린다. 제자리 갱신만 한다.
     const target = snapshots.value.find(s => s.id === snap.id)
-    if (target) target.memo = stored
+    if (target) Object.assign(target, {memo: stored, memo_damaged: false})
     editingMemoId.value = null
   } catch (e) {
     memoErrorId.value = snap.id
@@ -183,6 +183,7 @@ onMounted(loadSnapshots)
                   @save="saveMemo(snap, $event)"
               >
                 <template #display>
+                  <span v-if="snap.memo_damaged" class="badge badge--red">메모 손상</span>
                   <span class="text-base text-ink-3 flex-1 min-w-0 truncate">{{ snap.memo || '' }}</span>
                 </template>
               </UiInlineEdit>

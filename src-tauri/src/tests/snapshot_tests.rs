@@ -118,7 +118,7 @@ fn test_restore_snapshot_reverts_content() {
 
     upsert_record_impl(&conn, act_id, stu_id, "수정된 내용", None).unwrap();
 
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     let content: String = conn
         .query_row(
@@ -142,7 +142,7 @@ fn test_restore_snapshot_refused_before_migration() {
     conn.pragma_update(None, "user_version", crate::db::SCHEMA_VERSION - 1)
         .unwrap();
 
-    let err = restore_snapshot_impl(&mut conn, snap.id).unwrap_err();
+    let err = restore_snapshot_impl(&mut conn, snap.id, None).unwrap_err();
 
     assert!(err.contains("파일 형식 업데이트"), "오류: {err}");
     let content: String = conn
@@ -170,7 +170,7 @@ fn test_restore_snapshot_sets_empty_when_no_history() {
     )
     .unwrap();
 
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     let content: String = conn
         .query_row(
@@ -185,7 +185,7 @@ fn test_restore_snapshot_sets_empty_when_no_history() {
 #[test]
 fn test_restore_nonexistent_snapshot_error() {
     let mut conn = setup_test_db();
-    let result = restore_snapshot_impl(&mut conn, 9999);
+    let result = restore_snapshot_impl(&mut conn, 9999, None);
     assert!(result.is_err());
     let msg = result.unwrap_err();
     assert!(msg.contains("스냅샷을 찾을 수 없습니다"), "에러 메시지: {msg}");
@@ -201,7 +201,7 @@ fn test_restore_returns_affected_row_count() {
     upsert_record_impl(&conn, act_id, stu2, "내용2", None).unwrap();
 
     let snap = create_snapshot_impl(&mut conn, None, None).unwrap();
-    let count = restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    let count = restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     assert_eq!(count, 2, "기록 2개가 업데이트되어야 함");
 }
@@ -254,7 +254,7 @@ fn test_restore_snapshot_correct_version_with_multiple_histories() {
     )
     .unwrap();
 
-    restore_snapshot_impl(&mut conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id, None).unwrap();
 
     let content: String = conn
         .query_row(
@@ -412,7 +412,7 @@ fn test_restore_returns_current_content_after_same_second_aba() {
     // 스냅샷을 찍고, 이후 내용을 바꾼 뒤 되돌린다.
     let snap = create_snapshot_impl(&mut conn, Some("복원 기준".to_string()), None).unwrap();
     upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     let restored: String = conn
         .query_row(
@@ -460,7 +460,7 @@ fn test_restore_on_legacy_second_granularity_history() {
     let snap_id: i64 = conn
         .query_row("SELECT id FROM Snapshot LIMIT 1", [], |r| r.get(0))
         .unwrap();
-    restore_snapshot_impl(&mut conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id, None).unwrap();
 
     let restored: String = conn
         .query_row(
@@ -658,7 +658,7 @@ fn test_restore_snapshot_does_not_revert_edited_memo() {
     let snap = create_snapshot_impl(&mut conn, Some("원래 메모".into()), None).unwrap();
     update_snapshot_memo_impl(&conn, snap.id, Some("고친 메모".into()), None).unwrap();
 
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     assert_eq!(raw_memo(&conn, snap.id).as_deref(), Some("고친 메모"));
 }
@@ -722,7 +722,7 @@ fn test_restore_ignores_same_second_history_written_after_snapshot() {
     insert_history_at(&conn, act, stu, "스냅샷 뒤 내용", &snap.created_at);
     upsert_record_impl(&conn, act, stu, "그 뒤에 쓴 내용", None).unwrap();
 
-    restore_snapshot_impl(&mut conn, snap.id).unwrap();
+    restore_snapshot_impl(&mut conn, snap.id, None).unwrap();
 
     assert_eq!(current_content(&conn, act, stu), "스냅샷 시점 내용");
 }
@@ -744,7 +744,7 @@ fn test_restore_without_boundary_key_falls_back_to_timestamp() {
     let snap_id: i64 = conn.query_row("SELECT id FROM Snapshot", [], |r| r.get(0)).unwrap();
     assert_eq!(upto_value(&conn, snap_id), None);
 
-    restore_snapshot_impl(&mut conn, snap_id).unwrap();
+    restore_snapshot_impl(&mut conn, snap_id, None).unwrap();
 
     assert_eq!(current_content(&conn, act, stu), "5월 내용");
 }
@@ -763,7 +763,7 @@ fn test_restore_with_corrupt_boundary_is_error_and_changes_nothing() {
     )
     .unwrap();
 
-    let err = restore_snapshot_impl(&mut conn, snap.id).unwrap_err();
+    let err = restore_snapshot_impl(&mut conn, snap.id, None).unwrap_err();
 
     assert!(err.contains("스냅샷 기준 정보가 손상되었습니다"), "에러 메시지: {err}");
     assert!(err.contains(&format!("id={}", snap.id)), "에러 메시지: {err}");
@@ -793,4 +793,26 @@ fn test_create_snapshot_fails_whole_when_boundary_cannot_be_written() {
         .query_row("SELECT COUNT(*) FROM ActivityRecordHistory", [], |r| r.get(0))
         .unwrap();
     assert_eq!(history, 0, "스냅샷이 실패하면 그 안에서 만든 히스토리도 되돌아가야 한다");
+}
+
+/// 손상된 히스토리 본문이 복원 대상이면 아무것도 바꾸지 않고 거부한다. 손상 메모는 목록을 막지 않는다.
+#[test]
+fn damaged_values_block_restore_but_not_list() {
+    let mut conn = setup_test_db();
+    let act = insert_activity(&conn, "활동");
+    let student = insert_student(&conn, 1, 1, 1, "학생");
+    let key = Some(crate::crypto::derive_key("pw", b"0123456789abcdef"));
+    super::insert_record(&conn, act, student, &crate::crypto::maybe_encrypt("처음", key).unwrap());
+    let snap = create_snapshot_impl(&mut conn, Some("메모".into()), key).unwrap();
+    conn.execute("UPDATE ActivityRecordHistory SET content = \x27깨진값\x27", []).unwrap();
+    conn.execute("UPDATE Snapshot SET memo = \x27깨진값\x27", []).unwrap();
+    conn.execute("UPDATE ActivityRecord SET content = \x27그대로\x27", []).unwrap();
+
+    let err = restore_snapshot_impl(&mut conn, snap.id, key).unwrap_err();
+    assert!(err.contains("1학년 1반 1번"), "{err}");
+    let now: String = conn.query_row("SELECT content FROM ActivityRecord", [], |r| r.get(0)).unwrap();
+    assert_eq!(now, "그대로");
+
+    let list = get_snapshots_impl(&conn, key).unwrap();
+    assert!(list[0].memo_damaged && list[0].memo.is_none());
 }
