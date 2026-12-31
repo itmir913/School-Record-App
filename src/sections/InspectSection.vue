@@ -25,7 +25,7 @@ import {useFileStore} from '../stores/file'
 import {buildSynonymMatcher, highlightParts, performInspection} from '../services/synonymService'
 import {bufferToBase64} from '../services/spreadsheet'
 import {splitPath} from '../utils/pathLabel'
-import {openCellTitle, openInRecord} from '../services/openInRecord'
+import {cellLabel, cellTargets, openCellTitle, openInRecord} from '../services/openInRecord'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -41,9 +41,6 @@ const recordStore = useRecordStore()
 // ── 기록에서 열기 ───────────────────────────────────────────
 // 고치고 돌아오면 결과는 비워진다(dropIfStale).
 const emit = defineEmits(['navigate'])
-// 영역마다 단추를 둔다. 열리는 영역 화면(함께 보는 활동·바이트 한도)이 다르다. 영역이 없으면 꺼진 단추 하나다.
-const cellTargets = record => record.areas.length ? record.areas : [{id: null, name: '영역 없음'}]
-const cellLabel = (area, record) => `${area.name} · ${record.activity_name}`
 function openCell(record, areaId) {
   openInRecord({areaId, activityId: record.activity_id, studentId: record.student_id},
       areaStore.requestOpenCell, screen => emit('navigate', screen))
@@ -838,10 +835,10 @@ onActivated(() => {
               <td class="pt-3 px-3 align-top text-base text-ink-4 wrap-name">{{ record.student_name || '—' }}</td><!-- table cell preview -->
               <td class="pt-3 px-3 align-top">
                 <div class="flex flex-wrap gap-1.5">
-                  <button v-for="area in cellTargets(record)" :key="area.id" type="button" class="act-jump act-jump--wrap"
+                  <button v-for="area in cellTargets(record.areas)" :key="area.id" type="button" class="act-jump act-jump--wrap"
                           :disabled="area.id == null"
-                          :title="openCellTitle(area.id, cellLabel(area, record))"
-                          @click="openCell(record, area.id)"><span class="act-jump-name">{{ cellLabel(area, record) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
+                          :title="openCellTitle(area.id, cellLabel(area, record.activity_name))"
+                          @click="openCell(record, area.id)"><span class="act-jump-name">{{ cellLabel(area, record.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
                 </div>
               </td>
             </tr>

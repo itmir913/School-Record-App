@@ -7,6 +7,17 @@ export const NO_AREA_REASON = '이 학생이 배정된 영역에 이 활동이 �
 export const openCellTitle = (areaId: number | null, activityName: string): string =>
   areaId == null ? NO_AREA_REASON : `${activityName} 셀을 기록 화면에서 엽니다`
 
+/** 기록 하나의 바로가기 단추. 영역마다 하나이고(열리는 영역 화면이 다르다), 영역이 없으면 꺼진 단추 하나다. */
+export interface AreaChoice {
+  id: number | null
+  name: string
+}
+
+export const cellTargets = (areas: AreaChoice[]): AreaChoice[] =>
+  areas.length ? areas : [{id: null, name: '영역 없음'}]
+
+export const cellLabel = (area: AreaChoice, activityName: string): string => `${area.name} · ${activityName}`
+
 export interface CellTarget {
   areaId: number | null
   activityId: number

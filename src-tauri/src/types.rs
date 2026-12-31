@@ -16,7 +16,7 @@ pub struct AreaItem {
     pub activities: Vec<ActivityItem>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct AreaRef {
     pub id: i64,
     pub name: String,
@@ -290,13 +290,7 @@ pub struct InspectRecord {
     pub student_id: i64,
     /// 활동이 속하고 학생이 배정된 영역(이름순, `areas` 범위는 고른 것만). 영역마다 그 영역의 기록 화면에서 이 칸을 연다.
     /// 비었으면 기록 화면에 칸이 없다. `area_name`은 이 이름들을 `,`로 이은 값이다.
-    pub areas: Vec<InspectArea>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct InspectArea {
-    pub id: i64,
-    pub name: String,
+    pub areas: Vec<AreaRef>,
 }
 
 // ── 치환 규칙·유의어 일괄 추가(#76) ─────────────────────────────

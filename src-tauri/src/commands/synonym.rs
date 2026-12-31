@@ -3,7 +3,7 @@ use crate::crypto::maybe_decrypt;
 use crate::db::with_transaction;
 use crate::state::{constraint_err, CryptoStateHandle, DbState};
 use crate::text::{is_blank, name_key, sort_by_name};
-use crate::types::{InspectArea, InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
+use crate::types::{AreaRef, InspectRecord, SeedGroupInput, SynonymGroupFull, SynonymWordItem};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
 use tauri::State;
@@ -282,7 +282,7 @@ pub fn get_all_records_for_inspect_impl(
             content,
             activity_id,
             student_id,
-            areas: areas.into_iter().map(|(name, id)| InspectArea { id, name }).collect(),
+            areas: areas.into_iter().map(|(name, id)| AreaRef { id, name }).collect(),
         });
     }
     Ok(result)

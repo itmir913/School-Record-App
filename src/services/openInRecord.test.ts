@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest'
-import {NO_AREA_REASON, openCellTitle, openInRecord} from './openInRecord'
+import {cellLabel, cellTargets, NO_AREA_REASON, openCellTitle, openInRecord} from './openInRecord'
 
 describe('openInRecord', () => {
   it('셀을 맡긴 뒤 기록 화면으로 옮긴다', () => {
@@ -18,6 +18,12 @@ describe('openInRecord', () => {
     openInRecord({areaId: null, activityId: 2, studentId: 3}, request, navigate)
     expect(request).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('영역마다 단추가 하나이고, 영역이 없으면 꺼진 단추 하나다', () => {
+    const areas = [{id: 1, name: '가'}, {id: 2, name: '나'}]
+    expect(cellTargets(areas).map(a => cellLabel(a, '활동'))).toEqual(['가 · 활동', '나 · 활동'])
+    expect(cellTargets([])).toEqual([{id: null, name: '영역 없음'}])
   })
 
   it('단추 설명은 영역이 없으면 사유다', () => {
