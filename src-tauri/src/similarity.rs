@@ -27,6 +27,9 @@ use std::hash::{Hash, Hasher};
 // 화면 슬라이더의 가장 낮은 칸과 같다. 이보다 낮은 쌍은 아예 돌려주지 않는다.
 pub const FLOOR_PCT: u32 = 40;
 pub const FLOOR_RUN: u32 = 4;
+/// 비교할 글의 최소 글자 수(문자·숫자만). 포함도는 짧은 쪽이 분모라, "함." 같은 기록 하나가 무관한 기록을
+/// 100%로 끌어모은다. 이보다 짧은 기록은 글이 똑같은 상대하고만 묶는다(2026-12-31 소유자 결정).
+pub const MIN_COMPARE_CHARS: usize = 15;
 /// 강조할 같은 구간의 최소 어절 수. 이보다 짧은 일치("활동에", "적극적으로")는 칠하면 잡음이다.
 pub const MARK_MIN_WORDS: usize = 3;
 /// 그룹원 한 명에게 칠할 같은 구간의 최대 수(`equal_runs`가 이 횟수까지만 찾는다).
@@ -295,9 +298,17 @@ pub fn analyze_scope(docs: &[Doc]) -> ScopeAnalysis {
         }
     }
 
+    let short: Vec<bool> = docs
+        .iter()
+        .map(|d| d.parts.iter().flat_map(|p| p.text.chars()).filter(|c| c.is_alphanumeric()).count() < MIN_COMPARE_CHARS)
+        .collect();
+
     let mut edges: HashMap<(usize, usize), PairScore> = HashMap::new();
     for i in 0..n {
         for j in (i + 1)..n {
+            if (short[i] || short[j]) && keys[i] != keys[j] {
+                continue;
+            }
             let (overlap, cosine) = overlap_cosine(&prepared[i].bigrams, &prepared[j].bigrams);
             let run = if run_candidates.contains(&(i, j)) {
                 longest_common_run(&keys[i], &keys[j])

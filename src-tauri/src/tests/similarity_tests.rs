@@ -998,3 +998,13 @@ fn long_sentence_ending_in_common_phrase_is_kept() {
     let phrases = analyze_scope(&docs).phrases;
     assert!(phrases.iter().any(|p| p.text.contains("신재생")), "{:?}", phrases.iter().map(|p| &p.text).collect::<Vec<_>>());
 }
+
+/// 짧은 글은 무관한 기록을 끌어모으지 않고, 똑같은 글끼리만 묶인다.
+#[test]
+fn short_text_only_groups_with_identical_text() {
+    let long = "신재생 에너지의 효율을 여러 조건에서 비교하는 탐구 활동에 참여함";
+    assert!(analyze_scope(&[doc1("참여함."), doc1(long)]).groups.is_empty());
+    let groups = analyze_scope(&[doc1("활동에 참여함."), doc1("활동에 참여함"), doc1(long)]).groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].members.len(), 1);
+}
