@@ -70,7 +70,7 @@ async function saveEntryNote(entry, value) {
     // loadHistory(true)를 부르지 않는다 — "더 불러오기"로 쌓은 페이지가 전부 날아간다.
     // 해당 항목의 note만 제자리 갱신한다.
     const target = entries.value.find(e => e.id === entry.id)
-    if (target) target.note = stored
+    if (target) Object.assign(target, {note: stored, note_damaged: false})
     editingNoteId.value = null
   } catch (e) {
     noteErrorId.value = entry.id
@@ -117,7 +117,8 @@ watch(
 // 각 항목의 "이전 내용"을 구한다 — 목록이 최신순이므로 index+1이 더 오래된 버전
 function prevContent(index) {
   const prev = entries.value[index + 1]
-  if (prev) return prev.content ?? ''
+  // 손상된 판과는 비교할 수 없다. 자기 자신과 비교해 강조를 없앤다.
+  if (prev) return (prev.content_damaged ? entries.value[index].content : prev.content) ?? ''
   // 더 오래된 버전이 있는데 아직 안 불러왔으면 비교할 대상을 모른다. 빈 글과 비교하면 전체가
   // "추가"로 칠해지므로, 자기 자신과 비교해 강조 없이 보여 준다(더 불러오면 그때 칠해진다).
   if (hasMore.value) return entries.value[index]?.content ?? ''
@@ -250,7 +251,7 @@ async function saveManualSnapshot() {
             <span class="badge badge--green">편집 중인 내용</span>
           </div>
           <div class="px-4 py-3 bg-surface">
-            <DiffView v-if="viewMode === 'diff'" :before="entries[0]?.content ?? ''" :after="currentContent" />
+            <DiffView v-if="viewMode === 'diff'" :before="entries[0]?.content_damaged ? currentContent : entries[0]?.content ?? ''" :after="currentContent" />
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ currentContent || '(내용 없음)' }}</span>
           </div>
         </div>
@@ -277,7 +278,8 @@ async function saveManualSnapshot() {
                 @save="saveEntryNote(entry, $event)"
             >
               <template #display>
-                <!-- caption: 메모 텍스트 --><span v-if="entry.note" class="inline-flex items-center gap-1 text-caption text-ink-2 min-w-0"><Pin :size="14" class="shrink-0" aria-hidden="true"/><span class="truncate">{{ entry.note }}</span></span>
+                <span v-if="entry.note_damaged" class="badge badge--red">메모 손상</span>
+                <!-- caption: 메모 텍스트 --><span v-else-if="entry.note" class="inline-flex items-center gap-1 text-caption text-ink-2 min-w-0"><Pin :size="14" class="shrink-0" aria-hidden="true"/><span class="truncate">{{ entry.note }}</span></span>
                 <span v-else class="badge">자동</span>
               </template>
             </UiInlineEdit>
@@ -288,7 +290,8 @@ async function saveManualSnapshot() {
                 type="button"
                 class="btn-ghost-sm"
                 :aria-label="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
-                :title="copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
+                :title="entry.content_damaged ? '손상되어 복사할 수 없습니다' : copiedId === entry.id ? '복사됨' : '이 버전 문구 복사'"
+                :disabled="entry.content_damaged"
                 @click="copyEntry(entry)"
             >
               <Check v-if="copiedId === entry.id" :size="16" class="text-green" aria-hidden="true"/>
@@ -296,7 +299,8 @@ async function saveManualSnapshot() {
             </button>
           </div>
           <div class="px-4 py-3 bg-surface">
-            <DiffView v-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
+            <p v-if="entry.content_damaged" class="msg-error m-0">손상되어 읽을 수 없는 내용입니다.</p>
+            <DiffView v-else-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ entry.content }}</span>
           </div>
           <div v-if="noteErrorId === entry.id" class="px-4 pb-3 bg-surface">

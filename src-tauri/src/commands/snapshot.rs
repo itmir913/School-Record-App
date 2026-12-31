@@ -1,7 +1,7 @@
 use crate::commands::config::{get_config_impl, set_config_impl};
 use crate::commands::crypto::resolve_data_key;
 use crate::commands::record::insert_history_if_changed_encrypted;
-use crate::crypto::{maybe_decrypt, maybe_encrypt};
+use crate::crypto::{decrypt_or_damaged, maybe_decrypt, maybe_encrypt};
 use crate::db::with_transaction;
 use crate::state::{CryptoStateHandle, DbState};
 use crate::types::SnapshotItem;
@@ -93,7 +93,7 @@ pub fn create_snapshot_impl(
             )
             .map_err(|e| e.to_string())?;
 
-        Ok(SnapshotItem { id: snapshot_id, memo, created_at })
+        Ok(SnapshotItem { id: snapshot_id, memo, memo_damaged: false, created_at })
     })
 }
 
@@ -121,11 +121,8 @@ pub fn get_snapshots_impl(
 
     let mut items = Vec::with_capacity(raw.len());
     for (id, memo, created_at) in raw {
-        items.push(SnapshotItem {
-            id,
-            memo: memo.map(|m| maybe_decrypt(m, key)).transpose()?,
-            created_at,
-        });
+        let (memo, memo_damaged) = decrypt_or_damaged(memo, key);
+        items.push(SnapshotItem { id, memo, memo_damaged, created_at });
     }
     Ok(items)
 }
@@ -153,11 +150,63 @@ pub fn update_snapshot_memo_impl(
     Ok(())
 }
 
-pub fn restore_snapshot_impl(conn: &mut Connection, snapshot_id: i64) -> Result<i64, String> {
-    // 암호화 컬럼(ActivityRecord.content)에 쓰면서 키를 받지 않는 유일한 경로다.
-    // 지금은 암호문을 암호문 그대로 옮기므로 표현이 섞이지 않지만, 그건 이 함수가
-    // 값을 건드리지 않는 동안에만 참이다. 변환이나 note/memo 쓰기가 여기에 붙는
-    // 순간 조용히 가드 밖에서 실행되므로, 다른 쓰기 경로와 같은 선에 세워 둔다.
+/// 복원이 한 기록에 옮길 히스토리 본문. 확인과 복원이 **같은 문장**을 써야 하므로 여기 하나만 둔다.
+/// `?1`은 스냅샷 시각, `?2`는 히스토리 id 경계(없으면 NULL). 바깥 표는 별칭 없는 `ActivityRecord`다.
+const PICKED_HISTORY: &str = "(SELECT h.content
+      FROM ActivityRecordHistory h
+      WHERE h.activity_record_id = ActivityRecord.id
+        AND (CASE WHEN ?2 IS NULL THEN h.changed_at <= ?1 ELSE h.id <= ?2 END)
+      ORDER BY h.id DESC LIMIT 1)";
+
+/// 거부 문구에 이름을 적을 칸 수. 넘는 것은 "외 N건"으로 줄인다.
+const DAMAGED_SHOWN: usize = 5;
+
+/// 복원이 옮길 본문이 모두 풀리는지 본다. 하나라도 손상됐으면 아무것도 바꾸지 않고 거부한다 —
+/// 암호문을 그대로 옮기면 멀쩡한 기록이 덮이고 그 영역의 그리드가 열리지 않는다.
+fn ensure_restorable(conn: &Connection, snapshot_at: &str, upto: Option<i64>, key: [u8; 32]) -> Result<(), String> {
+    let sql = format!(
+        "SELECT s.grade, s.class_num, s.number, s.name, a.name, {PICKED_HISTORY}
+         FROM ActivityRecord
+         JOIN Student s ON s.id = ActivityRecord.student_id
+         JOIN Activity a ON a.id = ActivityRecord.activity_id
+         ORDER BY s.grade, s.class_num, s.number, a.id"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![snapshot_at, upto], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut damaged = Vec::new();
+    for row in rows {
+        let (grade, class_num, number, name, activity, content) = row.map_err(|e| e.to_string())?;
+        let Some(content) = content else { continue };
+        if maybe_decrypt(content, Some(key)).is_err() {
+            let name = maybe_decrypt(name, Some(key)).map(|n| format!(" {n}")).unwrap_or_default();
+            damaged.push(format!("{grade}학년 {class_num}반 {number}번{name}({activity})"));
+        }
+    }
+    if damaged.is_empty() {
+        return Ok(());
+    }
+    let rest = damaged.len().saturating_sub(DAMAGED_SHOWN);
+    let rest = if rest > 0 { format!(" 외 {rest}건") } else { String::new() };
+    damaged.truncate(DAMAGED_SHOWN);
+    Err(format!(
+        "손상되어 읽을 수 없는 이력이 있어 복원하지 않았습니다: {}{rest}. 손상되기 전의 스냅샷을 골라 주세요.",
+        damaged.join(", ")
+    ))
+}
+
+pub fn restore_snapshot_impl(conn: &mut Connection, snapshot_id: i64, key: Option<[u8; 32]>) -> Result<i64, String> {
+    // 암호화 컬럼(ActivityRecord.content)에 암호문을 그대로 옮겨 쓴다. 다른 쓰기 경로와 같은 선에 세워 둔다.
     crate::commands::crypto::ensure_migrated(conn)?;
 
     let snapshot_at: String = conn
@@ -188,18 +237,16 @@ pub fn restore_snapshot_impl(conn: &mut Connection, snapshot_id: i64) -> Result<
         .transpose()?;
 
     with_transaction(conn, |conn| {
+        if let Some(key) = key {
+            ensure_restorable(conn, &snapshot_at, upto, key)?;
+        }
         let rows = conn
             .execute(
-                "UPDATE ActivityRecord SET
-                   content = COALESCE(
-                     (SELECT h.content
-                      FROM ActivityRecordHistory h
-                      WHERE h.activity_record_id = ActivityRecord.id
-                        AND (CASE WHEN ?2 IS NULL THEN h.changed_at <= ?1 ELSE h.id <= ?2 END)
-                      ORDER BY h.id DESC LIMIT 1),
-                     ''
-                   ),
-                   updated_at = datetime('now')",
+                &format!(
+                    "UPDATE ActivityRecord SET
+                       content = COALESCE({PICKED_HISTORY}, ''),
+                       updated_at = datetime('now')"
+                ),
                 rusqlite::params![snapshot_at, upto],
             )
             .map_err(|e| e.to_string())?;
@@ -253,10 +300,12 @@ pub fn update_snapshot_memo(
 pub fn restore_snapshot(
     snapshot_id: i64,
     state: State<DbState>,
+    crypto: State<CryptoStateHandle>,
 ) -> Result<i64, String> {
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard
         .as_mut()
         .ok_or_else(|| "DB가 열려있지 않습니다.".to_string())?;
-    restore_snapshot_impl(conn, snapshot_id)
+    let key = resolve_data_key(conn, &crypto)?;
+    restore_snapshot_impl(conn, snapshot_id, key)
 }

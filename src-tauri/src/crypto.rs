@@ -84,6 +84,16 @@ pub fn maybe_decrypt(s: String, key: Option<[u8; 32]>) -> Result<String, String>
     }
 }
 
+/// 목록 조회용: 한 값이 손상돼도 목록 전체가 실패하지 않게 (값, 손상 여부)로 돌려준다.
+/// 값을 다시 저장하는 경로에는 쓰지 말 것 — 거기서는 오류가 맞다.
+pub fn decrypt_or_damaged(s: Option<String>, key: Option<[u8; 32]>) -> (Option<String>, bool) {
+    match s.map(|v| maybe_decrypt(v, key)) {
+        Some(Ok(v)) => (Some(v), false),
+        Some(Err(_)) => (None, true),
+        None => (None, false),
+    }
+}
+
 /// 암호화 키가 있으면 암호화, 없거나 빈 문자열이면 그대로 반환
 pub fn maybe_encrypt(s: &str, key: Option<[u8; 32]>) -> Result<String, String> {
     if s.is_empty() {

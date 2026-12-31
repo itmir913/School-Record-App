@@ -23,6 +23,28 @@ export function isValidIdentityPart(v: unknown): boolean {
   return Number.isInteger(v) && (v as number) >= 1
 }
 
+/** 덩어리가 둘일 때 학번을 끊어 쓴 것으로 볼 수 있는 자릿수 조합. */
+const SPLIT_PAIRS = ['1,3', '1,4', '2,2', '3,2', '3,3']
+
+/**
+ * 숫자 덩어리가 여럿인 값이 학번 하나를 끊어 쓴 것인지 본다. 아니면 다른 숫자가 섞인 것이라 읽지 않는다 —
+ * 이어 붙여 읽으면 다른 학생이 된다(`10203 홍길동2` → 1학년 2반 32번).
+ */
+function looksLikeSplitId(text: string, groups: string[]): boolean {
+  if (groups.length > 3) return false
+  const first = text.indexOf(groups[0])
+  const last = text.lastIndexOf(groups[groups.length - 1])
+  // 첫 숫자에 글자가 붙어 있으면 이름 뒤의 번호다(`제1학년`은 예외).
+  const before = text.slice(0, first)
+  if (/\p{L}$/u.test(before) && !/(^|[^\p{L}])제$/u.test(before)) return false
+  const between = text.slice(first, last)
+  if (/\p{L}/u.test(between.replace(/학년|반|번/g, ''))) return false
+  if (groups.length === 3) return true
+  // 천 단위 쉼표(`10,203`)는 숫자 칸의 표시 형식이다. 뒤가 세 자리일 때만이다(`10203,5`는 아니다).
+  if (between === `${groups[0]},` && groups[1].length === 3) return true
+  return SPLIT_PAIRS.includes(`${groups[0].length},${groups[1].length}`)
+}
+
 /**
  * 학번 문자열을 학년·반·번호로 나눈다.
  *
@@ -30,7 +52,7 @@ export function isValidIdentityPart(v: unknown): boolean {
  * 예전에는 구분자를 지운 뒤 자릿수로만 나눠 `3-12-7`을 3학년 1반 27번으로 읽었다. 그 결과 다른 학생의 이름을 덮거나
  * 기록을 다른 학생 칸에 덮어썼다(2026-12-27 감사).
  *
- * 그 밖에는 숫자가 아닌 문자를 버리고 자릿수로 형식을 판단한다.
+ * 덩어리가 하나이거나 학번을 끊어 쓴 모양(`looksLikeSplitId`)이면 숫자만 이어 붙여 자릿수로 형식을 판단한다.
  *   4자리 ABCC  → 1학년 1반 01번
  *   5자리 ABBCC → 1학년 01반 01번
  *   6자리 ABBCCC→ 1학년 01반 001번
@@ -40,7 +62,9 @@ export function isValidIdentityPart(v: unknown): boolean {
  * isValidIdentityPart이 따로 판정한다.
  */
 export function parseStudentId(val: unknown): StudentIdParts | null {
-  const groups = String(val ?? '').match(/\d+/g) ?? []
+  const text = String(val ?? '')
+  const groups = text.match(/\d+/g) ?? []
+  if (groups.length > 1 && !looksLikeSplitId(text, groups)) return null
   if (groups.length === 3) {
     // 자릿수 규칙과 같은 상한(학년 1자리, 반 1~2자리, 번호 1~3자리)을 둔다. 없으면 학번 열에 섞인 날짜
     // (`2026-12-27`, `2026. 12. 27.`)가 2026학년 학생이 되고, 아주 긴 수는 Rust가 i64로 받지 못해 영문 오류가 뜬다.
