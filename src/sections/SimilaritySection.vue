@@ -276,7 +276,15 @@ const pager = computed(() => {
   const order = inGroups ? scopes.value.flatMap(s => s.items.map(it => it.gi)) : phrases.value.map((_, i) => i)
   const picked = inGroups ? selectedGroup : selectedPhrase
   const at = Math.max(order.indexOf(inGroups ? shownGroup.value : shownPhrase.value), 0)
-  return {at, total: order.length, go: step => { if (at + step >= 0 && at + step < order.length) picked.value = order[at + step] }}
+  const go = async step => {
+    if (at + step < 0 || at + step >= order.length) return
+    picked.value = order[at + step]
+    // 긴 항목의 아래쪽에서 키보드로 넘기면 짧은 항목이 화면 위로 벗어난다. 머리가 안 보일 때만 끌어온다.
+    await nextTick()
+    const panel = inGroups ? groupPanel.value : phrasePanel.value
+    if (panel?.getBoundingClientRect().bottom < 0) revealPanel()
+  }
+  return {at, total: order.length, go}
 })
 
 // ── 비슷한 구간끼리 같은 색 ──────────────────────────
@@ -806,5 +814,5 @@ onBeforeUnmount(() => sim.reset())
 .sim-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
 .sim-unit-card :deep(.ui-choice-body) { gap: 0.625rem; }
 .sim-unit-card :deep(.ui-choice-title) { font-size: 1.25rem; }
-.sim-pager-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.sim-pager-btn[aria-disabled="true"], .sim-pager-btn[aria-disabled="true"]:hover { opacity: 0.5; cursor: default; background-color: transparent; }
 </style>

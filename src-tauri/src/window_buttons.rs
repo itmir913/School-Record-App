@@ -31,13 +31,19 @@ pub fn center_window_buttons(
     }
 }
 
+/// 제목 줄을 앱이 그리는 창. 매뉴얼 창은 OS 제목 표시줄을 그대로 쓰므로 건드리지 않는다.
+#[cfg(target_os = "macos")]
+const APP_WINDOW: &str = "main";
+
 /// 창 크기가 바뀐 뒤 다시 놓는다.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     #[cfg(target_os = "macos")]
-    if matches!(
-        event,
-        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ThemeChanged(_)
-    ) {
+    if window.label() == APP_WINDOW
+        && matches!(
+            event,
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ThemeChanged(_)
+        )
+    {
         use tauri::Manager;
         let height = window.state::<BarHeight>().0.lock().ok().and_then(|h| *h);
         if let Some(height) = height {

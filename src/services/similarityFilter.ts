@@ -7,7 +7,8 @@ export interface Scored {
 
 /**
  * 유사도 기준이나 연속 일치 기준 중 하나를 넘는 그룹원만 남긴다. 남은 그룹원이 없으면 대표의 점수와
- * 관계없이 그룹을 없앤다 — 대표 혼자인 그룹은 비교할 것이 없다(2026-12-31 소유자 결정).
+ * 관계없이 그룹을 없앤다 — 대표 혼자인 그룹은 보이지 않는다(2026-12-31 소유자 결정).
+ * 그 대표와 비슷한 상대가 다른 그룹에 있을 수 있다는 것은 감안해야 한다.
  */
 export function filterGroups<M extends Scored, G extends {members: M[]}, S extends {groups: G[]}>(
     scopes: S[], threshold: number, runMin: number) {
