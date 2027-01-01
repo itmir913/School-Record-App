@@ -233,9 +233,15 @@ fn check_lines(weights: &str, table: &str, input: &str, output: &str, second: Op
     let started = Instant::now();
     let mut out = String::new();
     let mut first = None;
+    let mut kecco_s = 0.0;
     for line in std::fs::read_to_string(input)?.split_terminator('\n') {
         let pass = |s: &str| match &mut kecco {
-            Some((model, tok)) => second_pass(model, tok, s),
+            Some((model, tok)) => {
+                let t = Instant::now();
+                let r = second_pass(model, tok, s);
+                kecco_s += t.elapsed().as_secs_f64();
+                r
+            }
             None => Ok(s.to_owned()),
         };
         out.push_str(&decoder.correct_line(line, pass, |_| {
@@ -243,12 +249,18 @@ fn check_lines(weights: &str, table: &str, input: &str, output: &str, second: Op
         })?);
         out.push('\n');
     }
+    let read = |a: &std::sync::atomic::AtomicUsize| a.load(std::sync::atomic::Ordering::Relaxed);
+    println!("positions {} calls {} kecco_s {kecco_s:.2}", read(&neospike::POSITIONS), read(&neospike::CALLS));
     println!("first_result_s {:.2} total_s {:.2}", first.unwrap_or(0.0), started.elapsed().as_secs_f64());
     std::fs::write(output, out)?;
     Ok(())
 }
 
 fn main() -> Result<()> {
+    // 코어 수는 PC에 맞춰 자동으로 정한다(물리 코어). RAYON_NUM_THREADS는 시험용이다.
+    if std::env::var_os("RAYON_NUM_THREADS").is_none() {
+        rayon::ThreadPoolBuilder::new().num_threads(num_cpus::get_physical()).build_global()?;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["quantize", dir, out] => quantize(Path::new(dir), out),

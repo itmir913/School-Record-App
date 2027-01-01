@@ -6,7 +6,7 @@ use crate::constants::*;
 use crate::difflib::opcodes;
 use crate::neospike::NeoSpike;
 use crate::rules::{self, Edit, Kind, apply, overlap, span};
-use crate::scorer::{self, Local, STEP};
+use crate::scorer::{Prefix, STEP};
 use std::collections::{HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
@@ -22,6 +22,11 @@ const GATE: f64 = -2.0;
 const LOCAL_MIN: usize = 200;
 const LOCAL_MAX: usize = 768;
 const LOCAL_RIGHT: usize = 32;
+
+/// 속도 시험용: 환경 변수로 국소 채점의 범위를 바꾼다 (기본값은 원본 디코더)
+fn setting(name: &str, default: usize) -> usize {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
 const SPLIT_LIMIT: usize = 512;
 const SPLIT_PUNCT: &str = ",.?!";
 
@@ -79,13 +84,15 @@ fn local_gain(bo: &[u8], po: &[f32], pc: &[f32], pre: usize, eo: usize, d: isize
 
 /// 조각 하나의 채점 캐시
 #[derive(Default)]
-struct Cache {
+struct Cache<'a> {
+    /// 원문 → 읽어 둔 앞부분
+    prefixes: HashMap<String, Prefix<'a>>,
     /// 줄 → 바이트별 비트
     pb: HashMap<String, Vec<f32>>,
     lp: HashMap<String, Vec<f32>>,
 }
 
-impl Cache {
+impl Cache<'_> {
     fn sum(&self, row: &str) -> f64 {
         f64::from(self.pb[row].iter().sum::<f32>())
     }
@@ -172,14 +179,18 @@ impl Decoder {
     }
 
     /// 아직 채점하지 않은 줄을 채점한다
-    fn ensure(&self, cache: &mut Cache, rows: &[String]) {
+    fn ensure<'a>(&'a self, cache: &mut Cache<'a>, base: &str, rows: &[String]) {
         let mut seen = HashSet::new();
         let new: Vec<&str> = rows
             .iter()
             .map(String::as_str)
             .filter(|r| !cache.pb.contains_key(*r) && seen.insert(*r))
             .collect();
-        for (row, bits) in new.iter().zip(scorer::score(&self.model, &new)) {
+        if new.is_empty() {
+            return;
+        }
+        let prefix = cache.prefixes.entry(base.to_owned()).or_insert_with(|| Prefix::new(&self.model, base));
+        for (row, bits) in new.iter().zip(prefix.score(&new)) {
             cache.pb.insert((*row).to_owned(), bits);
         }
     }
@@ -193,9 +204,9 @@ impl Decoder {
     }
 
     /// 편집 단위 빔. pending 자모 후보는 첫 채점에 얹는다. 남은(채점 못 한) 자모 후보를 돌려준다.
-    fn beam(
-        &self,
-        cache: &mut Cache,
+    fn beam<'a>(
+        &'a self,
+        cache: &mut Cache<'a>,
         s: &str,
         picks: &mut Vec<Pick>,
         bits: &mut Vec<f64>,
@@ -226,7 +237,7 @@ impl Decoder {
                     .map(|h| applied(s, &h.iter().map(|&j| picks[j].edit.clone()).collect::<Vec<_>>()))
                     .collect();
                 rows.extend(pending.iter().map(|p| one(s, &p.edit)));
-                self.ensure(cache, &rows);
+                self.ensure(cache, s, &rows);
                 if !pending.is_empty() {
                     let base = picks.len();
                     bits.extend(rows[new.len()..].iter().map(|r| cache.sum(r)));
@@ -251,7 +262,7 @@ impl Decoder {
     }
 
     /// 짧은 문장 pass. None이면 후보가 없었다.
-    fn stage(&self, cache: &mut Cache, s: &str, pass: usize, region: Option<(usize, usize)>) -> Option<Vec<Pick>> {
+    fn stage<'a>(&'a self, cache: &mut Cache<'a>, s: &str, pass: usize, region: Option<(usize, usize)>) -> Option<Vec<Pick>> {
         let mut picks = self.picks(s, pass, region);
         let c = chars(s);
         let mut rows = vec![s.to_owned()];
@@ -262,9 +273,9 @@ impl Decoder {
             early = rules::jamo_edits(s, "", &edits_of(&picks), &cache.lp[s]);
             rows.extend(early.iter().map(|e| one(s, e)));
         }
-        self.ensure(cache, &rows);
+        self.ensure(cache, s, &rows);
         if !known {
-            cache.lp.insert(s.to_owned(), scorer::log_probs(&self.model, s));
+            cache.lp.insert(s.to_owned(), cache.prefixes[s].log_probs.clone());
         }
         let mut bits: Vec<f64> = rows.iter().map(|r| cache.sum(r)).collect();
         picks.extend(early.into_iter().map(Pick::jamo));
@@ -275,7 +286,7 @@ impl Decoder {
         };
         if !late.is_empty() && picks.is_empty() {
             let rows: Vec<String> = late.iter().map(|p| one(s, &p.edit)).collect();
-            self.ensure(cache, &rows);
+            self.ensure(cache, s, &rows);
             bits.extend(rows.iter().map(|r| cache.sum(r)));
             picks.append(&mut late);
         }
@@ -306,7 +317,7 @@ impl Decoder {
         if had_late && !left.is_empty() {
             // 빔 채점이 없었다 → 따로 채점하고 다시 돈다
             let rows: Vec<String> = left.iter().map(|p| one(s, &p.edit)).collect();
-            self.ensure(cache, &rows);
+            self.ensure(cache, s, &rows);
             bits.extend(rows.iter().map(|r| cache.sum(r)));
             picks.extend(left);
             let keep = self.keep(&picks, &bits, &drop);
@@ -323,8 +334,9 @@ impl Decoder {
         if picks.is_empty() {
             return Vec::new();
         }
+        let right = setting("NEO_LOCAL_RIGHT", LOCAL_RIGHT);
         let c = chars(s);
-        let local = Local::new(&self.model, s);
+        let local = Prefix::new(&self.model, s);
         let ids = local.ids();
         let last = ids.len() - 1;
         // 글자 위치 → ids 위치
@@ -334,7 +346,7 @@ impl Decoder {
         }
         let replacement: Vec<&[u8]> = picks.iter().map(|p| p.edit.text.as_bytes()).collect();
         let start: Vec<usize> = picks.iter().map(|p| (pos[p.edit.start] - 1) / STEP * STEP).collect();
-        let reach: Vec<usize> = picks.iter().map(|p| last.min(pos[p.edit.end] + LOCAL_RIGHT)).collect();
+        let reach: Vec<usize> = picks.iter().map(|p| last.min(pos[p.edit.end] + right)).collect();
         let row = |b: usize, end: usize, js: &[usize]| {
             let mut cid = ids.to_vec();
             let mut shift = 0isize;
@@ -356,7 +368,7 @@ impl Decoder {
         keys.dedup();
         let mut rows: Vec<_> = keys.iter().map(|&(b, e)| row(b, e, &[])).collect();
         rows.extend((0..picks.len()).map(|k| row(start[k], reach[k], &[k])));
-        let got = local.bits(&rows);
+        let got = local.windows(&rows);
         let base: HashMap<(usize, usize), &Vec<f32>> = keys.iter().copied().zip(&got).collect();
         let net: Vec<f64> = (0..picks.len())
             .map(|k| total(base[&(start[k], reach[k])]) - total(&got[keys.len() + k]) - picks[k].penalty)
@@ -399,7 +411,7 @@ impl Decoder {
                         continue;
                     }
                     let near: Vec<usize> =
-                        h.iter().copied().filter(|&j| pos[picks[j].edit.end] + LOCAL_RIGHT > pos[picks[k].edit.start]).collect();
+                        h.iter().copied().filter(|&j| pos[picks[j].edit.end] + right > pos[picks[k].edit.start]).collect();
                     let b = near.iter().map(|&j| start[j]).fold(start[k], usize::min);
                     todo.push((ci, h.clone(), *cost, k, b, reach[k], near));
                 }
@@ -416,7 +428,7 @@ impl Decoder {
                 }
             }
             let rows: Vec<_> = need.iter().map(|(b, e, js)| row(*b, *e, js)).collect();
-            let sums: Vec<f64> = local.bits(&rows).iter().map(|v| total(v)).collect();
+            let sums: Vec<f64> = local.windows(&rows).iter().map(|v| total(v)).collect();
             for (ci, h, cost, k, b, end, near) in todo {
                 let with: Vec<usize> = near.iter().copied().chain([k]).collect();
                 let delta = sums[index[&(b, end, with)]] - sums[index[&(b, end, near)]];
@@ -438,7 +450,7 @@ impl Decoder {
         let mut pass = 0;
         let mut passes: Passes = Vec::new();
         for p in 0..PASSES {
-            let long = LOCAL_MIN < s.len() && s.len() < LOCAL_MAX;
+            let long = setting("NEO_LOCAL_MIN", LOCAL_MIN) < s.len() && s.len() < LOCAL_MAX;
             let chosen = if long { Some(self.local(&s, pass, region)) } else { self.stage(&mut cache, &s, pass, region) };
             let Some(chosen) = chosen else { break };
             let out = applied(&s, &edits_of(&chosen));
@@ -452,9 +464,9 @@ impl Decoder {
             passes.push((s, chosen));
             s = out;
             // 다음 pass는, 이번에 채점해 둔 줄이면 원문 확률을 처음부터 안다
-            let next_long = LOCAL_MIN < s.len() && s.len() < LOCAL_MAX;
+            let next_long = setting("NEO_LOCAL_MIN", LOCAL_MIN) < s.len() && s.len() < LOCAL_MAX;
             if p + 1 < PASSES && !next_long && !long && cache.pb.contains_key(&s) && !cache.lp.contains_key(&s) {
-                let lp = scorer::log_probs(&self.model, &s);
+                let lp = Prefix::new(&self.model, &s).log_probs;
                 cache.lp.insert(s.clone(), lp);
             }
         }
@@ -527,7 +539,7 @@ impl Decoder {
     }
 
     /// 띄우기가 놀라움이 큰 자리인가
-    fn surprising_split(&self, cache: &Cache, s: &str, picks: &[Pick], k: usize) -> bool {
+    fn surprising_split(&self, cache: &Cache<'_>, s: &str, picks: &[Pick], k: usize) -> bool {
         let out = chars(&applied(s, &edits_of(picks)));
         let e = &picks[k].edit;
         let shift: isize = picks
@@ -549,7 +561,7 @@ impl Decoder {
         let bits = match cache.pb.get(&joined) {
             Some(b) => b,
             None => {
-                computed = scorer::score(&self.model, &[&joined]).remove(0);
+                computed = Prefix::new(&self.model, s).score(&[&joined]).remove(0);
                 &computed
             }
         };
@@ -564,7 +576,7 @@ impl Decoder {
         round(nll[q]) >= M1B_SP && round(left.iter().sum::<f64>() / left.len().max(1) as f64) >= M1B_AVG_L
     }
 
-    fn revert(&self, cache: &mut Cache, source: &str, out: &str, mut passes: Passes) -> String {
+    fn revert(&self, cache: &mut Cache<'_>, source: &str, out: &str, mut passes: Passes) -> String {
         let mut pairs = self.b_pairs.clone();
         for layer in 0..3 {
             let mut added = HashSet::new();
