@@ -38,7 +38,7 @@ jobs:
         # `universal-apple-darwin`이 들어가고, Windows는 타깃을 주지 않으므로 들어가지 않는다.
         include:
           - platform: "macos-latest"
-            build_args: "--target universal-apple-darwin --bundles dmg"
+            build_args: "--target universal-apple-darwin --bundles app,dmg"
             rust_target: "aarch64-apple-darwin,x86_64-apple-darwin"
             bundle_path: "src-tauri/target/universal-apple-darwin/release/bundle/dmg"
             artifact_name: "macos"
@@ -77,8 +77,8 @@ jobs:
         # audit은 Dependabot이 맡으므로 릴리스 결과와 묶지 않는다.
         run: npm ci --no-audit
 
-      # **업데이터 서명(#80).** Windows는 `tauri.windows.conf.json`의 createUpdaterArtifacts 때문에
-      # 설치 파일 옆에 `.sig`를 만들고, 키가 없으면 빌드가 실패한다. 키를 잃으면 이미 설치된
+      # **업데이터 서명(#80).** `tauri.windows.conf.json`·`tauri.macos.conf.json`의 createUpdaterArtifacts
+      # 때문에 업데이트 파일 옆에 `.sig`를 만들고(두 OS가 같은 키), 키가 없으면 빌드가 실패한다. 키를 잃으면 이미 설치된
       # 앱에 업데이트를 보낼 수 없다 — 시크릿과 별도로 소유자가 보관한다.
       # 키는 비밀번호 없이 만들었다(소유자 결정). 비밀번호를 걸면 TAURI_SIGNING_PRIVATE_KEY_PASSWORD도 넘길 것.
       - name: build
@@ -123,6 +123,18 @@ jobs:
           mkdir updater
           cp "$SRC" "updater/school-record-app-${VERSION}-windows-x64-setup.exe"
           cp "$SRC.sig" "updater/school-record-app-${VERSION}-windows-x64-setup.exe.sig"
+
+      # macOS 업데이터는 `.app`을 묶은 `.app.tar.gz`와 그 서명을 받는다. dmg는 처음 설치용이다.
+      - name: stage updater files (macOS only)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          DIR="src-tauri/target/universal-apple-darwin/release/bundle/macos"
+          SRC=$(ls "$DIR"/*.app.tar.gz | head -1)
+          mkdir updater
+          cp "$SRC" "updater/school-record-app-${VERSION}-macos-universal.app.tar.gz"
+          cp "$SRC.sig" "updater/school-record-app-${VERSION}-macos-universal.app.tar.gz.sig"
 
       - name: rename portable artifact (Windows only)
         if: matrix.platform == 'windows-latest'
@@ -173,6 +185,14 @@ jobs:
           retention-days: 7
           name: windows-x64-portable
           path: school-record-app-${{ steps.version.outputs.VERSION }}-windows-x64-portable.zip
+
+      - name: upload updater artifact (macOS only)
+        if: matrix.platform == 'macos-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: macos-updater
+          path: updater/
 
       - name: upload updater artifact (Windows only)
         if: matrix.platform == 'windows-latest'

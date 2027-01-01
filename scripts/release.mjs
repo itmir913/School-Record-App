@@ -99,7 +99,7 @@ for (const exe of [setup, portable]) {
 rmSync(join(out, portable))
 
 try {
-  writeLatestJson(version, REPO, out)
+  writeLatestJson(version, REPO, out, {macos: false})
 } catch (e) {
   fail(e.message)
 }

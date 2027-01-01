@@ -6,8 +6,8 @@
 //   만들었다(소유자 결정).
 // - `--key`가 없으면 환경변수 TAURI_SIGNING_PRIVATE_KEY를 그대로 쓴다. GitHub 워크플로는
 //   시크릿을 이 환경변수로 넣는다(build.yml).
-// - 둘 다 없으면 Windows 번들 빌드는 서명 파일(.sig)을 못 만들어 tauri가 실패한다
-//   (tauri.windows.conf.json의 createUpdaterArtifacts). 그 전에 여기서 할 일을 알려 주고 멈춘다.
+// - 둘 다 없으면 Windows·macOS 번들 빌드는 서명 파일(.sig)을 못 만들어 tauri가 실패한다
+//   (tauri.windows.conf.json·tauri.macos.conf.json의 createUpdaterArtifacts). 그 전에 여기서 할 일을 알려 주고 멈춘다.
 //   `--no-bundle`(포터블)은 서명이 필요 없어 그대로 통과한다.
 //
 // 나머지 인자는 손대지 않고 tauri build에 넘긴다.
@@ -40,9 +40,9 @@ if (env.TAURI_SIGNING_PRIVATE_KEY && env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD === 
 }
 
 const bundles = !args.includes('--no-bundle')
-if (process.platform === 'win32' && bundles && !env.TAURI_SIGNING_PRIVATE_KEY) {
+if ((process.platform === 'win32' || process.platform === 'darwin') && bundles && !env.TAURI_SIGNING_PRIVATE_KEY) {
   console.error(
-    '업데이터 서명 키가 없습니다. Windows 설치 파일은 서명해야 만들 수 있습니다.\n' +
+    '업데이터 서명 키가 없습니다. 설치 파일은 서명해야 만들 수 있습니다.\n' +
     '  npm run build -- --key <개인키 파일>\n' +
     '서명 없이 실행 파일만 필요하면: npm run build -- --no-bundle',
   )
