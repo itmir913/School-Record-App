@@ -2,7 +2,10 @@
 
 python -I line_parity.py <spikes/spellcheck> <작업 폴더>
 """
-import json, pathlib, subprocess, sys, time
+import json, os, pathlib, subprocess, sys, time
+
+# 원본 디코더와 같은 설정으로 비교한다
+os.environ.update(NEO_LOCAL_MIN="200", NEO_LOCAL_RIGHT="32")
 
 spike, work = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
 sys.path.insert(0, str(spike / "local"))

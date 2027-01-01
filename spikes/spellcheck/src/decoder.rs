@@ -19,11 +19,11 @@ const MAX_EDITS: usize = 12;
 const PASSES: usize = 2;
 const EOMI_PEN: f64 = 6.0;
 const GATE: f64 = -2.0;
-const LOCAL_MIN: usize = 200;
+const LOCAL_MIN: usize = 0;
 const LOCAL_MAX: usize = 768;
-const LOCAL_RIGHT: usize = 32;
+const LOCAL_RIGHT: usize = 16;
 
-/// 속도 시험용: 환경 변수로 국소 채점의 범위를 바꾼다 (기본값은 원본 디코더)
+/// 속도 시험용: 환경 변수로 국소 채점의 범위를 바꾼다 (원본 디코더는 NEO_LOCAL_MIN=200 NEO_LOCAL_RIGHT=32. 기본값은 모든 길이에서 편집 주변만 계산한다)
 fn setting(name: &str, default: usize) -> usize {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
@@ -963,7 +963,8 @@ fn split_sentences(core: &str) -> Vec<String> {
         while window < n && bytes(lo, window + 1) <= SPLIT_LIMIT {
             window += 1;
         }
-        let mut cut = cuts(&s, lo, window).last().copied();
+        // 문장 부호가 있으면 문장마다 자른다(결과를 문장 단위로 먼저 보여 주기 위해)
+        let mut cut = cuts(&s, lo, window).first().copied();
         if cut.is_none() {
             let limit = (window + 1).min(n);
             let mut a = lo;

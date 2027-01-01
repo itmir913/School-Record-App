@@ -8,6 +8,7 @@ mod constants;
 mod decoder;
 mod difflib;
 mod scorer;
+mod t5q;
 mod rules;
 mod neospike;
 
@@ -16,7 +17,7 @@ use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
 use candle_core::{DType, Device, Tensor};
 use rayon::prelude::*;
 use candle_nn::VarBuilder;
-use candle_transformers::models::{quantized_t5, t5};
+use candle_transformers::models::{t5};
 use std::path::Path;
 use std::time::Instant;
 use tokenizers::Tokenizer;
@@ -61,7 +62,8 @@ fn second_piece(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
         let head = second_piece(model, tok, &s[..at])?;
         return Ok(head + " " + &second_piece(model, tok, &s[at + 1..])?);
     }
-    let ids = model.generate(enc.get_ids(), &Device::Cpu)?;
+    let source = tok.encode(s, false).map_err(anyhow::Error::msg)?;
+    let ids = model.generate_drafting(enc.get_ids(), source.get_ids(), &Device::Cpu)?;
     if ids.len() + 1 >= MAX_LEN {
         eprintln!("warning: kecco output truncated, skipped one sentence");
         return Ok(s.to_owned());
@@ -71,7 +73,7 @@ fn second_piece(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
 
 enum Model {
     Full(t5::T5ForConditionalGeneration),
-    Quant(quantized_t5::T5ForConditionalGeneration),
+    Quant(t5q::T5ForConditionalGeneration),
 }
 
 impl Model {
@@ -81,9 +83,9 @@ impl Model {
         // 설정을 믿으면 candle이 임베딩을 출력층으로 써서 출력이 전부 망가진다.
         cfg["tie_word_embeddings"] = false.into();
         if weights.ends_with(".gguf") {
-            let cfg: quantized_t5::Config = serde_json::from_value(cfg)?;
+            let cfg: t5q::Config = serde_json::from_value(cfg)?;
             let vb = candle_transformers::quantized_var_builder::VarBuilder::from_gguf(weights, dev)?;
-            Ok(Self::Quant(quantized_t5::T5ForConditionalGeneration::load(vb, &cfg)?))
+            Ok(Self::Quant(t5q::T5ForConditionalGeneration::load(vb, &cfg)?))
         } else {
             let cfg: t5::Config = serde_json::from_value(cfg)?;
             let data = std::fs::read(weights)?;
@@ -120,6 +122,56 @@ impl Model {
         }
         Ok(out.split_off(1))
     }
+
+    /// generate와 같은 탐욕 생성. 교정문은 원문과 거의 같으므로 원문의 다음 토큰들을 초안으로 한 번에
+    /// 검증한다(prompt lookup). 초안이 맞는 만큼 받아들이고, 결과는 하나씩 만든 것과 같다.
+    fn generate_drafting(&mut self, input: &[u32], source: &[u32], dev: &Device) -> Result<Vec<u32>> {
+        let Self::Quant(m) = self else { return self.generate(input, dev) };
+        let input = Tensor::new(input, dev)?.unsqueeze(0)?;
+        m.clear_kv_cache();
+        let encoded = m.encode(&input)?;
+        // 디코더 시작 토큰. 캐시에는 out의 마지막을 뺀 만큼이 들어 있다.
+        let mut out = vec![0u32];
+        while out.len() < MAX_LEN {
+            let mut feed = vec![out[out.len() - 1]];
+            feed.extend(draft(&out[1..], source));
+            let tokens = Tensor::new(feed.as_slice(), dev)?.unsqueeze(0)?;
+            let next: Vec<u32> = m.decode_all(&tokens, &encoded)?.argmax(1)?.to_vec1()?;
+            let mut done = false;
+            for (i, &token) in next.iter().enumerate() {
+                if token == 1 || out.len() >= MAX_LEN {
+                    done = true;
+                    break;
+                }
+                out.push(token);
+                if feed.get(i + 1) != Some(&token) {
+                    break;
+                }
+            }
+            if done {
+                break;
+            }
+            m.truncate(out.len() - 1)?;
+        }
+        Ok(out.split_off(1))
+    }
+}
+
+/// 초안 길이
+const DRAFT: usize = 10;
+
+/// 지금까지의 출력 끝과 같은 곳을 원문에서 찾아 그 다음 토큰들을 돌려준다
+fn draft(output: &[u32], source: &[u32]) -> Vec<u32> {
+    let at = if output.is_empty() {
+        Some(0)
+    } else {
+        [3, 2, 1].iter().filter(|&&n| n <= output.len() && n <= source.len()).find_map(|&n| {
+            let tail = &output[output.len() - n..];
+            // 같은 조각이 여럿이면 지금 위치에 가까운 곳
+            (n..=source.len()).filter(|&e| &source[e - n..e] == tail).min_by_key(|e| e.abs_diff(output.len()))
+        })
+    };
+    at.map_or_else(Vec::new, |a| source[a..source.len().min(a + DRAFT)].to_vec())
 }
 
 /// 2차원 가중치를 Q8_0으로, 나머지는 F32로 GGUF에 쓴다.

@@ -1299,6 +1299,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokenizers 0.22.2",
+ "tracing",
  "unicode-normalization",
 ]
 
