@@ -46,7 +46,7 @@ fn test_new_project_clears_crypto_state() {
     let dir = unique_temp_dir("new_project");
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("new.db");
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto = crypto_state_with_key();
     let cache = cache_with_plaintext();
@@ -72,7 +72,7 @@ fn test_new_project_then_open_does_not_show_modal() {
     let dir = unique_temp_dir("new_then_open");
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("new.db");
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto = crypto_state_with_key();
     let cache = cache_with_plaintext();
@@ -96,7 +96,7 @@ fn test_open_project_clears_crypto_state() {
     let path = dir.join("existing.db");
     drop(crate::db::create_new(&path).unwrap());
 
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto = crypto_state_with_key();
     let cache = cache_with_plaintext();
@@ -123,7 +123,7 @@ fn test_open_project_clears_crypto_state() {
 
 fn open_states() -> (DbState, DbPathState, CryptoStateHandle, ReplaceCacheState) {
     (
-        DbState(std::sync::Mutex::new(None)),
+        DbState::new(None),
         DbPathState(std::sync::Mutex::new(None)),
         std::sync::Mutex::new(CryptoState::empty()),
         std::sync::Mutex::new(ReplaceCache { ruleset_version: 0, entries: HashMap::new() }),
@@ -354,7 +354,7 @@ fn test_open_project_key_clear_failure_closes_previous_file_and_leaves_no_key() 
     drop(crate::db::create_new(&first).unwrap());
     drop(crate::db::create_new(&second).unwrap());
 
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto = crypto_state_with_key();
     let cache = cache_with_plaintext();
@@ -381,7 +381,7 @@ fn test_new_project_key_clear_failure_removes_the_new_file() {
     let dir = unique_temp_dir("new_clear_fails");
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("new.db");
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto = crypto_state_with_key();
     let cache = cache_with_plaintext();

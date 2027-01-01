@@ -46,10 +46,14 @@ pub(crate) fn close_current(
         errors.push(e);
     }
 
-    let closed = match state.0.lock() {
+    let closed = match state.0.lock_for_close() {
         Ok(mut guard) => match guard.take() {
             None => true,
-            Some(conn) => match conn.close() {
+            // `close()`는 남은 되돌리기를 하지 않는다. 닫기 전에 마지막으로 시도하고, 실패해도 닫는다.
+            Some(conn) => match {
+                let _ = crate::db::release_journal(&conn);
+                conn.close()
+            } {
                 Ok(()) => true,
                 Err((conn, e)) => {
                     *guard = Some(conn);
@@ -116,7 +120,9 @@ pub(crate) fn new_project_impl(
     };
 
     let conn = crate::db::create_new(p).map_err(|e| cleanup(e.to_string()))?;
-    if let Err(e) = set_config_impl(&conn, "app_version", current_version) {
+    if let Err(e) = crate::db::release_journal(&conn)
+        .and_then(|()| set_config_impl(&conn, "app_version", current_version))
+    {
         // 연결을 먼저 닫아야 Windows에서 파일을 지울 수 있다.
         drop(conn);
         return Err(cleanup(e));

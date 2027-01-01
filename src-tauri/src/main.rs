@@ -43,7 +43,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(DbState(Mutex::new(None)))
+        .manage(DbState::new(None))
         .manage(DbPathState(Mutex::new(None)))
         .manage(Mutex::new(ReplaceCache {
             ruleset_version: 0,

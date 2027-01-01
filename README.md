@@ -131,6 +131,8 @@ npm run release
 `ci`가 잇는 조각(`test:rust`, `test:ts`)을 잡으로 나눠 부를 뿐, 검사의 정의는 `ci` 하나다.
 어느 한 곳에 개별 명령을 따로 적으면 그 순간 로컬과 CI가 갈라진다.
 
+자동 CI(push·PR)는 macOS 러너를 건너뛴다. 머지 전에 맥에서 `npm run ci`를 돌리거나, CI를 손으로 실행하며 `macos`를 켠다. 릴리스 경로는 macOS까지 검사한다.
+
 빌드 옵션은 `build`에 그대로 넘긴다. 배포 워크플로우도 이 방식을 쓴다. Windows 설치 파일은 업데이터 서명 키가 있어야 구워지므로 `--key <개인키 파일>`을 함께 넘긴다(워크플로는 시크릿 `TAURI_SIGNING_PRIVATE_KEY`). 포터블(`--no-bundle`)은 키가 필요 없다.
 
 ```bash

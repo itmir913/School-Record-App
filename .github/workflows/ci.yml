@@ -7,20 +7,50 @@ on:
     # 태그 push에는 반응하지 않는다.
     branches:
       - '**'
+  # 손 실행. 러너를 고른다. 자동 실행(push·PR)은 macOS를 건너뛴다.
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Windows 러너로 Rust 검사"
+        type: boolean
+        default: true
+      macos:
+        description: "macOS 러너로 Rust 검사"
+        type: boolean
+        default: false
 
 # 같은 브랜치에 연속으로 push하면 진행 중이던 이전 실행을 취소한다.
 # PR 이벤트에서 github.ref는 refs/pull/N/merge가 되므로,
 # 같은 PR의 연속 push를 묶으려면 head_ref(원본 브랜치명)를 먼저 본다.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}-${{ inputs.windows }}-${{ inputs.macos }}
   cancel-in-progress: true
 
 jobs:
+  # 손 실행에서 둘 다 끄면 아무것도 돌리지 않고 실패한다.
+  runners:
+    name: Runners
+    runs-on: ubuntu-22.04
+    permissions: {}
+    steps:
+      - name: require at least one of Windows or macOS
+        if: github.event_name == 'workflow_dispatch' && !inputs.windows && !inputs.macos
+        run: |
+          echo "::error::Windows와 macOS를 모두 껐습니다. 하나 이상 켜고 다시 실행하세요."
+          exit 1
+
   # **관문의 정의는 `gate.yml` 하나다.** 여기에 단계를 풀어 쓰지 마라 — 그러면
   # `publish.yml`과 갈리고, 갈리면 **릴리스가 CI보다 관대해진다.** 이 저장소는 그
   # 끝에 있었다(`publish.yml`이 검사를 하나도 돌리지 않았다).
+  # **macOS는 자동 실행에서 뺀다**(2027-01-01, 호스티드 맥 러너가 대기에서 계속 실패).
+  # 맥 검사는 머지 전에 맥에서 `npm run ci`로 한다. 릴리스 경로(`build.yml`)는 값을 넘기지
+  # 않으므로 `gate.yml`의 기본값대로 맥까지 돈다.
   gate:
     name: Gate
+    needs: runners
+    with:
+      windows: ${{ github.event_name != 'workflow_dispatch' || inputs.windows }}
+      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
     permissions:
       contents: read
     uses: ./.github/workflows/gate.yml

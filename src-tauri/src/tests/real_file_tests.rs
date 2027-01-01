@@ -80,7 +80,7 @@ fn count(conn: &Connection, table: &str) -> Result<i64, String> {
 
 fn fresh_states() -> (DbState, DbPathState, CryptoStateHandle, ReplaceCacheState) {
     (
-        DbState(std::sync::Mutex::new(None)),
+        DbState::new(None),
         DbPathState(std::sync::Mutex::new(None)),
         std::sync::Mutex::new(CryptoState::empty()),
         std::sync::Mutex::new(ReplaceCache {

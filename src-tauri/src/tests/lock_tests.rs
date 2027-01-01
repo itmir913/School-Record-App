@@ -31,7 +31,7 @@ struct Window {
 
 fn window() -> Window {
     Window {
-        db: DbState(Mutex::new(None)),
+        db: DbState::new(None),
         path: DbPathState(Mutex::new(None)),
         crypto: Mutex::new(CryptoState::empty()),
         cache: Mutex::new(ReplaceCache { ruleset_version: 0, entries: HashMap::new() }),
@@ -349,11 +349,16 @@ fn plain_conn(p: &Path) -> Connection {
     c
 }
 
-fn plain_window(p: &Path) -> Window {
+/// 잠금을 흉내 내지 않는 창. 연결을 `DbState`에 넣지 않고 직접 든다 — `DbState::lock()`은 macOS에서
+/// 연결을 독점으로 되돌리기 때문이다. 앱의 연결은 `open_existing`·`create_new`만 만들고 둘 다 독점이다.
+fn plain_window(p: &Path) -> (Window, Connection) {
     let w = window();
-    *w.db.0.lock().unwrap() = Some(plain_conn(p));
     *w.path.0.lock().unwrap() = Some(p.to_path_buf());
-    w
+    (w, plain_conn(p))
+}
+
+fn on<T>(conn: &mut Connection, f: impl FnOnce(&mut Connection) -> T) -> T {
+    f(conn)
 }
 
 #[test]
@@ -361,31 +366,31 @@ fn 다른_곳에서_비밀번호가_바뀌면_옛_키를_내주지_않는다() {
     let dir = temp_dir("salt");
     let p = dir.join("a.db");
     drop(crate::db::create_new(&p).unwrap());
-    let a = plain_window(&p);
-    let (act, stu) = with_conn(&a, |c| (super::insert_activity(c, "발표"), super::insert_student(c, 1, 1, 1, "홍길동")));
+    let (a, mut ac) = plain_window(&p);
+    let (act, stu) = on(&mut ac, |c| (super::insert_activity(c, "발표"), super::insert_student(c, 1, 1, 1, "홍길동")));
 
     // 켜기 → 저장
-    with_conn(&a, |c| {
+    on(&mut ac, |c| {
         enable_encryption_impl(c, &a.crypto, &a.path, "pass1").unwrap();
         let key = resolve_data_key(c, &a.crypto).expect("켠 직후 저장은 된다");
         upsert_record_impl(c, act, stu, "내용", key).unwrap();
     });
 
     // B가 같은 비밀번호로 잠금 해제 → 저장할 수 있다
-    let b = plain_window(&p);
-    with_conn(&b, |c| {
+    let (b, mut bc) = plain_window(&p);
+    on(&mut bc, |c| {
         unlock_encryption_impl(c, &b.crypto, "pass1").unwrap();
         assert!(resolve_data_key(c, &b.crypto).unwrap().is_some());
     });
 
     // A가 비밀번호를 바꾼다 → A는 계속 저장할 수 있다
-    with_conn(&a, |c| {
+    on(&mut ac, |c| {
         change_encryption_password_impl(c, &a.crypto, &a.path, "pass1", "pass2").unwrap();
         assert!(resolve_data_key(c, &a.crypto).unwrap().is_some());
     });
 
     // B의 옛 키는 두 입구 모두에서 거부된다
-    with_conn(&b, |c| {
+    on(&mut bc, |c| {
         let e1 = resolve_data_key(c, &b.crypto).unwrap_err();
         let e2 = resolve_data_key_unchecked(c, &b.crypto).unwrap_err();
         assert!(e1.contains("비밀번호가 바뀌었습니다"), "{e1}");
@@ -393,17 +398,17 @@ fn 다른_곳에서_비밀번호가_바뀌면_옛_키를_내주지_않는다() {
     });
 
     // 새 비밀번호로 다시 풀면 된다
-    with_conn(&b, |c| {
+    on(&mut bc, |c| {
         unlock_encryption_impl(c, &b.crypto, "pass2").unwrap();
         assert!(resolve_data_key(c, &b.crypto).unwrap().is_some());
     });
 
     // A가 암호화를 끄면 B는 키 없이(평문으로) 쓴다 — 옛 키를 쓰지 않는다
-    with_conn(&a, |c| disable_encryption_impl(c, &a.crypto, &a.path).unwrap());
-    with_conn(&b, |c| assert_eq!(resolve_data_key(c, &b.crypto).unwrap(), None));
+    on(&mut ac, |c| disable_encryption_impl(c, &a.crypto, &a.path).unwrap());
+    on(&mut bc, |c| assert_eq!(resolve_data_key(c, &b.crypto).unwrap(), None));
 
-    drop(a);
-    drop(b);
+    drop(ac);
+    drop(bc);
     std::fs::remove_dir_all(&dir).ok();
 }
 

@@ -75,7 +75,7 @@ fn new_project_기존_파일이_있으면_실패하고_내용이_그대로다() 
     let path = dir.join("기존.db");
     write_existing(&path);
 
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto: CryptoStateHandle = Mutex::new(CryptoState::empty());
     let cache: ReplaceCacheState = Mutex::new(ReplaceCache { ruleset_version: 0, entries: HashMap::new() });
@@ -191,7 +191,7 @@ fn new_project_실패하면_이전_파일은_닫히고_기존_파일은_그대�
     let path = dir.join("기존2.db");
     write_existing(&path);
 
-    let db = DbState(Mutex::new(None));
+    let db = DbState::new(None);
     let db_path = DbPathState(Mutex::new(None));
     let crypto: CryptoStateHandle = Mutex::new(CryptoState::empty());
     let cache: ReplaceCacheState = Mutex::new(ReplaceCache { ruleset_version: 7, entries: HashMap::new() });

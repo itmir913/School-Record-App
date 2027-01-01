@@ -496,12 +496,16 @@ fn apply_new_key(
 /// VACUUM은 DB를 새로 써서 그 잔재를 없앤다. 트랜잭션 안에서는 실행할 수 없으므로
 /// 반드시 커밋 이후에 호출한다.
 pub(crate) fn purge_free_pages(conn: &Connection, what: &str) -> Result<(), String> {
-    conn.execute_batch("VACUUM").map_err(|e| {
+    crate::db::release_journal(conn)?;
+    let vacuumed = conn.execute_batch("VACUUM").map_err(|e| {
         format!(
             "{what}는 완료했지만 이전 데이터 정리(VACUUM)에 실패했습니다. \
              디스크 여유 공간을 확인해주세요. ({e})"
         )
-    })
+    });
+    let released = crate::db::release_journal(conn);
+    // 둘 다 실패하면 VACUUM의 안내를 남긴다.
+    vacuumed.and(released)
 }
 
 /// 데이터 변경과 정리 표시를 **한 커밋으로 묶는다.**

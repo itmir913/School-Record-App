@@ -735,7 +735,7 @@ fn test_backup_taken_after_migration_has_no_plaintext_memo() {
     let crypto = crypto_state(None);
     crate::commands::crypto::unlock_encryption_impl(&conn, &crypto, "password").unwrap();
 
-    let db_state = DbState(Mutex::new(Some(conn)));
+    let db_state = DbState::new(Some(conn));
     {
         let mut guard = db_state.0.lock().unwrap();
         migrate_schema_impl(guard.as_mut().unwrap(), &crypto).unwrap();
@@ -786,7 +786,7 @@ fn test_backup_is_refused_before_migration() {
     let (path_state, dir) = setup_temp_db_path_state();
     let (conn, _) = file_v1_encrypted(&dir, &path_state, "평문마커");
 
-    let db_state = DbState(Mutex::new(Some(conn)));
+    let db_state = DbState::new(Some(conn));
     let err = backup_project_impl(&db_state, &path_state).unwrap_err();
     assert!(err.contains("파일 형식 업데이트가 끝나지 않았습니다"), "{err}");
     assert!(backup_files(&dir).is_empty());
