@@ -8,6 +8,7 @@ use crate::neospike::NeoSpike;
 use crate::rules::{self, Edit, Kind, apply, overlap, span};
 use crate::scorer::{self, Local, STEP};
 use std::collections::{HashMap, HashSet};
+use unicode_normalization::UnicodeNormalization;
 
 const BEAM: usize = 8;
 const PEN_INS: f64 = 2.0;
@@ -746,7 +747,7 @@ impl Decoder {
             if i % 2 == 0 {
                 let first = self.correct(part);
                 let next = second(&first)?;
-                result.push_str(&merge_second(&first, &next));
+                result.push_str(&restore_symbols(&first, &next));
                 done(&result);
             } else {
                 result.push_str(part);
@@ -757,41 +758,36 @@ impl Decoder {
     }
 }
 
-/// 초성·중성·종성 중 같은 것의 수
-fn shared(p: char, q: char) -> usize {
-    let parts = |c: char| {
-        let x = c as u32 - '가' as u32;
-        [x / 588, x % 588 / 28, x % 28]
-    };
-    parts(p).iter().zip(parts(q)).filter(|(a, b)| **a == *b).count()
-}
-
-/// 안전장치: 두 번째 모델의 출력에서 믿을 수 있는 부분만 원문에 옮긴다.
-/// 받아들이는 것은 띄어쓰기와 한글 음절의 교체·삽입뿐이다. 글자 삭제, 기호·숫자·영문의 변경은 원문을 둔다
-/// (kecco 토크나이저가 NFKC라서 ㎡·① 같은 기호가 입력에서 이미 바뀐다).
-/// 한글을 많이 바꿨으면 지어낸 것으로 보고 전부 버린다.
-fn merge_second(before: &str, after: &str) -> String {
-    let (a, b) = (chars(before), chars(after));
-    let solid = |s: &[char]| s.iter().copied().filter(|c| !c.is_whitespace()).collect::<Vec<_>>();
-    let hangul = |s: &[char]| s.iter().all(|c| ('가'..='힣').contains(c));
-    let mut out = String::new();
-    let mut changed = 0;
-    for (equal, a1, a2, b1, b2) in opcodes(&a, &b) {
-        let (old, new) = (&a[a1..a2], &b[b1..b2]);
-        let (x, y) = (solid(old), solid(new));
-        let spacing = x == y;
-        // 되풀이해 친 글자(학교에에)를 지우는 것만 삭제를 허용한다
-        let doubled = y.is_empty() && x.len() == 1 && a1 > 0 && a[a1 - 1] == x[0];
-        // 같은 수의 음절을 바꿀 때: 한 음절이면 자모 하나, 여러 음절이면 둘 이상 같아야 한다 (이름을 다른 말로 바꾸는 것을 막는다)
-        let close = x.len() != y.len() || x.iter().zip(&y).all(|(&p, &q)| shared(p, q) >= x.len().min(2));
-        let syllables = hangul(&x) && hangul(&y) && (y.len() >= x.len() && close || doubled);
-        if !equal && !spacing && syllables {
-            changed += x.len().max(y.len());
-        }
-        out.extend(if equal || spacing || syllables { new } else { old });
+/// kecco 토크나이저(NFKC)가 읽으면서 바꾼 기호(㎡→m2, ①→1)를 원문 글자로 되돌린다.
+/// 그 밖의 변경은 거르지 않고 제안으로 보여 준다. 받아들일지는 사용자가 정한다.
+fn restore_symbols(before: &str, after: &str) -> String {
+    if before == after {
+        return after.to_owned();
     }
-    let limit = (solid(&a).len() / 4).clamp(1, 3);
-    if changed > limit { before.to_owned() } else { out }
+    // 원문을 NFKC로 풀면서, 기호마다 풀린 글의 어느 구간이 됐는지 적는다
+    let mut read = Vec::new();
+    let mut symbols = Vec::new();
+    for c in before.chars() {
+        let start = read.len();
+        read.extend(std::iter::once(c).nfkc());
+        if read[start..] != [c] {
+            symbols.push((start, read.len(), c));
+        }
+    }
+    let out = chars(after);
+    let ops = opcodes(&read, &out);
+    let mut result = String::new();
+    let mut at = 0;
+    for (start, end, c) in symbols {
+        // 풀린 글자가 모두 그대로인 한 구간에 있을 때만 그 자리를 원문 기호로 바꾼다
+        let Some(op) = ops.iter().find(|o| o.0 && o.1 <= start && end <= o.2) else { continue };
+        let (from, to) = (op.3 + start - op.1, op.3 + end - op.1);
+        result.extend(&out[at..from]);
+        result.push(c);
+        at = to;
+    }
+    result.extend(&out[at..]);
+    result
 }
 
 fn delta(e: &Edit) -> isize {
@@ -967,16 +963,11 @@ fn split_sentences(core: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::merge_second;
+    use super::restore_symbols;
 
-    /// 감사(2027-01-01)에서 두 번째 모델이 망가뜨린 입력
     #[test]
-    fn keeps_symbols_and_never_deletes() {
-        for (before, after) in [
-            ("김뷁솕 학생과 함께 발표함.", "김 교수 학생과 함께 발표함."),
-            ("《총, 균, 쇠》를 읽고 발표함.", "《총, 균, 》를 읽고 발표함."),
-            ("쇠》를 읽고 발표함.", "》를 읽고 발표함."),
-            ("홍쀍동 학생이 발표함.", "홍 동 학생이 발표함."),
+    fn restores_symbols_changed_by_the_tokenizer() {
+        for (before, read) in [
             ("교실 넓이 20㎡를 구함.", "교실 넓이 20m2를 구함."),
             ("부피 50㎖, 질량 3㎏, 길이 10㎝", "부피 50ml, 질량 3kg, 길이 10cm"),
             ("① 가설 ② 실험", "1 가설 2 실험"),
@@ -984,16 +975,27 @@ mod tests {
             ("25℃", "25°C"),
             ("Ⅱ단원", "II단원"),
         ] {
-            let got = merge_second(before, after);
-            let solid = |s: &str| s.replace(' ', "");
-            assert_eq!(solid(&got), solid(before), "{after}");
+            assert_eq!(restore_symbols(before, read), before);
         }
     }
 
     #[test]
-    fn accepts_spelling_and_spacing() {
-        assert_eq!(merge_second("그러면 안 됀다고 했다.", "그러면 안 된다고 했다."), "그러면 안 된다고 했다.");
-        assert_eq!(merge_second("할수 있는 일을 찾음.", "할 수 있는 일을 찾음."), "할 수 있는 일을 찾음.");
-        assert_eq!(merge_second("20㎡를 조사햇음.", "20m2를 조사했음."), "20㎡를 조사했음.");
+    fn restores_at_the_symbol_position_only() {
+        for (before, read) in [
+            ("1학기에 ① 가설 ② 검증 단계를 정리함.", "1학기에 1 가설 2 검증 단계를 정리함."),
+            ("2학년 때 x² 그래프를 그림.", "2학년 때 x2 그래프를 그림."),
+            ("10cm 막대와 5㎝ 막대를 비교함.", "10cm 막대와 5cm 막대를 비교함."),
+            ("3개 조 중 ③조에서 발표함.", "3개 조 중 3조에서 발표함."),
+        ] {
+            assert_eq!(restore_symbols(before, read), before);
+            assert_eq!(restore_symbols(before, before), before);
+        }
+    }
+
+    #[test]
+    fn keeps_every_other_change() {
+        for (before, after) in [("능력이 뛰어남ㅁ.", "능력이 뛰어남."), ("20㎡를 조사햇음", "20㎡를 조사했음")] {
+            assert_eq!(restore_symbols(before, &after.replace('㎡', "m2")), after);
+        }
     }
 }
