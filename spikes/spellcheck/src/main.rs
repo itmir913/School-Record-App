@@ -1,0 +1,263 @@
+//! kecco(T5) 이식 시험. 앱과 분리된 실험 코드다.
+//!
+//! spellcheck-spike quantize <모델 폴더> <out.gguf>
+//! spellcheck-spike run <모델 폴더> <weights.safetensors|.gguf> <입력.txt> <출력.txt>
+
+mod candidates;
+mod constants;
+mod decoder;
+mod difflib;
+mod scorer;
+mod rules;
+mod neospike;
+
+use anyhow::{Context, Result, bail};
+use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
+use candle_core::{DType, Device, Tensor};
+use rayon::prelude::*;
+use candle_nn::VarBuilder;
+use candle_transformers::models::{quantized_t5, t5};
+use std::path::Path;
+use std::time::Instant;
+use tokenizers::Tokenizer;
+
+const PREFIX: &str = "문법 교정: ";
+const MAX_LEN: usize = 128;
+
+/// kecco로 한 문장. 길이 제한에 걸려 잘린 출력은 원문을 돌려주고 알린다.
+fn second_pass(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
+    let enc = tok.encode(format!("{PREFIX}{s}"), true).map_err(anyhow::Error::msg)?;
+    let ids = model.generate(enc.get_ids(), &Device::Cpu)?;
+    if ids.len() + 1 >= MAX_LEN {
+        eprintln!("warning: kecco output truncated, skipped one sentence");
+        return Ok(s.to_owned());
+    }
+    tok.decode(&ids, true).map_err(anyhow::Error::msg)
+}
+
+enum Model {
+    Full(t5::T5ForConditionalGeneration),
+    Quant(quantized_t5::T5ForConditionalGeneration),
+}
+
+impl Model {
+    fn load(dir: &Path, weights: &str, dev: &Device) -> Result<Self> {
+        let mut cfg: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("config.json"))?)?;
+        // 이 모델은 설정에 tie_word_embeddings=true라고 적혀 있지만 lm_head 가중치가 따로 있다.
+        // 설정을 믿으면 candle이 임베딩을 출력층으로 써서 출력이 전부 망가진다.
+        cfg["tie_word_embeddings"] = false.into();
+        if weights.ends_with(".gguf") {
+            let cfg: quantized_t5::Config = serde_json::from_value(cfg)?;
+            let vb = candle_transformers::quantized_var_builder::VarBuilder::from_gguf(weights, dev)?;
+            Ok(Self::Quant(quantized_t5::T5ForConditionalGeneration::load(vb, &cfg)?))
+        } else {
+            let cfg: t5::Config = serde_json::from_value(cfg)?;
+            let data = std::fs::read(weights)?;
+            let vb = VarBuilder::from_buffered_safetensors(data, DType::F32, dev)?;
+            Ok(Self::Full(t5::T5ForConditionalGeneration::load(vb, &cfg)?))
+        }
+    }
+
+    /// 탐욕 디코딩
+    fn generate(&mut self, ids: &[u32], dev: &Device) -> Result<Vec<u32>> {
+        let input = Tensor::new(ids, dev)?.unsqueeze(0)?;
+        let encoded = match self {
+            Self::Full(m) => {
+                m.clear_kv_cache();
+                m.encode(&input)?
+            }
+            Self::Quant(m) => {
+                m.clear_kv_cache();
+                m.encode(&input)?
+            }
+        };
+        let mut out = vec![0u32]; // decoder_start_token_id
+        while out.len() < MAX_LEN {
+            let last = Tensor::new(&out[out.len() - 1..], dev)?.unsqueeze(0)?;
+            let logits = match self {
+                Self::Full(m) => m.decode(&last, &encoded)?,
+                Self::Quant(m) => m.decode(&last, &encoded)?,
+            };
+            let next = logits.squeeze(0)?.argmax(0)?.to_scalar::<u32>()?;
+            if next == 1 {
+                break; // eos
+            }
+            out.push(next);
+        }
+        Ok(out.split_off(1))
+    }
+}
+
+/// 2차원 가중치를 Q8_0으로, 나머지는 F32로 GGUF에 쓴다.
+fn quantize(dir: &Path, out: &str) -> Result<()> {
+    let tensors = candle_core::safetensors::load(dir.join("model.safetensors"), &Device::Cpu)?;
+    let mut quantized: Vec<(String, QTensor)> = Vec::new();
+    for (name, t) in tensors {
+        let t = t.to_dtype(DType::F32)?;
+        let dims = t.dims();
+        let q8 = dims.len() == 2 && dims[1] % 32 == 0 && !name.contains("relative_attention_bias");
+        let dtype = if q8 { GgmlDType::Q8_0 } else { GgmlDType::F32 };
+        quantized.push((name, QTensor::quantize(&t, dtype)?));
+    }
+    let refs: Vec<(&str, &QTensor)> = quantized.iter().map(|(n, t)| (n.as_str(), t)).collect();
+    let mut file = std::io::BufWriter::new(std::fs::File::create_new(out)?);
+    gguf_file::write(&mut file, &[], &refs)?;
+    Ok(())
+}
+
+fn run(dir: &Path, weights: &str, input: &str, output: &str) -> Result<()> {
+    let dev = Device::Cpu;
+    let tok = Tokenizer::from_file(dir.join("tokenizer.json")).map_err(anyhow::Error::msg)?;
+    let started = Instant::now();
+    let mut model = Model::load(dir, weights, &dev)?;
+    eprintln!("load_s {:.2}", started.elapsed().as_secs_f64());
+
+    let mut results = String::new();
+    let mut times = Vec::new();
+    for line in std::fs::read_to_string(input)?.lines() {
+        let enc = tok.encode(format!("{PREFIX}{line}"), true).map_err(anyhow::Error::msg)?;
+        let started = Instant::now();
+        let ids = model.generate(enc.get_ids(), &dev)?;
+        times.push(started.elapsed().as_secs_f64());
+        results.push_str(&tok.decode(&ids, true).map_err(anyhow::Error::msg)?);
+        results.push('\n');
+    }
+    std::fs::write(output, results)?;
+    times.sort_by(f64::total_cmp);
+    let median = times.get(times.len() / 2).context("입력이 비었다")?;
+    eprintln!("sentences {} median_s {median:.3} max_s {:.3}", times.len(), times[times.len() - 1]);
+    Ok(())
+}
+
+/// 파이썬 기준 logits와 비교하고 속도를 잰다
+fn neo(weights: &str, input: &str, reference: &str) -> Result<()> {
+    let model = neospike::NeoSpike::load(weights)?;
+    let refs: Vec<f32> = std::fs::read(reference)?.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let (mut at, mut worst, mut mismatch, mut positions, mut seconds) = (0, 0.0f32, 0, 0, 0.0);
+    for line in std::fs::read_to_string(input)?.lines() {
+        let ids: Vec<u8> = [10u8].into_iter().chain(line.bytes()).collect();
+        let started = Instant::now();
+        let got = model.logits(&ids);
+        seconds += started.elapsed().as_secs_f64();
+        positions += ids.len();
+        let want = refs.get(at..at + got.len()).context("기준값이 짧다")?;
+        at += got.len();
+        for (g, w) in got.chunks_exact(256).zip(want.chunks_exact(256)) {
+            let best = |v: &[f32]| v.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|x| x.0);
+            mismatch += usize::from(best(g) != best(w));
+            worst = g.iter().zip(w).fold(worst, |m, (a, b)| m.max((a - b).abs()));
+        }
+    }
+    // 후보 문장 묶음처럼 여러 줄을 코어에 나눠 계산할 때
+    let lines: Vec<Vec<u8>> = std::fs::read_to_string(input)?.lines().map(|l| [10u8].into_iter().chain(l.bytes()).collect()).collect();
+    let started = Instant::now();
+    lines.par_iter().for_each(|ids| {
+        std::hint::black_box(model.logits(ids));
+    });
+    println!("parallel us_per_position {:.1}", started.elapsed().as_secs_f64() / positions as f64 * 1e6);
+    // 앞부분을 나눠 읽어도 한 번에 읽은 것과 같아야 한다
+    let ids = lines.first().context("입력이 비었다")?;
+    let mut state = neospike::State::default();
+    let cut = ids.len() / 2;
+    model.extend(&mut state, &ids[..cut]);
+    let tail = model.extend(&mut state.clone(), &ids[cut..]);
+    let whole = model.logits(ids);
+    let diff = tail.iter().zip(&whole[cut * 256..]).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    println!("resume max_abs_diff {diff:.6}");
+    if at != refs.len() {
+        bail!("기준값 길이가 다르다");
+    }
+    println!("positions {positions} argmax_mismatch {mismatch} max_abs_diff {worst:.4} us_per_position {:.1}", seconds / positions as f64 * 1e6);
+    Ok(())
+}
+
+/// 줄마다 후보 목록을 JSON으로 쓴다
+fn cands(table: &str, input: &str, output: &str) -> Result<()> {
+    let generator = candidates::CandidateGenerator::load(Path::new(table))?;
+    let mut out = String::new();
+    for line in std::fs::read_to_string(input)?.split_terminator('\n') {
+        out.push_str(&serde_json::to_string(&generator.generate(line))?);
+        out.push('\n');
+    }
+    std::fs::write(output, out)?;
+    Ok(())
+}
+
+/// 후보마다 거르기 규칙의 판정을 쓴다 (파이썬 비교용)
+fn rules_dump(table: &str, input: &str, output: &str) -> Result<()> {
+    use rules::Kind;
+    let generator = candidates::CandidateGenerator::load(Path::new(table))?;
+    let mut out = String::new();
+    for line in std::fs::read_to_string(input)?.lines() {
+        let s: Vec<char> = line.chars().collect();
+        let rows: Vec<serde_json::Value> = generator
+            .generate(line)
+            .into_iter()
+            .map(|(t, label, _)| {
+                let e = rules::span(&s, &t.chars().collect::<Vec<_>>());
+                let kind = Kind::of(&label);
+                let split = kind == Kind::Split;
+                let a = s[..e.start].iter().rposition(|&c| c == ' ').map_or(0, |p| p + 1);
+                let mut b = (e.start..s.len()).find(|&j| s[j] == ' ').unwrap_or(s.len());
+                while b > a && ".,?!\"'()[]…·:;~".contains(s[b - 1]) {
+                    b -= 1;
+                }
+                let region = (s.len() / 2, s.len() / 2 + 1);
+                serde_json::json!([
+                    e.start, e.end, e.text,
+                    rules::prune_r14(&s, &e, kind, 0, None), rules::prune_r14(&s, &e, kind, 1, Some(region)),
+                    split && rules::prune_r5(&s, e.start, a), split && rules::prune_r6(&s, e.start, a, b),
+                    split && rules::hit_abbr2(&s, e.start), split && rules::hit_eomi(&s, e.start),
+                    rules::apply(&s, std::slice::from_ref(&e)),
+                ])
+            })
+            .collect();
+        let variants: String = s.iter().filter(|c| ('가'..='힣').contains(c)).flat_map(|&c| rules::variants(c)).collect();
+        out.push_str(&serde_json::json!({"rows": rows, "variants": variants}).to_string());
+        out.push('\n');
+    }
+    std::fs::write(output, out)?;
+    Ok(())
+}
+
+/// 줄마다 neospike 교정
+fn check_lines(weights: &str, table: &str, input: &str, output: &str, second: Option<(&str, &str)>) -> Result<()> {
+    let mut kecco = match second {
+        Some((dir, gguf)) => {
+            let tok = Tokenizer::from_file(Path::new(dir).join("tokenizer.json")).map_err(anyhow::Error::msg)?;
+            Some((Model::load(Path::new(dir), gguf, &Device::Cpu)?, tok))
+        }
+        None => None,
+    };
+    let decoder = decoder::Decoder::load(weights, Path::new(table))?;
+    let started = Instant::now();
+    let mut out = String::new();
+    let mut first = None;
+    for line in std::fs::read_to_string(input)?.split_terminator('\n') {
+        let pass = |s: &str| match &mut kecco {
+            Some((model, tok)) => second_pass(model, tok, s),
+            None => Ok(s.to_owned()),
+        };
+        out.push_str(&decoder.correct_line(line, pass, |_| {
+            first.get_or_insert_with(|| started.elapsed().as_secs_f64());
+        })?);
+        out.push('\n');
+    }
+    println!("first_result_s {:.2} total_s {:.2}", first.unwrap_or(0.0), started.elapsed().as_secs_f64());
+    std::fs::write(output, out)?;
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["quantize", dir, out] => quantize(Path::new(dir), out),
+        ["run", dir, weights, input, output] => run(Path::new(dir), weights, input, output),
+        ["neo", weights, input, reference] => neo(weights, input, reference),
+        ["cands", table, input, output] => cands(table, input, output),
+        ["rules", table, input, output] => rules_dump(table, input, output),
+        ["check", weights, table, input, output] => check_lines(weights, table, input, output, None),
+        ["check", weights, table, input, output, dir, gguf] => check_lines(weights, table, input, output, Some((dir, gguf))),
+        _ => bail!("quantize <dir> <out.gguf> | run <dir> <weights> <in.txt> <out.txt>"),
+    }
+}
