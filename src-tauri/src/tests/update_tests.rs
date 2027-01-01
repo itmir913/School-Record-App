@@ -43,3 +43,21 @@ fn test_rotate_puts_each_address_first_once() {
     assert_eq!(all, addrs);
     assert!(rotate(Vec::new(), 3).is_empty());
 }
+
+#[test]
+fn macos에서_읽기_전용이면_이동하라고_안내한다() {
+    use crate::commands::update::install_error_message;
+    let cause = "Read-only file system (os error 30) at path \"/Volumes/x\"";
+    assert!(install_error_message(cause, true).contains("Applications"));
+    assert!(!install_error_message(cause, false).contains("Applications"));
+    assert!(!install_error_message("서명 불일치", true).contains("Applications"));
+}
+
+#[test]
+fn 실행_경로가_app_묶음_안일_때만_묶음으로_본다() {
+    use crate::commands::update::is_in_app_bundle;
+    use std::path::Path;
+    assert!(is_in_app_bundle(Path::new("/Applications/이름 있는 앱.app/Contents/MacOS/school-record-app")));
+    assert!(!is_in_app_bundle(Path::new("/repo/src-tauri/target/release/school-record-app")));
+    assert!(!is_in_app_bundle(Path::new("/Applications/a.app/Contents/Resources/x")));
+}

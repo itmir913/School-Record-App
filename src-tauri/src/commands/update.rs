@@ -8,11 +8,11 @@
 //! 플러그인이 한다. 여기서는 그것을 끄거나 우회하는 옵션을 쓰지 않는다. 더하는 것은
 //! 주소를 돌려 다시 시도하는 것 하나다(아래 「TLS를 삼키는 주소」).
 //!
-//! **설치형만 자동으로 설치한다.** 무설치(포터블) exe에서 업데이터를 돌리면 새 NSIS 설치
+//! **설치형만 자동으로 설치한다.** 설치형은 Windows의 NSIS 설치본과 macOS의 `.app` 묶음이다. 무설치(포터블) exe에서 업데이터를 돌리면 새 NSIS 설치
 //! 파일이 실행되어 기존 exe는 그대로 남고 설치형이 따로 하나 더 깔린다. 판정이 확실하지
 //! 않으면 업데이터를 쓰지 않고, 화면은 지금처럼 GitHub 조회로 알림만 한다.
 //!
-//! 판정은 `bundle_type()`이 `Nsis`인지 하나로 한다. 빌드 때 번들러가 exe에 박은 값이라
+//! Windows의 판정은 `bundle_type()`이 `Nsis`인지 하나로 한다. 빌드 때 번들러가 exe에 박은 값이라
 //! 무설치(`--no-bundle`) exe에는 없다. 설치된 exe를 다른 곳에 복사해도 값이 남아 설치형으로
 //! 보지만, 그렇게 쓸 이유가 없으므로 따로 가려내지 않는다(소유자 결정).
 //!
@@ -69,7 +69,23 @@ fn detect_installed() -> bool {
     if debug_switch::force_installed() {
         return true;
     }
-    is_installed_build(tauri::utils::platform::bundle_type())
+    is_installed_build(tauri::utils::platform::bundle_type()) || is_mac_app_bundle()
+}
+
+/// macOS의 `bundle_type()`은 묶지 않은 실행 파일에도 `App`을 주므로, 실행 경로가 `.app` 안인지 본다.
+fn is_mac_app_bundle() -> bool {
+    cfg!(target_os = "macos")
+        && !tauri::is_dev()
+        && std::env::current_exe().is_ok_and(|exe| is_in_app_bundle(&exe))
+}
+
+/// `…/이름.app/Contents/MacOS/실행파일` 모양인가.
+pub fn is_in_app_bundle(exe: &std::path::Path) -> bool {
+    let mut up = exe.ancestors().skip(1);
+    let macos = up.next().and_then(|p| p.file_name()).is_some_and(|n| n == "MacOS");
+    let contents = up.next().and_then(|p| p.file_name()).is_some_and(|n| n == "Contents");
+    let app = up.next().and_then(|p| p.extension()).is_some_and(|e| e == "app");
+    macos && contents && app
 }
 
 /// 주소를 왼쪽으로 `offset` 칸 돌린다. 주소를 버리지 않으므로 차례가 틀려도 잃는 것은 없다.
@@ -251,16 +267,31 @@ pub async fn install_app_update(
         }
     };
 
-    let local_data = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| format!("업데이트를 설치하지 못했습니다: {e}"))?;
-    install_dir::install_in_private_dir(&local_data, tempfile::env::override_temp_dir, || {
-        update.install(&bytes).map_err(|e| e.to_string())
-    })
-    .map_err(|e| format!("업데이트를 설치하지 못했습니다: {e}"))?;
+    let install = || update.install(&bytes).map_err(|e| e.to_string());
+    // 설치 파일이 임시 폴더에 남는 것은 Windows뿐이다(install_dir).
+    let installed = if cfg!(windows) {
+        let local_data = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|e| format!("업데이트를 설치하지 못했습니다: {e}"))?;
+        install_dir::install_in_private_dir(&local_data, tempfile::env::override_temp_dir, install)
+    } else {
+        install()
+    };
+    installed.map_err(|e| install_error_message(&e, cfg!(target_os = "macos")))?;
 
     app.restart();
+}
+
+/// 설치 실패 문구. macOS에서 dmg 안이나 격리된 임시 위치에서 실행하면 앱 자리에 쓸 수 없어
+/// `os error 30`(읽기 전용)이 난다. 무엇을 해야 하는지 덧붙인다.
+pub fn install_error_message(cause: &str, macos: bool) -> String {
+    let guide = if macos && cause.contains("os error 30") {
+        " 앱을 응용 프로그램(Applications) 폴더로 이동한 뒤 다시 실행해 주세요."
+    } else {
+        ""
+    };
+    format!("업데이트를 설치하지 못했습니다: {cause}{guide}")
 }
 
 /// **디버그 빌드 전용** 업데이터 시험 스위치. 배포 빌드(`debug_assertions` 꺼짐)에서는 언제나

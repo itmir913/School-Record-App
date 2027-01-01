@@ -159,8 +159,8 @@ test:ts    vitest run
 - **`dev`/`build`는 `tauri`를 부르고(`build`는 `scripts/build.mjs`를 거쳐), tauri는 다시 `vite:*`를 부른다.** `tauri.conf.json`의
   `beforeDevCommand`/`beforeBuildCommand`가 진입점 이름(`npm run dev`/`npm run build`)을
   가리키면 **무한 재귀**가 된다. 이름을 바꿀 때 반드시 같이 확인할 것.
-- **Windows 설치 파일은 업데이터 서명 키가 있어야 구워진다**(`tauri.windows.conf.json`의
-  `createUpdaterArtifacts`). 로컬은 `npm run build -- --key <개인키 파일>`, 워크플로는 시크릿
+- **Windows·macOS 설치 파일은 업데이터 서명 키가 있어야 구워진다**(`tauri.windows.conf.json`·
+  `tauri.macos.conf.json`의 `createUpdaterArtifacts`, 같은 키). macOS는 애플 공증 없이 임시 서명(`-`)한다. 로컬은 `npm run build -- --key <개인키 파일>`, 워크플로는 시크릿
   `TAURI_SIGNING_PRIVATE_KEY`를 환경변수로 넣는다. `--no-bundle`(포터블)은 키가 필요 없다.
 - 빌드 옵션은 `npm run build -- <옵션>`으로 넘긴다. 플랫폼별 스크립트를 따로 만들지 말 것
   (배포 워크플로우가 이 방식을 쓴다).
