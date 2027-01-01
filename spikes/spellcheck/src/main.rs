@@ -24,9 +24,43 @@ use tokenizers::Tokenizer;
 const PREFIX: &str = "문법 교정: ";
 const MAX_LEN: usize = 128;
 
-/// kecco로 한 문장. 길이 제한에 걸려 잘린 출력은 원문을 돌려주고 알린다.
+/// kecco에 한 번에 주는 입력의 토큰 상한. 출력 상한(MAX_LEN)보다 여유 있게 둔다.
+const INPUT_LIMIT: usize = 100;
+
+/// kecco용 토크나이저. 설정 파일의 자르기를 끈다(켜 두면 긴 입력의 뒤가 말없이 사라진다).
+fn load_tokenizer(dir: &str) -> Result<Tokenizer> {
+    let mut tok = Tokenizer::from_file(Path::new(dir).join("tokenizer.json")).map_err(anyhow::Error::msg)?;
+    tok.with_truncation(None).map_err(anyhow::Error::msg)?;
+    Ok(tok)
+}
+
+/// 글을 문장마다 kecco에 준다
 fn second_pass(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
+    let mut out = String::new();
+    for (i, part) in decoder::sentences(s).iter().enumerate() {
+        match i % 2 {
+            0 => out.push_str(&second_piece(model, tok, part)?),
+            _ => out.push_str(part),
+        }
+    }
+    Ok(out)
+}
+
+/// 상한을 넘는 문장은 가운데에 가까운 띄어쓰기에서 나눈다. 나눌 곳이 없으면 원문을 둔다.
+fn second_piece(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
+    if s.trim().is_empty() {
+        return Ok(s.to_owned());
+    }
     let enc = tok.encode(format!("{PREFIX}{s}"), true).map_err(anyhow::Error::msg)?;
+    if enc.get_ids().len() > INPUT_LIMIT {
+        let half = s.len() / 2;
+        let Some((at, _)) = s.match_indices(' ').filter(|(i, _)| *i > 0 && *i + 1 < s.len()).min_by_key(|(i, _)| i.abs_diff(half)) else {
+            eprintln!("warning: sentence too long for kecco, skipped");
+            return Ok(s.to_owned());
+        };
+        let head = second_piece(model, tok, &s[..at])?;
+        return Ok(head + " " + &second_piece(model, tok, &s[at + 1..])?);
+    }
     let ids = model.generate(enc.get_ids(), &Device::Cpu)?;
     if ids.len() + 1 >= MAX_LEN {
         eprintln!("warning: kecco output truncated, skipped one sentence");
@@ -224,7 +258,7 @@ fn rules_dump(table: &str, input: &str, output: &str) -> Result<()> {
 fn check_lines(weights: &str, table: &str, input: &str, output: &str, second: Option<(&str, &str)>) -> Result<()> {
     let mut kecco = match second {
         Some((dir, gguf)) => {
-            let tok = Tokenizer::from_file(Path::new(dir).join("tokenizer.json")).map_err(anyhow::Error::msg)?;
+            let tok = load_tokenizer(dir)?;
             Some((Model::load(Path::new(dir), gguf, &Device::Cpu)?, tok))
         }
         None => None,

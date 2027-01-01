@@ -802,6 +802,20 @@ fn restore_symbols(before: &str, after: &str) -> String {
     result
 }
 
+/// 문장 부호 자리마다 나눈다: [문장, 구분자, 문장, ...] (이어 붙이면 원문)
+pub fn sentences(text_in: &str) -> Vec<String> {
+    let s = chars(text_in);
+    let mut out = Vec::new();
+    let mut lo = 0;
+    for (i, j) in cuts(&s, 0, s.len()) {
+        out.push(text(&s[lo..i]));
+        out.push(text(&s[i..j]));
+        lo = j;
+    }
+    out.push(text(&s[lo..]));
+    out
+}
+
 fn delta(e: &Edit) -> isize {
     e.text.chars().count() as isize - (e.end - e.start) as isize
 }
