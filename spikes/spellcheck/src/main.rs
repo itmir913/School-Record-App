@@ -212,7 +212,7 @@ fn rules_dump(table: &str, input: &str, output: &str) -> Result<()> {
                 ])
             })
             .collect();
-        let variants: String = s.iter().filter(|c| ('가'..='힣').contains(c)).flat_map(|&c| rules::variants(c)).collect();
+        let variants: String = s.iter().filter(|c| ('가'..='힣').contains::<char>(c)).flat_map(|&c| rules::variants(c)).collect();
         out.push_str(&serde_json::json!({"rows": rows, "variants": variants}).to_string());
         out.push('\n');
     }
