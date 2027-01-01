@@ -10,6 +10,15 @@
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.4.7',
+    date: '2027-01-01',
+    features: [],
+    improvements: [],
+    bugFixes: [
+      'macOS에서 OneDrive 폴더의 파일을 열어 작업할 때 "disk I/O error"가 나며 저장되지 않던 문제를 수정했습니다.',
+    ],
+  },
+  {
     version: '0.4.6',
     date: '2026-12-31',
     features: [
