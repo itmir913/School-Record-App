@@ -23,10 +23,10 @@ use std::time::Instant;
 use tokenizers::Tokenizer;
 
 const PREFIX: &str = "문법 교정: ";
-const MAX_LEN: usize = 128;
+const MAX_LEN: usize = 256;
 
 /// kecco에 한 번에 주는 입력의 토큰 상한. 출력 상한(MAX_LEN)보다 여유 있게 둔다.
-const INPUT_LIMIT: usize = 100;
+const INPUT_LIMIT: usize = 192;
 
 /// kecco용 토크나이저. 설정 파일의 자르기를 끈다(켜 두면 긴 입력의 뒤가 말없이 사라진다).
 fn load_tokenizer(dir: &str) -> Result<Tokenizer> {
@@ -47,20 +47,15 @@ fn second_pass(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
     Ok(out)
 }
 
-/// 상한을 넘는 문장은 가운데에 가까운 띄어쓰기에서 나눈다. 나눌 곳이 없으면 원문을 둔다.
+/// 상한을 넘는 문장은 원문을 둔다. 말 중간에서 나누면 모델이 문장을 지어내 마무리해 없던 말이 들어간다.
 fn second_piece(model: &mut Model, tok: &Tokenizer, s: &str) -> Result<String> {
     if s.trim().is_empty() {
         return Ok(s.to_owned());
     }
     let enc = tok.encode(format!("{PREFIX}{s}"), true).map_err(anyhow::Error::msg)?;
     if enc.get_ids().len() > INPUT_LIMIT {
-        let half = s.len() / 2;
-        let Some((at, _)) = s.match_indices(' ').filter(|(i, _)| *i > 0 && *i + 1 < s.len()).min_by_key(|(i, _)| i.abs_diff(half)) else {
-            eprintln!("warning: sentence too long for kecco, skipped");
-            return Ok(s.to_owned());
-        };
-        let head = second_piece(model, tok, &s[..at])?;
-        return Ok(head + " " + &second_piece(model, tok, &s[at + 1..])?);
+        eprintln!("warning: sentence too long for kecco, skipped");
+        return Ok(s.to_owned());
     }
     let source = tok.encode(s, false).map_err(anyhow::Error::msg)?;
     let ids = model.generate_drafting(enc.get_ids(), source.get_ids(), &Device::Cpu)?;
@@ -123,8 +118,8 @@ impl Model {
         Ok(out.split_off(1))
     }
 
-    /// generate와 같은 탐욕 생성. 교정문은 원문과 거의 같으므로 원문의 다음 토큰들을 초안으로 한 번에
-    /// 검증한다(prompt lookup). 초안이 맞는 만큼 받아들이고, 결과는 하나씩 만든 것과 같다.
+    /// generate와 거의 같은 탐욕 생성(Q8은 한 번에 읽는 토큰 수에 따라 값이 조금 달라 드물게 갈린다). 교정문은 원문과 거의 같으므로 원문의 다음 토큰들을 초안으로 한 번에
+    /// 검증한다(prompt lookup). 초안이 맞는 만큼 받아들인다.
     fn generate_drafting(&mut self, input: &[u32], source: &[u32], dev: &Device) -> Result<Vec<u32>> {
         let Self::Quant(m) = self else { return self.generate(input, dev) };
         let input = Tensor::new(input, dev)?.unsqueeze(0)?;
