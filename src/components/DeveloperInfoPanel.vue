@@ -1,7 +1,7 @@
 <script setup>
-import {ref} from 'vue'
+import {onBeforeUnmount, ref} from 'vue'
 import {openUrl} from '@tauri-apps/plugin-opener'
-import {Code, Copy, ExternalLink, ShieldCheck} from '@lucide/vue'
+import {Check, Code, Copy, ExternalLink, ShieldCheck} from '@lucide/vue'
 
 const HOMEPAGE = 'https://luminousky.com/teacher-utility-kit/neis-editor/'
 const REPOSITORY = 'https://github.com/itmir913/School-Record-App'
@@ -25,16 +25,23 @@ async function open(url) {
 }
 
 // 메일 클라이언트가 없는 PC가 흔하다. mailto로 여는 대신 주소를 복사하게 한다.
-const copyState = ref('')
+const copied = ref(false)
+const copyError = ref('')
+let copyTimer = null
 
 async function copyEmail() {
+  copyError.value = ''
   try {
     await navigator.clipboard.writeText(CONTACT_EMAIL)
-    copyState.value = '복사했습니다.'
+    copied.value = true
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copied.value = false }, 1500)
   } catch {
-    copyState.value = '복사하지 못했습니다. 주소를 직접 드래그해 복사해 주세요.'
+    copyError.value = '복사하지 못했습니다. 주소를 직접 드래그해 복사해 주세요.'
   }
 }
+
+onBeforeUnmount(() => clearTimeout(copyTimer))
 </script>
 
 <template>
@@ -47,15 +54,15 @@ async function copyEmail() {
       <dt class="text-ink-4 m-0 self-center">문의</dt>
       <dd class="text-ink-2 m-0 flex items-center gap-2.5 flex-wrap">
         <span class="select-text break-all">{{ CONTACT_EMAIL }}</span>
-        <button type="button"
-            class="flex items-center gap-1.5 h-control px-3 rounded-btn border border-line bg-transparent text-base text-ink-3 cursor-pointer transition-colors hover:bg-glass-hover hover:text-ink"
-            @click="copyEmail"
-        >
-          <Copy :size="14"/>
-          복사
+        <button type="button" class="btn-ghost-sm"
+                :aria-label="copied ? '복사됨' : '이메일 주소 복사'"
+                :title="copied ? '복사됨' : '이메일 주소 복사'"
+                @click="copyEmail">
+          <Check v-if="copied" :size="16" class="text-green" aria-hidden="true"/>
+          <Copy v-else :size="16" aria-hidden="true"/>
         </button>
-        <!-- 결과는 단추 오른쪽에 둔다 — 아래에 띄우면 그 아래 내용이 밀려 출렁인다. -->
-        <span v-if="copyState" role="status" class="text-base text-ink-4">{{ copyState }}</span>
+        <span class="sr-only" aria-live="polite">{{ copied ? '이메일 주소를 복사했습니다' : '' }}</span>
+        <span v-if="copyError" role="alert" class="text-base text-red">{{ copyError }}</span>
       </dd>
 
       <dt class="text-ink-4 m-0">라이선스</dt>
