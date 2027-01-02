@@ -108,14 +108,16 @@ const who = item => [item.grade, item.class_num, item.number].filter(Boolean).jo
 const root = ref(null)
 // scrollIntoView는 바깥의 숨김 상자까지 밀 수 있어 본문만 움직인다.
 const activeCard = () => root.value?.querySelector('.spell-card.is-active')
-// 검사 중인 카드를 위쪽에 둔다.
+// 검사 중인 카드를 아래쪽에 둔다. 화면보다 긴 카드는 윗머리를 보인다.
 let scrolledAt = 0
 function scrollToCard(card) {
   const body = card.closest('.page-body')
-  const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
+  const box = card.getBoundingClientRect()
+  const view = body.getBoundingClientRect()
+  const offset = Math.min(box.bottom - view.bottom + 16, box.top - view.top - 16)
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   scrolledAt = Date.now()
-  body.scrollTo({top: body.scrollTop + offset - 16, behavior: still ? 'auto' : 'smooth'})
+  body.scrollTo({top: body.scrollTop + offset, behavior: still ? 'auto' : 'smooth'})
 }
 function inView(card) {
   const box = card.getBoundingClientRect()

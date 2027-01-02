@@ -27,12 +27,28 @@ const nativeBar = ref(null)
 /** 창 장식 여부를 묻지 못했을 때의 오류. 제목 표시줄이 배너로 알린다(조용히 넘기지 않는다). */
 export const frameError = ref('')
 let asked = false
+/** 전체 화면에서는 운영체제가 신호등을 감춘다. */
+const fullscreen = ref(false)
+
+function watchFullscreen() {
+    const check = async () => { fullscreen.value = await getCurrentWindow().isFullscreen() }
+    // 전체 화면 전환은 창 크기 변화로 안다.
+    getCurrentWindow().onResized(() => check().catch(failed)).then(check).catch(failed)
+}
+
+// 확인하지 못하면 자리를 비운 채 둔다(신호등과 겹치지 않는다).
+function failed(e) {
+    console.error('전체 화면 여부를 확인하지 못했습니다:', e)
+}
 
 function ask() {
     if (asked || !isDesktop) return
     asked = true
     getCurrentWindow().isDecorated()
-        .then((yes) => { nativeBar.value = yes })
+        .then((yes) => {
+            nativeBar.value = yes
+            if (yes) watchFullscreen()
+        })
         .catch((e) => {
             // 묻지 못하면 단추를 그리지 않는 쪽으로 둔다. 그리면 맥에서 신호등과 겹친다.
             // 그래도 창을 닫을 길은 운영체제(Alt+F4, 작업 표시줄)에 남는다.
@@ -46,7 +62,7 @@ function ask() {
 export const showsWindowButtons = computed(() => isDesktop && nativeBar.value === false)
 
 /** 머리 왼쪽에 운영체제 신호등 자리를 비우는가. showsWindowButtons와 배타다. */
-export const reservesTrafficLights = computed(() => isDesktop && nativeBar.value === true)
+export const reservesTrafficLights = computed(() => isDesktop && nativeBar.value === true && !fullscreen.value)
 
 /**
  * 신호등을 제목 줄의 세로 가운데에 놓고, 비울 폭을 그 줄에 적는다. 좌표는 Rust가 OS의 단추
