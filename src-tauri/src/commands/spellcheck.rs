@@ -477,7 +477,8 @@ fn ignore_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 // ── 검사 대상 ────────────────────────────────────────────────
 
-/// `ids`가 없으면 전체다. 있으면 `unit`(`area`·`activity`)의 id로 거른다.
+/// `ids`가 있으면 `unit`(`area`·`activity`)의 id로 거른다. 없으면 전체이고, 범위는 유사도 검증과 같다 —
+/// 전체 영역은 영역에 속한 기록만, 전체 활동은 모든 기록이다.
 pub fn spellcheck_records_impl(
     conn: &Connection,
     unit: &str,
@@ -485,7 +486,12 @@ pub fn spellcheck_records_impl(
     key: Option<[u8; 32]>,
 ) -> Result<Vec<InspectRecord>, String> {
     match (unit, ids) {
-        ("area" | "activity", None) => get_all_records_for_inspect_impl(conn, "all", vec![], key),
+        ("area", None) => {
+            let mut records = get_all_records_for_inspect_impl(conn, "all", vec![], key)?;
+            records.retain(|r| !r.areas.is_empty());
+            Ok(records)
+        }
+        ("activity", None) => get_all_records_for_inspect_impl(conn, "all", vec![], key),
         ("area", Some(ids)) => get_all_records_for_inspect_impl(conn, "areas", ids, key),
         ("activity", Some(ids)) => {
             let mut records = get_all_records_for_inspect_impl(conn, "all", vec![], key)?;

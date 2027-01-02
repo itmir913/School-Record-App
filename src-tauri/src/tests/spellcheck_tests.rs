@@ -118,12 +118,12 @@ fn 중지_전에_맡긴_검사는_검사기를_띄우지_않는다() {
 fn 검사_대상을_단위와_id로_거른다() {
     let conn = crate::tests::setup_test_db();
     conn.execute_batch(
-        "INSERT INTO Student (id, grade, class_num, number, name) VALUES (1, 1, 1, 1, '가');
+        "INSERT INTO Student (id, grade, class_num, number, name) VALUES (1, 1, 1, 1, '가'), (2, 1, 1, 2, '나');
          INSERT INTO Area (id, name, byte_limit) VALUES (1, '영역', 1500);
          INSERT INTO Activity (id, name) VALUES (1, '하나'), (2, '둘');
          INSERT INTO AreaActivity (area_id, activity_id) VALUES (1, 1);
          INSERT INTO AreaStudent (area_id, student_id) VALUES (1, 1);
-         INSERT INTO ActivityRecord (activity_id, student_id, content) VALUES (1, 1, '글 하나'), (2, 1, '글 둘');",
+         INSERT INTO ActivityRecord (activity_id, student_id, content) VALUES (1, 1, '글 하나'), (2, 1, '글 둘'), (1, 2, '미배정 글');",
     )
     .unwrap();
     let ids = |unit: &str, pick: Option<Vec<i64>>| -> Vec<i64> {
@@ -132,7 +132,9 @@ fn 검사_대상을_단위와_id로_거른다() {
         out.sort();
         out
     };
-    assert_eq!(ids("area", None), vec![1, 2]);
+    // 전체 영역은 영역에 속한 기록만이라 영역을 모두 선택한 것과 같다. 학생 2는 영역에 배정되지 않았다.
+    assert_eq!(ids("area", None), vec![1]);
+    assert_eq!(ids("activity", None), vec![1, 1, 2]);
     assert_eq!(ids("area", Some(vec![1])), vec![1]);
     assert_eq!(ids("activity", Some(vec![2])), vec![2]);
     assert!(ids("activity", Some(vec![])).is_empty());

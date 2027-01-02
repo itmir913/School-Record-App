@@ -200,7 +200,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     function dropIfStale() {
         if (step.value !== 3 || !isStale.value || acting.value) return
         clearResults()
-        staleNotice.value = '맞춤법 검사 이후 학교생활기록부 문장이 바뀌어 검사 결과를 초기화하였습니다. 다시 검사하세요.'
+        staleNotice.value = '맞춤법 검사 이후 학교생활기록부 내용이 바뀌어 검사 결과를 초기화하였습니다. 다시 검사하세요.'
         step.value = 2
     }
 
