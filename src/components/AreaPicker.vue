@@ -10,16 +10,13 @@ import {computed} from 'vue'
 import {ChevronDown} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useProjectStore} from '../stores/project'
-import {splitMiddle} from '../utils/areaLabel'
+import MiddleTruncate from './MiddleTruncate.vue'
 
 const areaStore = useAreaStore()
 const project = useProjectStore()
 
 const selectedName = computed(() =>
     areaStore.areas.find(a => a.id === areaStore.selectedAreaId)?.name ?? '')
-const label = computed(() =>
-    selectedName.value ? splitMiddle(selectedName.value) : {head: '영역(Area) 선택', tail: ''})
-
 const model = computed({
   get: () => areaStore.selectedAreaId,
   // 되돌리기·오류 표시는 store와 기록 화면이 맡는다.
@@ -39,11 +36,7 @@ const model = computed({
       :class="areaStore.switching ? 'opacity-60 cursor-wait' : ''"
       :title="selectedName || '영역(Area) 선택'"
   >
-    <span class="flex min-w-0 flex-1 items-center whitespace-pre" aria-hidden="true">
-      <span class="min-w-0 truncate" :class="selectedName ? '' : 'text-ink-3'">{{ label.head }}</span>
-      <!-- 뒤 절반은 앞쪽을 줄인다: 바깥은 rtl이라 넘치는 쪽이 앞이 되고(말줄임은 앞 절반에만 하나), 안쪽 bdi가 글자 순서를 지킨다. -->
-      <span v-if="label.tail" class="min-w-0 overflow-hidden whitespace-pre [direction:rtl] text-left"><bdi dir="ltr">{{ label.tail }}</bdi></span>
-    </span>
+    <MiddleTruncate class="flex-1" :class="selectedName ? '' : 'text-ink-3'" :text="selectedName || '영역(Area) 선택'" aria-hidden="true"/>
     <ChevronDown :size="16" class="shrink-0 text-ink-3" aria-hidden="true"/>
     <select
         v-model="model"

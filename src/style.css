@@ -384,11 +384,17 @@ input[type="password"]::-ms-clear {
 .spell-progress::-webkit-progress-bar { background: var(--c-line); }
 .spell-progress::-webkit-progress-value { background: var(--c-blue); border-radius: 999px; transition: width 300ms; }
 .spell-progress.is-done::-webkit-progress-value { background: var(--c-green); }
+/* 기록 셀의 검사 창. 표 위에 겹친다. 수정안 팝업이 밖으로 나올 수 있게 넘침을 자르지 않는다. */
+.spell-cell-pop {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 0.5rem; width: min(448px, calc(100vw - 16px));
+  padding: 0.75rem 1rem; box-sizing: border-box; background: var(--c-surface); border: 1px solid var(--c-line);
+  border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
+}
 /* 검사 결과의 기록 한 건. */
 .spell-card { padding: 0.75rem 1rem; border: 1px solid var(--c-line); border-radius: var(--radius-btn); background: var(--c-surface); }
 .spell-card.is-active { border-color: var(--c-blue); box-shadow: inset 3px 0 0 var(--c-blue); }
 .spell-state { margin-left: auto; display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
-.spell-state.is-fix { padding: 0 0.625rem; border-radius: 999px; color: var(--c-red); background: color-mix(in srgb, var(--c-red) 10%, transparent); }
+.spell-state.is-fix { color: var(--c-red); }
 /* 검사 중인 글 위에 같은 글을 파랗고 굵게 덧그려 흘려보낸다. 외곽선이라 줄바꿈은 그대로다. */
 .spell-shine { position: relative; }
 .spell-shine::after {
