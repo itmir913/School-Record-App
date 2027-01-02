@@ -114,7 +114,7 @@ function scrollToCard(card) {
   const body = card.closest('.page-body')
   const box = card.getBoundingClientRect()
   const view = body.getBoundingClientRect()
-  const offset = Math.min(box.bottom - view.bottom + 16, box.top - view.top - 16)
+  const offset = Math.min(box.bottom - view.bottom + 16, box.top - view.top - parseFloat(getComputedStyle(card).scrollMarginTop))
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   scrolledAt = Date.now()
   body.scrollTo({top: body.scrollTop + offset, behavior: still ? 'auto' : 'smooth'})
@@ -300,7 +300,7 @@ async function remove() {
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
           <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-4">
+        <div class="spell-bar flex flex-wrap items-center gap-4">
           <div class="flex gap-2" role="tablist">
             <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ui-tab"
                     :class="{'is-on': store.filter === tab.value}" :aria-selected="store.filter === tab.value"

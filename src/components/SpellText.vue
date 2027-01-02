@@ -155,8 +155,9 @@ function openNext(self, start, later) {
   const body = mark.closest('.page-body')
   if (!here && body) {
     // 팝업의 위·아래를 옮긴 자리에서 재야 하므로 바로 옮긴다.
-    const offset = mark.closest('.spell-card').getBoundingClientRect().top - body.getBoundingClientRect().top
-    body.scrollTop += offset - 16
+    const next = mark.closest('.spell-card')
+    // 위에 고정된 줄에 가리지 않게 카드의 scroll-margin만큼 남긴다.
+    body.scrollTop += next.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(next).scrollMarginTop)
   }
   autoOpenedAt = Date.now()
   mark.click()
