@@ -118,13 +118,13 @@ watch(
 // 비교할 대상을 모를 때는 다른 글을 대신 넣지 않고 사유를 적는다 — 넣으면 "직전과 같다"로 읽힌다.
 function previous(index) {
   const prev = entries.value[index]
-  if (prev?.content_damaged) return {a: '', note: '직전 판이 손상되어 비교할 수 없습니다.'}
+  if (prev?.content_damaged) return {a: '', note: '직전 버전 기록이 손상되어 비교할 수 없습니다.'}
   if (prev) return {a: prev.content ?? '', note: ''}
   // hasMore는 다시 읽는 동안 옛 값이므로 읽는 중인지를 먼저 본다.
   if (loading.value && !entries.value.length) return {a: '', note: '읽는 중입니다.'}
   if (hasMore.value) return {a: '', note: '더 불러오면 비교합니다.'}
-  if (historyError.value) return {a: '', note: '이전 판을 읽지 못했습니다.'}
-  return {a: '', note: '저장된 이전 판이 없습니다.'}
+  if (historyError.value) return {a: '', note: '이전 버전 기록을 읽지 못했습니다.'}
+  return {a: '', note: '저장된 이전 버전 기록이 없습니다.'}
 }
 
 const copiedId = ref(null)

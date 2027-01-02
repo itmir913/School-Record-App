@@ -274,8 +274,8 @@ html {
 /* 끌기 영역 안의 단추는 끌기에서 뺀다. app-region은 영역 기준이라 빼지 않으면 단추가 눌리지 않는다. */
 .titlebar button { app-region: no-drag; }
 
-/* 맥 신호등 자리. 폭은 실측 전이다 — 로컬에서 잰 값으로 이 변수 하나만 고친다. */
-.titlebar-lights { flex: 0 0 auto; width: var(--titlebar-lights-w, 72px); align-self: stretch; }
+/* 맥 신호등 자리. 폭은 창 왼쪽 끝에서 초록 단추 끝까지라(Rust가 알려 준다) 띠의 왼쪽 여백을 되돌린다. */
+.titlebar-lights { flex: 0 0 auto; width: var(--titlebar-lights-w, 73px); margin-left: calc((32px - var(--rail-w)) / 2); align-self: stretch; }
 
 .titlebar-ic {
   display: inline-flex; align-items: center; justify-content: center;
@@ -365,7 +365,7 @@ input[type="password"]::-ms-clear {
 @layer components {
 /* ── 맞춤법 검사: 밑줄과 수정안 팝업 ── */
 .spell-wrap { position: relative; }
-.spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
+.spell-mark { color: var(--c-red); text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
   display: flex; flex-direction: column; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
   gap: 0.5rem; padding: 0.75rem; box-sizing: border-box;

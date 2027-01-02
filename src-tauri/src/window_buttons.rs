@@ -78,7 +78,8 @@ mod mac {
         let spacing = NSView::frame(&buttons[1]).origin.x - close.origin.x;
         // 위 여백 = (줄 높이 - 단추 높이) / 2. 왼쪽 여백도 같게 둔다.
         let margin = (bar_height - close.size.height) / 2.0;
-        let right = margin * 2.0 + spacing * 2.0 + close.size.width;
+        // 초록 단추의 오른쪽 끝. 그 뒤의 간격은 화면이 정한다.
+        let right = margin + spacing * 2.0 + close.size.width;
 
         // 전체 화면에서는 단추가 OS의 별도 창에 있다.
         if ns.styleMask().contains(NSWindowStyleMask::FullScreen) {
