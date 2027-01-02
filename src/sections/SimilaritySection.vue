@@ -119,7 +119,7 @@ function dropIfStale() {
   selectedPhrase.value = 0
   compare.value = []
   // 내보내기 결과 안내는 지우지 않는다. 2단계에서 보여 준다.
-  staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
+  staleNotice.value = '유사도 검증 이후 학교생활기록부 내용이 바뀌어 검증 결과를 초기화하였습니다. 다시 검증하세요.'
   step.value = 2
 }
 watch(results.isStale, () => { if (active) dropIfStale() })

@@ -294,7 +294,7 @@ function dropIfStale() {
   if (step.value !== 4 || !results.isStale.value || exporting.value || exportResult.value) return
   inspectResults.value = []
   results.clear()
-  staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
+  staleNotice.value = '유의어 점검 이후 학교생활기록부 내용이 바뀌어 점검 결과를 초기화하였습니다. 다시 점검하세요.'
   step.value = 3
 }
 watch(results.isStale, () => { if (active) dropIfStale() })
