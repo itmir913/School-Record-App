@@ -367,12 +367,12 @@ input[type="password"]::-ms-clear {
 .spell-wrap { position: relative; }
 .spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
-  display: grid; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
-  grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); grid-auto-rows: max-content;
-  gap: 0.5rem 0.75rem; padding: 0.75rem; box-sizing: border-box;
+  display: flex; flex-direction: column; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
+  gap: 0.5rem; padding: 0.75rem; box-sizing: border-box;
   white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left;
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
 }
+.spell-pop-body { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-auto-rows: max-content; gap: 0.5rem 0.75rem; min-height: 0; overflow-y: auto; }
 .spell-pop-label { align-self: start; padding-top: 0.5625rem; }
 .spell-pop-from { display: block; min-height: 0; max-height: 6em; overflow: auto; white-space: pre-wrap; color: var(--c-red); }
 /* .ui-input의 고정 높이를 덮는다. 높이는 글에 맞춰 늘고 그 뒤는 스크롤한다. */

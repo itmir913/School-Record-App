@@ -217,13 +217,16 @@ onUnmounted(() => {
                 @keydown.space.prevent="openPop($event, part.suggestion, true)">{{ part.text }}</span>
           <span v-if="isOpen(part.suggestion)" class="spell-pop" role="dialog" aria-label="수정안"
                 @pointerdown="pop.pinned = true">
+            <!-- 좁으면 이 부분만 스크롤한다. 단추 줄은 늘 보인다. -->
+            <span class="spell-pop-body">
             <span class="text-ink-4">원문</span>
             <span class="spell-pop-from">{{ part.suggestion.from }}</span>
             <label class="text-ink-4 spell-pop-label" :for="'spell-to-' + uid">수정</label>
             <textarea :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
                       @focus="pop.pinned = true" @input="replace" @keydown.stop="onDraftKey($event, part.suggestion)"/>
-            <span v-if="item.error" role="alert" class="col-span-2 text-red">{{ item.error }}</span>
-            <span class="col-span-2 flex justify-end gap-2">
+            </span>
+            <span v-if="item.error" role="alert" class="shrink-0 text-red">{{ item.error }}</span>
+            <span class="shrink-0 flex justify-end gap-2">
               <button type="button" class="btn-secondary" :disabled="item.checking || busy"
                       :title="part.suggestion.from + ' → ' + part.suggestion.to"
                       @click="emit('dismiss', part.suggestion)">예외 등록</button>
