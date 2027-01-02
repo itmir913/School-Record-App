@@ -113,23 +113,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             if (dismissals !== before) for (const item of [...items.value]) await dropDismissed(item)
             for (const {record, item} of waiting) {
                 if (gen !== generation || stopping.value) break
-                const channel = new Channel()
-                let received = 0
-                channel.onmessage = (list) => {
-                    received++
-                    if (list.length) found.value = true
-                    // 먼저 보인 밑줄이 다시 올 수 있다. 같은 자리는 하나만 두고 글의 순서로 둔다.
-                    const known = new Set(item.suggestions.map((s) => s.start))
-                    item.suggestions = [...item.suggestions, ...list.filter((s) => !known.has(s.start))]
-                        .sort((a, b) => a.start - b.start)
-                }
-                const dismissedAt = dismissals
                 item.active = true
                 try {
-                    const sent = await invoke('spellcheck_check', {session, text: record.content, onSentence: channel})
-                    await arrived(() => received >= sent)
-                    // 검사하는 사이에 예외 등록한 지적은 검사기가 아직 모른다.
-                    if (dismissals !== dismissedAt) await dropDismissed(item)
+                    await checkItem(session, item, record.content)
                 } finally {
                     item.active = false
                 }
@@ -153,6 +139,67 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                 await invoke('spellcheck_stop').catch((e) => { error.value = String(e) })
             }
         }
+    }
+
+    // 밑줄은 문장마다 `item`에 붙는다.
+    async function checkItem(session, item, text) {
+        const channel = new Channel()
+        let received = 0
+        channel.onmessage = (list) => {
+            received++
+            if (list.length) found.value ||= items.value.includes(item)
+            // 먼저 보인 밑줄이 다시 올 수 있다. 같은 자리는 하나만 두고 글의 순서로 둔다.
+            const known = new Set(item.suggestions.map((s) => s.start))
+            item.suggestions = [...item.suggestions, ...list.filter((s) => !known.has(s.start))]
+                .sort((a, b) => a.start - b.start)
+        }
+        const dismissedAt = dismissals
+        const sent = await invoke('spellcheck_check', {session, text, onSentence: channel})
+        await arrived(() => received >= sent)
+        // 검사하는 사이에 예외 등록한 지적은 검사기가 아직 모른다.
+        if (dismissals !== dismissedAt) await dropDismissed(item)
+    }
+
+    // 기록 화면의 셀 하나. 모달이 열려 있는 동안만 산다.
+    const single = ref(null)
+    let singleGeneration = 0
+
+    async function openSingle(record) {
+        const gen = ++singleGeneration
+        single.value = {
+            ...record, suggestions: [], checking: true, active: true, unchecked: false,
+            snapshotTaken: false, edited: false, error: '', notice: '',
+        }
+        const item = single.value
+        const end = (notice) => {
+            item.notice = notice
+            item.checking = item.active = false
+        }
+        // 검사 도구는 하나만 띄운다.
+        if (running.value) return end('running')
+        try {
+            await fetchStatus()
+            if (gen !== singleGeneration) return
+            if (!['ready', 'update'].includes(status.value.state)) return end('missing')
+            const session = await invoke('spellcheck_begin')
+            const [{suggestions, pending}] = await invoke('spellcheck_prepare', {session, texts: [item.content]})
+            if (gen !== singleGeneration) return
+            item.suggestions = [...suggestions]
+            if (pending) await checkItem(session, item, item.content)
+        } catch (e) {
+            if (gen === singleGeneration) item.error = String(e)
+        }
+        if (gen !== singleGeneration) return
+        end('')
+        await invoke('spellcheck_stop').catch((e) => { item.error = String(e) })
+    }
+
+    async function closeSingle() {
+        const item = single.value
+        singleGeneration++
+        single.value = null
+        // 검사 중에 닫으면 검사기를 끝낸다.
+        if (item?.checking && !running.value) await invoke('spellcheck_stop')
     }
 
     async function stop() {
@@ -202,7 +249,8 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             return false
         } finally {
             // 이 적용이 올린 records 한 번만 반영한다. 그 사이의 바깥 변경은 낡음으로 남는다.
-            if (stamp.value !== null) {
+            // 기록 화면에서 적용한 것은 전체 검사 결과 밖의 변경이라 결과를 낡게 둔다.
+            if (stamp.value !== null && items.value.includes(item)) {
                 const [records, ...others] = stamp.value.split(',')
                 stamp.value = [Number(records) + 1, ...others].join(',')
             }
@@ -219,6 +267,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             dismissals++
             // 같은 지적은 다른 기록에서도 지운다.
             for (const other of [...items.value]) await dropDismissed(other)
+            if (single.value) await dropDismissed(single.value)
         } catch (e) {
             item.error = String(e)
         } finally {
@@ -267,6 +316,8 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     watch([isStale, acting], () => dropIfStale())
 
     function reset() {
+        singleGeneration++
+        single.value = null
         clearResults()
         step.value = 0
         unit.value = 'area'
@@ -279,6 +330,6 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         step, unit, scopeMode, selectedIds, staleNotice, isStale, dropIfStale,
         status, running, stopping, progress, items, filter, acting, found, finished, error, dismissed,
         fetchStatus, installing, installPercent, installError, install,
-        run, stop, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
+        run, stop, single, openSingle, closeSingle, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
     }
 })

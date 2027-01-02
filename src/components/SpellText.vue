@@ -26,6 +26,8 @@ const props = defineProps({
   item: {type: Object, required: true},
   /** 다른 적용·예외 등록이 진행 중이다. */
   busy: {type: Boolean, default: false},
+  /** 기록 셀과 같은 줄간격으로 보인다. */
+  dense: {type: Boolean, default: false},
   /** (suggestion, to) => Promise<boolean>. 실패하면 false를 주고 item.error를 채운다. */
   apply: {type: Function, required: true},
 })
@@ -89,7 +91,7 @@ const onOutside = (event) => {
 function placePop(wrap) {
   const box = wrap?.querySelector('.spell-pop')
   if (!box || !pop.value) return
-  const body = wrap.closest('.page-body')
+  const body = wrap.closest('.page-body, .spell-bounds')
   const area = box.querySelector('textarea')
   for (const name of ['--pop-x', '--pop-y', 'max-height']) box.style.removeProperty(name)
   const rect = body?.getBoundingClientRect()
@@ -153,8 +155,9 @@ function openNext(self, start, later) {
   const body = mark.closest('.page-body')
   if (!here && body) {
     // 팝업의 위·아래를 옮긴 자리에서 재야 하므로 바로 옮긴다.
-    const offset = mark.closest('.spell-card').getBoundingClientRect().top - body.getBoundingClientRect().top
-    body.scrollTop += offset - 16
+    const next = mark.closest('.spell-card')
+    // 위에 고정된 줄에 가리지 않게 카드의 scroll-margin만큼 남긴다.
+    body.scrollTop += next.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(next).scrollMarginTop)
   }
   autoOpenedAt = Date.now()
   mark.click()
@@ -205,7 +208,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="root" tabindex="-1" @keydown.capture="dropRepeat">
-    <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all leading-loose" :class="{'spell-shine': item.active}" :data-text="item.active ? segments.map(part => part.text).join('') : null">
+    <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all" :class="[dense ? 'leading-normal' : 'leading-loose', {'spell-shine': item.active}]" :data-text="item.active ? segments.map(part => part.text).join('') : null">
       <template v-for="part in segments" :key="part.key">
         <span v-if="part.suggestion" class="spell-wrap" :class="{'is-open': isOpen(part.suggestion)}"
               @mouseleave="leavePop(part.suggestion)"
@@ -222,7 +225,7 @@ onUnmounted(() => {
             <span class="text-ink-4">원문</span>
             <span class="spell-pop-from">{{ part.suggestion.from }}</span>
             <label class="text-ink-4 spell-pop-label" :for="'spell-to-' + uid">수정</label>
-            <textarea :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
+            <textarea spellcheck="false" :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
                       @focus="pop.pinned = true" @input="replace" @keydown.stop="onDraftKey($event, part.suggestion)"/>
             </span>
             <span v-if="item.error" role="alert" class="shrink-0 text-red">{{ item.error }}</span>

@@ -1,4 +1,5 @@
 <script setup>
+import {spellState} from '../services/spellState'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {storeToRefs} from 'pinia'
 import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck} from '@lucide/vue'
@@ -103,27 +104,20 @@ const tabs = computed(() => [
   {value: 'fix', label: '수정 필요', count: needsFix.value.length},
 ])
 const who = item => [item.grade, item.class_num, item.number].filter(Boolean).join('-')
-function state(item) {
-  if (item.active) return {text: '검사 중', class: 'text-blue'}
-  if (item.suggestions.length) return {text: '수정안 ' + item.suggestions.length, class: 'is-fix'}
-  if (item.error) return {text: '오류', class: 'is-fix'}
-  if (item.checking) return {text: '대기', class: 'text-ink-5'}
-  if (item.unchecked) return {text: '미검사', class: 'text-ink-5'}
-  if (item.edited) return {text: '수정함', class: 'text-blue'}
-  return {text: '✓ 이상 없음', class: 'text-green'}
-}
 
 const root = ref(null)
 // scrollIntoView는 바깥의 숨김 상자까지 밀 수 있어 본문만 움직인다.
 const activeCard = () => root.value?.querySelector('.spell-card.is-active')
-// 검사 중인 카드를 위쪽에 둔다.
+// 검사 중인 카드를 아래쪽에 둔다. 화면보다 긴 카드는 윗머리를 보인다.
 let scrolledAt = 0
 function scrollToCard(card) {
   const body = card.closest('.page-body')
-  const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
+  const box = card.getBoundingClientRect()
+  const view = body.getBoundingClientRect()
+  const offset = Math.min(box.bottom - view.bottom + 16, box.top - view.top - parseFloat(getComputedStyle(card).scrollMarginTop))
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   scrolledAt = Date.now()
-  body.scrollTo({top: body.scrollTop + offset - 16, behavior: still ? 'auto' : 'smooth'})
+  body.scrollTo({top: body.scrollTop + offset, behavior: still ? 'auto' : 'smooth'})
 }
 function inView(card) {
   const box = card.getBoundingClientRect()
@@ -306,7 +300,7 @@ async function remove() {
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
           <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-4">
+        <div class="spell-bar flex flex-wrap items-center gap-4">
           <div class="flex gap-2" role="tablist">
             <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ui-tab"
                     :class="{'is-on': store.filter === tab.value}" :aria-selected="store.filter === tab.value"
@@ -346,8 +340,8 @@ async function remove() {
                       :disabled="area.id == null"
                       :title="openCellTitle(area.id, cellLabel(area, item.activity_name))"
                       @click="openCell(item, area.id)"><span class="act-jump-name">{{ cellLabel(area, item.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
-              <span class="spell-state" :class="state(item).class">
-                <Loader2 v-if="item.active" :size="14" class="animate-spin" aria-hidden="true"/>{{ state(item).text }}
+              <span class="spell-state" :class="spellState(item).class">
+                <Loader2 v-if="item.active" :size="14" class="animate-spin" aria-hidden="true"/>{{ spellState(item).text }}
               </span>
             </div>
             <SpellText class="mt-2" :item="item" :busy="store.acting"
@@ -385,9 +379,6 @@ async function remove() {
           <button type="button" class="btn-secondary" :disabled="busy" @click="restore(rule)">예외 해제</button>
         </div>
       </div>
-      <template #footer>
-        <button type="button" class="btn-secondary" :disabled="busy" @click="showExceptions = false">닫기</button>
-      </template>
     </BaseModal>
 
     <BaseModal v-if="confirmingRemove" title="검사 도구를 삭제할까요?" max-width="480px" :busy="busy" @close="confirmingRemove = false">

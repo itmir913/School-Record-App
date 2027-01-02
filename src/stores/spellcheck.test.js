@@ -216,4 +216,48 @@ describe('맞춤법 검사 스토어', () => {
         expect(store.items.map((i) => i.suggestions)).toEqual([[first]])
         expect(store.finished).toBe(true)
     })
+
+    const record = () => ({content: '역활 함.', activity_id: 1, student_id: 1})
+    const called = () => tauri.mock.calls.map((c) => c[0])
+
+    it('셀 하나 검사: 도구가 없으면 검사기를 띄우지 않고 안내만 한다', async () => {
+        tauri.mockResolvedValue({state: 'missing'})
+        await store.openSingle(record())
+        expect(store.single.notice).toBe('missing')
+        expect(store.single.checking).toBe(false)
+        expect(called()).not.toContain('spellcheck_begin')
+    })
+
+    it('셀 하나 검사: 밑줄을 받은 뒤 검사기를 끝낸다', async () => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
+            if (command === 'spellcheck_prepare') return Promise.resolve([{suggestions: [], pending: true}])
+            if (command === 'spellcheck_check') {
+                args.onSentence.onmessage([first])
+                return Promise.resolve(1)
+            }
+            return Promise.resolve()
+        })
+        await store.openSingle(record())
+        expect(store.single.suggestions).toEqual([first])
+        expect(store.single.checking).toBe(false)
+        expect(called().at(-1)).toBe('spellcheck_stop')
+    })
+
+    it('셀 하나 검사: 검사 중에 닫으면 검사기를 끝내고 결과를 버린다', async () => {
+        let answer
+        tauri.mockImplementation((command) => {
+            if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
+            if (command === 'spellcheck_prepare') return Promise.resolve([{suggestions: [], pending: true}])
+            if (command === 'spellcheck_check') return new Promise((resolve) => { answer = resolve })
+            return Promise.resolve()
+        })
+        const opening = store.openSingle(record())
+        await vi.waitFor(() => expect(answer).toBeTruthy())
+        await store.closeSingle()
+        answer(0)
+        await opening
+        expect(store.single).toBeNull()
+        expect(called().filter((c) => c === 'spellcheck_stop')).toHaveLength(1)
+    })
 })

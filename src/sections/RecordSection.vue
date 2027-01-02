@@ -1,18 +1,20 @@
 ﻿<script setup>
 import UiLoading from '../components/ui/UiLoading.vue'
-import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {onBeforeRouteLeave} from 'vue-router'
 import {useProjectStore} from '../stores/project'
 import {createLeaveGuard} from '../composables/leaveGuard'
 import {createMenuLeaveGuard} from '../composables/menuLeaveGuard'
 import {flushCells} from '../composables/cellFlush'
-import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
+import {ALargeSmall, ArrowLeftRight, ArrowUpDown, Check, Circle, CircleAlert, Camera, ChevronsRight, Copy, History, SpellCheck, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Pin, PinOff, Search} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useRecordStore} from '../stores/record'
 import {useConfigStore} from '../stores/configStore'
 import {byteLength, cellByteLength, isBlankText, joinActivityTexts, normalizeForJoin} from '../services/recordText'
 import CellHistoryModal from '../components/CellHistoryModal.vue'
+import SpellCheckPopover from '../components/SpellCheckPopover.vue'
+import {useSpellcheckStore} from '../stores/spellcheck'
 import QuickReplaceModal from '../components/QuickReplaceModal.vue'
 import UiStepper from '../components/ui/UiStepper.vue'
 import UiToggleButton from '../components/ui/UiToggleButton.vue'
@@ -101,6 +103,7 @@ function toggleActivity(actId) {
   collapsedActivities.value = next
 }
 
+const spellcheck = useSpellcheckStore()
 const savingState = ref(new Map())
 const cellContent = reactive(new Map())
 const debounceTimers = new Map()
@@ -905,6 +908,49 @@ async function openHistory(act, student) {
   }
 }
 
+// 검사하는 글과 저장된 글이 같아야 적용할 수 있다. 먼저 저장하고, 실패하면 열지 않는다.
+const spellTarget = ref(null)
+async function openSpellcheck(act, student, event) {
+  const anchor = event.currentTarget
+  const key = cellKey(act.id, student.id)
+  // 같은 단추를 다시 누르면 닫는다.
+  if (spellTarget.value?.key === key) return closeSpellcheck()
+  closeSpellcheck()
+  try {
+    await flushPendingDebounces()
+  } catch (e) {
+    saveError.value = `저장하지 못한 내용이 있어 맞춤법을 검사할 수 없습니다: ${String(e)}`
+    return
+  }
+  const area = areaStore.areas.find(a => a.id === selectedAreaId.value)
+  spellTarget.value = {studentName: student.name, areaName: area?.name ?? act.name, key, anchor}
+  spellcheck.openSingle({activity_id: act.id, student_id: student.id, content: getCellContent(act.id, student.id)})
+}
+
+// 적용은 이미 저장까지 했다. 셀에 보이는 글만 맞춘다.
+function onSpellApplied(content) {
+  const {key} = spellTarget.value
+  cellContent.set(key, content)
+  checkedText.set(key, content)
+  nextTick(() => {
+    const tr = document.querySelector(`[data-cell-key="${key}"]`)?.closest('tr')
+    if (tr) reflow.syncRow(tr)
+  })
+}
+
+onBeforeUnmount(() => closeSpellcheck())
+watch(selectedAreaId, () => closeSpellcheck())
+// 검사한 뒤 셀의 글이 바뀌면 옛 글의 결과를 닫는다. 적용으로 바뀐 것은 스토어의 글과 같다.
+watch(() => spellTarget.value && cellContent.get(spellTarget.value.key), (content) => {
+  if (spellTarget.value && content !== spellcheck.single?.content) closeSpellcheck()
+})
+
+function closeSpellcheck() {
+  if (!spellTarget.value) return
+  spellTarget.value = null
+  spellcheck.closeSingle().catch((e) => { saveError.value = String(e) })
+}
+
 function isNewGroup(students, index) {
   if (index === 0) return false
   const prev = students[index - 1]
@@ -1237,7 +1283,7 @@ function isNewGroup(students, index) {
                 ]"
             >
               <template v-if="!collapsedActivities.has(act.id)">
-                <textarea
+                <textarea spellcheck="false"
                     class="cell-input block mb-1.5 w-full box-border py-1.5 px-2 leading-normal bg-transparent border rounded-btn text-ink resize-none outline-none transition-[background-color,box-shadow] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
                     :class="compactCell ? 'max-h-[60px] overflow-y-auto' : ''"
                     :data-cell-key="cellKey(act.id, student.id)"
@@ -1262,6 +1308,15 @@ function isNewGroup(students, index) {
                       :activity-name="act.name"
                   />
                   <span class="mr-1">{{ cellByteLength(getCellContent(act.id, student.id)) }} Bytes</span>
+                  <button type="button"
+                      class="btn-ghost-sm"
+                      title="맞춤법 검사"
+                      aria-label="맞춤법 검사"
+                      :disabled="cellsLocked || isBlankText(getCellContent(act.id, student.id))"
+                      @click.stop="openSpellcheck(act, student, $event)"
+                  >
+                    <SpellCheck :size="16"/>
+                  </button>
                   <button type="button"
                       class="btn-ghost-sm"
                       :title="copiedCells.has(cellKey(act.id, student.id)) ? '복사됨' : '복사'"
@@ -1309,6 +1364,16 @@ function isNewGroup(students, index) {
         :student-name="historyModal.studentName"
         :current-content="historyModal.currentContent"
         @close="historyModal = null"
+    />
+
+    <SpellCheckPopover
+        v-if="spellTarget && spellcheck.single"
+        :key="spellTarget.key"
+        :anchor="spellTarget.anchor"
+        :student-name="spellTarget.studentName"
+        :area-name="spellTarget.areaName"
+        @applied="onSpellApplied"
+        @close="closeSpellcheck"
     />
 
     <!-- 빠른 텍스트 교체 모달 -->
