@@ -28,6 +28,8 @@ const props = defineProps({
   busy: {type: Boolean, default: false},
   /** 기록 셀과 같은 글자 크기(--cell-fs)와 줄간격으로 보인다. */
   dense: {type: Boolean, default: false},
+  /** 남은 지적이 없는 글을 초록으로 보인다. */
+  clean: {type: Boolean, default: false},
   /** (suggestion, to) => Promise<boolean>. 실패하면 false를 주고 item.error를 채운다. */
   apply: {type: Function, required: true},
 })
@@ -208,7 +210,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="root" tabindex="-1" @keydown.capture="dropRepeat">
-    <p class="text-ink-2 m-0 whitespace-pre-wrap break-all" :class="[dense ? 'cell-text leading-normal' : 'text-base leading-loose', {'spell-shine': item.active}]" :data-text="item.active ? segments.map(part => part.text).join('') : null">
+    <p class="m-0 whitespace-pre-wrap break-all" :class="[clean ? 'text-green' : 'text-ink-2', dense ? 'cell-text leading-normal' : 'text-base leading-loose', {'spell-shine': item.active}]" :data-text="item.active ? segments.map(part => part.text).join('') : null">
       <template v-for="part in segments" :key="part.key">
         <span v-if="part.suggestion" class="spell-wrap" :class="{'is-open': isOpen(part.suggestion)}"
               @mouseleave="leavePop(part.suggestion)"
