@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({
     Channel: class {},
 }))
 
-const {useSpellcheckStore} = await import('./spellcheck.js')
+const {useSpellcheckStore, ENGINE_IDLE_MS} = await import('./spellcheck.js')
 const {invoke} = await import('./ipc.js')
 
 const first = {start: 0, end: 2, from: '역활', to: '역할'}
@@ -260,20 +260,44 @@ describe('맞춤법 검사 스토어', () => {
         expect(called()).not.toContain('spellcheck_begin')
     })
 
-    it('셀 하나 검사: 밑줄을 받은 뒤 검사기를 끝낸다', async () => {
-        tauri.mockImplementation((command, args) => {
-            if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
-            if (command === 'spellcheck_prepare') return Promise.resolve({records: [{suggestions: [], pending: true}]})
-            if (command === 'spellcheck_check') {
-                args.onSentence.onmessage([first])
-                return Promise.resolve({sent: 1})
-            }
-            return Promise.resolve()
-        })
+    const answerCell = () => tauri.mockImplementation((command, args) => {
+        if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
+        if (command === 'spellcheck_prepare') return Promise.resolve({records: [{suggestions: [], pending: true}]})
+        if (command === 'spellcheck_check') {
+            args.onSentence.onmessage([first])
+            return Promise.resolve({sent: 1})
+        }
+        return Promise.resolve()
+    })
+    const stops = () => called().filter((c) => c === 'spellcheck_stop').length
+
+    it('셀 하나 검사: 검사기를 켜 두고, 한동안 검사가 없으면 끝낸다', async () => {
+        vi.useFakeTimers()
+        try {
+            answerCell()
+            await store.openSingle(record())
+            expect(store.single.suggestions).toEqual([first])
+            await store.closeSingle()
+            await vi.advanceTimersByTimeAsync(ENGINE_IDLE_MS - 1)
+            expect(stops()).toBe(0)
+            await store.openSingle(record())
+            await vi.advanceTimersByTimeAsync(ENGINE_IDLE_MS - 1)
+            expect(stops()).toBe(0)
+            await vi.advanceTimersByTimeAsync(1)
+            expect(stops()).toBe(1)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('기록 화면을 벗어나면 켜 둔 검사기를 바로 끝낸다', async () => {
+        answerCell()
+        await store.releaseEngine()
+        expect(stops()).toBe(0)
         await store.openSingle(record())
-        expect(store.single.suggestions).toEqual([first])
-        expect(store.single.checking).toBe(false)
-        expect(called().at(-1)).toBe('spellcheck_stop')
+        await store.releaseEngine()
+        await store.releaseEngine()
+        expect(stops()).toBe(1)
     })
 
     it('셀 하나 검사: 검사 중에 닫으면 검사기를 끝내고 결과를 버린다', async () => {

@@ -942,7 +942,10 @@ function onSpellApplied(content) {
   })
 }
 
-onBeforeUnmount(() => closeSpellcheck())
+onBeforeUnmount(() => {
+  closeSpellcheck()
+  spellcheck.releaseEngine()
+})
 watch(selectedAreaId, () => closeSpellcheck())
 // 검사한 뒤 셀의 글이 바뀌면 옛 글의 결과를 닫는다. 적용으로 바뀐 것은 스토어의 글과 같다.
 watch(() => spellTarget.value && cellContent.get(spellTarget.value.key), (content) => {

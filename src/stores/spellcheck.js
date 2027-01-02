@@ -7,6 +7,8 @@ const BASIS = ['records', 'students', 'areas', 'activities']
 const basis = () => BASIS.map((d) => revisions[d]).join(',')
 
 // 단계·선택·결과를 스토어에 두어 다른 화면에 다녀와도 이어진다. 밑줄 계산·적용·예외는 Rust가 한다.
+export const ENGINE_IDLE_MS = 3 * 60 * 1000
+
 export const useSpellcheckStore = defineStore('spellcheck', () => {
     const status = ref(null)
     // 0은 검사 도구 설치·업데이트·삭제 단계다.
@@ -98,6 +100,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         progress.done = 0
         progress.total = 0
         try {
+            cancelIdleStop()
             const session = await invoke('spellcheck_begin')
             const records = await invoke('spellcheck_records', {unit: by, ids})
             if (gen !== generation) return
@@ -175,6 +178,31 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         if (dismissals !== dismissedAt) await dropDismissed(item)
     }
 
+    // 기록 화면에서는 칸마다 이어서 검사한다. 검사기를 바로 끄면 다음 칸에서 모델을 다시 읽어 오래 걸리므로,
+    // 한동안 검사가 없을 때 끈다. 파일 닫기와 도구 설치·삭제는 Rust가 바로 끈다.
+    let idleTimer = null
+
+    function cancelIdleStop() {
+        clearTimeout(idleTimer)
+        idleTimer = null
+    }
+
+    function scheduleIdleStop() {
+        cancelIdleStop()
+        idleTimer = setTimeout(releaseEngine, ENGINE_IDLE_MS)
+    }
+
+    // 켜 둔 검사기를 지금 끈다. 검사 중이면 그 검사가 끝나며 정리한다.
+    async function releaseEngine() {
+        if (idleTimer === null) return
+        cancelIdleStop()
+        try {
+            saved(await invoke('spellcheck_stop'))
+        } catch (e) {
+            error.value = String(e)
+        }
+    }
+
     // 기록 화면의 셀 하나. 모달이 열려 있는 동안만 산다.
     const single = ref(null)
     let singleGeneration = 0
@@ -192,6 +220,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         }
         // 검사 도구는 하나만 띄운다.
         if (running.value) return end('running')
+        cancelIdleStop()
         clearWarnings()
         try {
             await fetchStatus()
@@ -208,9 +237,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         }
         if (gen !== singleGeneration) return
         end('')
-        await invoke('spellcheck_stop')
-            .then((warning) => { if (gen === singleGeneration) saved(warning) })
-            .catch((e) => { item.error = String(e) })
+        scheduleIdleStop()
     }
 
     async function closeSingle() {
@@ -351,6 +378,6 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         step, unit, scopeMode, selectedIds, staleNotice, isStale, dropIfStale,
         status, running, stopping, progress, items, filter, acting, found, finished, error, dismissed,
         cacheWarning, fetchStatus, installing, installPercent, installError, install,
-        run, stop, single, openSingle, closeSingle, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
+        run, stop, single, openSingle, closeSingle, releaseEngine, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
     }
 })
