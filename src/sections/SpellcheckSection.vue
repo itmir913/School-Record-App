@@ -2,7 +2,7 @@
 import {spellState} from '../services/spellState'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {storeToRefs} from 'pinia'
-import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck} from '@lucide/vue'
+import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck, Trash2} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import BaseModal from '../components/BaseModal.vue'
 import SpellText from '../components/SpellText.vue'
@@ -371,19 +371,21 @@ async function remove() {
 
     <BaseModal v-if="showExceptions" title="예외 목록" description="등록한 표현은 모든 파일의 검사 결과에서 제외합니다."
                max-width="480px" :busy="busy" @close="showExceptions = false">
-      <div class="px-6 py-4 flex flex-col gap-2 overflow-y-auto">
+      <div class="px-3 py-3 flex flex-col overflow-y-auto">
         <p v-if="dialogError" role="alert" class="msg-error m-0">{{ dialogError }}</p>
         <p v-if="exceptionsLoaded && !store.dismissed.length" class="text-base text-ink-4 m-0">등록한 예외가 없습니다.</p>
-        <div v-for="rule in store.dismissed" :key="`${rule.from}→${rule.to}`" class="flex items-center gap-3">
+        <div v-for="rule in store.dismissed" :key="`${rule.from}→${rule.to}`" class="flex items-center gap-3 px-3 py-2 rounded-chip transition-colors hover:bg-glass-hover">
           <span class="text-base text-ink-2 flex-1 min-w-0 break-all">{{ rule.from }} → {{ rule.to }}</span>
-          <button type="button" class="btn-secondary" :disabled="busy" @click="restore(rule)">예외 해제</button>
+          <button type="button" class="btn-ghost-sm text-red" :disabled="busy" title="예외 해제" :aria-label="`예외 해제: ${rule.from} → ${rule.to}`" @click="restore(rule)">
+            <Trash2 :size="15"/>
+          </button>
         </div>
       </div>
     </BaseModal>
 
     <BaseModal v-if="confirmingRemove" title="검사 도구를 삭제할까요?" max-width="480px" :busy="busy" @close="confirmingRemove = false">
       <div class="px-6 py-5 flex flex-col gap-2">
-        <p class="text-base text-ink-3 m-0 leading-relaxed">다시 검사하려면 검사 도구를 다운로드해야 합니다. 예외 목록은 유지됩니다.</p>
+        <p class="text-base text-ink-3 m-0 leading-relaxed">이 컴퓨터에 설치된 검사 도구와 언어 모델 파일을 삭제합니다. 다시 검사하려면 인터넷에 연결하여 새로 다운로드해야 합니다. 학생 기록과 예외 목록은 삭제되지 않습니다.</p>
         <p v-if="dialogError" role="alert" class="msg-error m-0">{{ dialogError }}</p>
       </div>
       <template #footer>

@@ -1376,6 +1376,7 @@ function isNewGroup(students, index) {
         :anchor="spellTarget.anchor"
         :student-name="spellTarget.studentName"
         :area-name="spellTarget.areaName"
+        :font-size="configStore.recordCellFontSize + CELL_FS_OFFSET"
         @applied="onSpellApplied"
         @close="closeSpellcheck"
     />
