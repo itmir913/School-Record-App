@@ -927,5 +927,3 @@ onActivated(() => {
   </div>
 </template>
 
-<style scoped>
-</style>

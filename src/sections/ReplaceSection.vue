@@ -626,7 +626,10 @@ onActivated(async () => {
       <!-- ─── Step 3: 미리보기 및 적용 ─────────────────────────── -->
       <div v-if="step === 3">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 미리보기 및 적용</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">변경될 항목을 미리 확인한 후 치환을 적용하세요.</p>
+        <p class="text-base text-ink-4 m-0 mb-6">
+          변경될 항목을 미리 확인한 후 치환을 적용하세요.
+          <span class="text-amber">적용 전 스냅샷 생성을 권장합니다. (사이드바 하단 → 스냅샷)</span>
+        </p>
 
         <!-- 버튼 행 -->
         <div class="flex gap-2 mb-4">
@@ -638,12 +641,6 @@ onActivated(async () => {
             <Eye :size="15"/>
             {{ isPreviewing ? '미리보기 중...' : '미리보기' }}
           </button>
-        </div>
-
-        <!-- 스냅샷 권장 안내 -->
-        <div class="flex items-center gap-1.5 text-amber text-base mt-3 mb-3 py-2 px-3 bg-amber/[0.06] rounded-chip border border-amber-edge">
-          <TriangleAlert :size="14"/>
-          적용 전 스냅샷 생성을 권장합니다. (사이드바 하단 → 스냅샷)
         </div>
 
         <!-- 오류 -->
