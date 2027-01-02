@@ -11,6 +11,7 @@ pub mod replace;
 pub mod rule_import;
 pub mod snapshot;
 pub mod spellcheck;
+pub mod spellcheck_cache;
 pub mod spellcheck_install;
 pub mod student;
 pub mod similarity;

@@ -59,6 +59,10 @@ fn main() {
             if let Ok(local_data) = app.path().app_local_data_dir() {
                 install_dir::start_cleanup(&local_data);
             }
+            match commands::spellcheck_cache::cache_dir(app.handle()) {
+                Ok(dir) => commands::spellcheck_cache::remove_unused(&dir, std::time::SystemTime::now()),
+                Err(e) => eprintln!("맞춤법 검사 캐시 폴더를 알 수 없습니다: {e}"),
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -212,6 +212,7 @@ async function remove() {
     >
       <!-- my-auto: 세로 가운데. 창이 낮으면 위에서부터 놓여 잘리지 않는다. -->
       <div v-if="store.step === 0" class="min-h-full flex flex-col">
+        <p v-if="store.cacheWarning" role="alert" class="msg-error m-0">{{ store.cacheWarning }}</p>
         <div class="w-full max-w-lg m-auto shrink-0 flex flex-col gap-5 text-center">
           <div class="flex flex-col items-center gap-2">
             <SpellCheck :size="40" class="text-blue" aria-hidden="true"/>
@@ -318,6 +319,7 @@ async function remove() {
         </div>
         <p v-if="loadError" role="alert" class="msg-error m-0">{{ loadError }}</p>
         <p v-if="store.error" role="alert" class="msg-error m-0">{{ store.error }}</p>
+        <p v-if="store.cacheWarning" role="alert" class="msg-error m-0">{{ store.cacheWarning }}</p>
 
         <div v-if="store.finished && !store.progress.total" class="empty-state">
           <ScanSearch :size="40" class="text-ink-5" aria-hidden="true"/>

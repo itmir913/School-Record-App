@@ -122,6 +122,7 @@ onUnmounted(() => {
         <p v-else-if="item.notice === 'missing'" class="text-base text-ink-3 m-0">맞춤법 검사 메뉴에서 검사 도구를 설치하거나 업데이트하세요.</p>
         <SpellText v-else dense :item="item" :busy="store.acting" :apply="apply" @dismiss="store.dismiss(item, $event)"/>
         <p v-if="item.error" role="alert" class="text-base text-red mt-2 mb-0">{{ item.error }}</p>
+        <p v-if="store.cacheWarning" role="alert" class="text-base text-red mt-2 mb-0">{{ store.cacheWarning }}</p>
       </div>
     </div>
   </Teleport>

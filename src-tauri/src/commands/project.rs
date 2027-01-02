@@ -1,4 +1,6 @@
 use crate::commands::config::{has_app_configs, set_config_impl};
+use crate::commands::spellcheck::{places, save_cache, SpellEngine};
+use crate::commands::spellcheck_cache::{with_warning, Places};
 use crate::engine::{validate_existing_path, validate_parent_dir_path};
 use crate::state::{
     clear_crypto_state, clear_replace_cache, CryptoStateHandle, DbPathState, DbState,
@@ -84,13 +86,39 @@ pub fn close_project(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
     cache: State<ReplaceCacheState>,
-    engine: State<crate::commands::spellcheck::SpellEngine>,
-) -> Result<(), String> {
+    app: tauri::AppHandle,
+    engine: State<SpellEngine>,
+) -> Result<Option<String>, String> {
+    let places = places(&app);
+    close_with_spellcheck(&engine, &state, &db_path, &crypto, &cache, places)
+}
+
+/// 검사를 멈추고, 바뀐 캐시를 남기고, 비운 뒤 닫는다. 이 순서여야 저장할 때 파일과 키가 있다.
+pub(crate) fn close_with_spellcheck(
+    engine: &SpellEngine,
+    state: &DbState,
+    db_path: &DbPathState,
+    crypto: &CryptoStateHandle,
+    cache: &ReplaceCacheState,
+    places: Result<Places, String>,
+) -> Result<Option<String>, String> {
     // 검사기는 닫는 파일의 글을 들고 있다. 화면이 새로 고쳐졌어도 여기서 끝난다.
     let stopped = engine.stop();
+    let warning = save_cache(engine, state, db_path, crypto, places);
     engine.forget();
-    close_current(&state, &db_path, &crypto, &cache)?;
-    stopped
+    // 캐시를 남기지 못한 것은 닫기 실패가 아니다.
+    with_warning(close_current(state, db_path, crypto, cache).and(stopped), warning)
+}
+
+/// 파일을 열거나 만들 때. `stop` 없이 비우면 늦게 끝난 검사가 다시 담고, 그것이 새 파일의 것으로 남는다.
+pub(crate) fn switching_file<T>(
+    engine: &SpellEngine,
+    open: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let stopped = engine.stop();
+    engine.forget();
+    stopped?;
+    open()
 }
 
 pub(crate) fn new_project_impl(
@@ -215,9 +243,10 @@ pub fn new_project(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
     cache: State<ReplaceCacheState>,
+    engine: State<SpellEngine>,
 ) -> Result<(), String> {
     let version = app.package_info().version.to_string();
-    new_project_impl(&path, &version, &state, &db_path, &crypto, &cache)
+    switching_file(&engine, || new_project_impl(&path, &version, &state, &db_path, &crypto, &cache))
 }
 
 #[tauri::command]
@@ -227,8 +256,9 @@ pub fn open_project(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
     cache: State<ReplaceCacheState>,
+    engine: State<SpellEngine>,
 ) -> Result<(), String> {
-    open_project_impl(&path, &state, &db_path, &crypto, &cache)
+    switching_file(&engine, || open_project_impl(&path, &state, &db_path, &crypto, &cache))
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+use crate::commands::spellcheck_cache::{cache_dir, discarding_old};
 use crate::commands::config::{get_config_impl, set_config_impl};
 use crate::db::with_transaction;
 use crate::crypto::{decrypt, derive_key, encrypt, generate_salt, maybe_decrypt, maybe_encrypt};
@@ -254,7 +255,7 @@ pub(crate) fn is_encryption_enabled(conn: &Connection) -> Result<bool, String> {
     Ok(get_config_impl(conn, KEY_ENCRYPTION_ENABLED)?.as_deref() == Some("true"))
 }
 
-fn encryption_material(conn: &Connection) -> Result<(Vec<u8>, String), String> {
+pub(crate) fn encryption_material(conn: &Connection) -> Result<(Vec<u8>, String), String> {
     let salt_b64 = get_config_impl(conn, KEY_PBKDF2_SALT)?.ok_or("암호화 설정이 없습니다.")?;
     let salt = B64
         .decode(&salt_b64)
@@ -760,12 +761,16 @@ pub fn enable_encryption(
 
 #[tauri::command]
 pub fn disable_encryption(
+    app: tauri::AppHandle,
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let mut guard = db.0.lock().map_err(|e| e.to_string())?;
-    disable_encryption_impl(db_conn_mut(&mut guard)?, &crypto, &db_path)
+    let (_, warning) = discarding_old(db_conn_mut(&mut guard)?, cache_dir(&app), |conn| {
+        disable_encryption_impl(conn, &crypto, &db_path)
+    })?;
+    Ok(warning.into_iter().collect())
 }
 
 /// 정리를 지금 다시 시도한다. 설정 화면의 "지금 정리" 버튼이 호출한다.
@@ -779,6 +784,7 @@ pub fn retry_encryption_purge(db: State<DbState>) -> Result<(), String> {
 pub fn change_encryption_password(
     old_password: String,
     new_password: String,
+    app: tauri::AppHandle,
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
@@ -786,5 +792,9 @@ pub fn change_encryption_password(
     let old_password = Zeroizing::new(old_password);
     let new_password = Zeroizing::new(new_password);
     let mut guard = db.0.lock().map_err(|e| e.to_string())?;
-    change_encryption_password_impl(db_conn_mut(&mut guard)?, &crypto, &db_path, &old_password, &new_password)
+    let (mut warnings, warning) = discarding_old(db_conn_mut(&mut guard)?, cache_dir(&app), |conn| {
+        change_encryption_password_impl(conn, &crypto, &db_path, &old_password, &new_password)
+    })?;
+    warnings.extend(warning);
+    Ok(warnings)
 }
