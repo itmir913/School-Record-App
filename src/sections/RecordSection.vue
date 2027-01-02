@@ -693,11 +693,14 @@ onBeforeUnmount(() => {
 
 // 학년·반·번호 열 폭은 머리글("번호" 두 글자)이 셀 글씨 크기를 따라 커져도 들어가게 넓힌다.
 const PI_COL_MIN_PX = 48
-const NAME_COL_PX = 100
+const NAME_COL_MIN_PX = 100
 const piColPx = computed(() =>
     Math.max(PI_COL_MIN_PX, Math.ceil(2 * (configStore.recordCellFontSize + CELL_FS_OFFSET) + 12)))
+// 이름 열도 네 글자 이름이 한 줄에 들어가게 넓힌다.
+const nameColPx = computed(() =>
+    Math.max(NAME_COL_MIN_PX, Math.ceil(4 * (configStore.recordCellFontSize + CELL_FS_OFFSET) + 22)))
 const nameLeftPx = computed(() => collapsePersonalInfo.value ? 0 : 3 * piColPx.value)
-const fixedBasePx = computed(() => nameLeftPx.value + NAME_COL_PX)
+const fixedBasePx = computed(() => nameLeftPx.value + nameColPx.value)
 const nameColLeft = 'left-name'
 const previewColLeft = 'left-pv'
 // ── 열 너비 단계(#83) ───────────────────────────────
@@ -733,6 +736,7 @@ const previewCanGrow = computed(() =>
 const byteColLeft = 'left-byte'
 const stickyVars = computed(() => ({
   '--pi-w': piColPx.value + 'px',
+  '--name-w': nameColPx.value + 'px',
   '--name-left': nameLeftPx.value + 'px',
   '--pv-left': fixedBasePx.value + 'px',
   '--byte-left': (fixedBasePx.value + (showPreview.value ? PREVIEW_PX[previewStep.value] : 0)) + 'px',
@@ -1114,7 +1118,7 @@ function isNewGroup(students, index) {
                 :class="freezeColumns ? 'sticky top-0 z-[5]' : ''"
             ><button type="button" class="w-full h-full py-2.5 px-1 cursor-pointer select-none hover:bg-surface" title="클릭하여 학년·반·번호 숨기기" aria-expanded="true" aria-label="번호 — 학년·반·번호 숨기기" @click="setToolbarOption('collapsePersonalInfo', true)">번호</button></th>
             <th
-                class="th-fixed font-semibold bg-base py-2.5 px-2.5 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center w-[100px] min-w-[100px] max-w-[100px]"
+                class="th-fixed font-semibold bg-base py-2.5 px-2.5 border-b border-line-soft border-r border-line-soft whitespace-nowrap text-center name-col"
                 :class="[
                   freezeColumns ? 'sticky top-0 z-[5]' : '',
                   nameColLeft,
@@ -1196,24 +1200,24 @@ function isNewGroup(students, index) {
             <!-- 학년 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-0"
+                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-0"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.grade }}</td>
             <!-- 반 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-pi-1"
+                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-pi-1"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.class_num }}</td>
             <!-- 번호 -->
             <td
                 v-if="!collapsePersonalInfo"
-                class="td-fixed text-base text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-pi-2"
+                class="td-fixed text-ink-3 bg-base py-1.5 px-1 border-b border-line-soft border-r border-line-soft align-top text-center pi-col left-pi-2"
                 :class="[freezeColumns ? 'sticky z-[2]' : '', studentRowBgClass(student.id)]"
             >{{ student.number }}</td>
             <!-- 이름 -->
             <td
-                class="td-fixed text-base text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-soft border-r border-line-soft align-top text-center w-[100px] min-w-[100px] max-w-[100px] break-all"
+                class="td-fixed text-ink-2 bg-base py-1.5 px-2.5 border-b border-line-soft border-r border-line-soft align-top text-center name-col break-all"
                 :class="[
                   freezeColumns ? 'sticky z-[2]' : '',
                   nameColLeft,

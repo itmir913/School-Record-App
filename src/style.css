@@ -1044,6 +1044,7 @@ th:not(:hover):not(:has(:focus-visible)) .col-w-btn[aria-disabled="true"] { opac
 .pi-col      { width: var(--pi-w); min-width: var(--pi-w); max-width: var(--pi-w); }
 .left-pi-1   { left: var(--pi-w); }
 .left-pi-2   { left: calc(var(--pi-w) * 2); }
+.name-col    { width: var(--name-w); min-width: var(--name-w); max-width: var(--name-w); }
 .left-name   { left: var(--name-left); }
 .left-pv     { left: var(--pv-left); }
 .left-byte   { left: var(--byte-left); }
