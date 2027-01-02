@@ -367,14 +367,17 @@ input[type="password"]::-ms-clear {
 .spell-wrap { position: relative; }
 .spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
-  display: flex; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
-  flex-direction: column; gap: 0.375rem; padding: 0.75rem; box-sizing: border-box;
+  display: grid; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
+  grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); grid-auto-rows: max-content;
+  gap: 0.5rem 0.75rem; padding: 0.75rem; box-sizing: border-box;
   white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left;
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
 }
-.spell-pop-from { display: block; min-height: 1.5em; max-height: 6em; overflow: auto; white-space: pre-wrap; color: var(--c-red); }
+.spell-pop-label { align-self: start; padding-top: 0.5625rem; }
+.spell-pop-from { display: block; min-height: 0; max-height: 6em; overflow: auto; white-space: pre-wrap; color: var(--c-red); }
 /* .ui-input의 고정 높이를 덮는다. 높이는 글에 맞춰 늘고 그 뒤는 스크롤한다. */
-.ui-input.spell-pop-to { height: auto; min-height: var(--spacing-control); max-height: 9.5em; padding-block: 0.5rem; resize: none; line-height: 1.5; font-family: inherit; }
+.ui-input.spell-pop-to { scrollbar-width: none; height: auto; min-height: var(--spacing-control); max-height: 9.5em; padding-block: 0.5rem; resize: none; line-height: 1.5; font-family: inherit; }
+.spell-pop-to::-webkit-scrollbar { display: none; }
 .spell-progress-btn { flex: 1 1 10rem; display: flex; align-items: center; height: var(--spacing-control); padding: 0; border: 0; background: none; cursor: pointer; }
 .spell-progress-btn:disabled { cursor: default; }
 .spell-progress { appearance: none; -webkit-appearance: none; width: 100%; height: 14px; border: 0; border-radius: 999px; overflow: hidden; background: var(--c-line); }

@@ -3,6 +3,8 @@ import {ref} from 'vue'
 
 // 수정안 팝업은 화면에 하나만 연다. 모든 SpellText가 함께 본다.
 const pop = ref(null)
+// 교사가 팝업을 직접 닫은 횟수. 적용을 기다리는 사이에 닫으면 다음 것을 열지 않는다.
+let closedByUser = 0
 </script>
 
 <script setup>
@@ -69,12 +71,15 @@ const leavePop = (s) => {
 // 닫으면 고친 글은 버린다.
 function closePop(event) {
   const mark = event.target.closest('.spell-wrap')?.querySelector('.spell-mark')
+  closedByUser++
   pop.value = null
   mark?.focus({preventScroll: true})
 }
 
 const onOutside = (event) => {
-  if (pop.value && !event.target.closest?.('.spell-wrap.is-open')) pop.value = null
+  if (!pop.value || event.target.closest?.('.spell-wrap.is-open')) return
+  closedByUser++
+  pop.value = null
 }
 
 // 팝업이 스크롤 영역 밖으로 잘리지 않게 위치와 높이를 잰다. 위·아래는 처음 정한 쪽을 지킨다.
@@ -91,7 +96,7 @@ function placePop(wrap) {
   const height = body ? body.clientHeight : window.innerHeight
   box.style.width = Math.min(448, width - 16) + 'px'
   area.style.height = 'auto'
-  area.style.height = area.scrollHeight + 'px'
+  area.style.height = area.scrollHeight + area.offsetHeight - area.clientHeight + 'px'
   const {x, y, above, maxHeight} = placePopover(wrap.querySelector('.spell-mark').getClientRects()[0], box.getBoundingClientRect(),
       {left, top, right: left + width, bottom: top + height}, pop.value.above)
   pop.value.above = above
@@ -111,19 +116,45 @@ function focusFrom(start) {
   next?.focus({preventScroll: true})
 }
 
+// 적용하면 다음 팝업이 같은 자리에 열린다. 더블클릭의 둘째 클릭(detail 2)은 단추에서 버린다.
 async function submit(s) {
   if (blocked(s)) return
+  // 남은 지적이 없으면 목록에서 이 카드가 빠지므로, 뒤의 카드는 적용하기 전에 잡아 둔다.
+  const self = root.value
+  const card = self.closest('.spell-card')
+  const later = []
+  for (let next = card?.nextElementSibling; next; next = next.nextElementSibling) later.push(next)
+  const closed = closedByUser
   const ok = await props.apply(s, pop.value.draft)
-  // 기다리는 사이에 다른 글의 팝업을 열었으면 건드리지 않는다.
-  if (!isOpen(s)) return
+  // 기다리는 사이에 교사가 닫았거나 다른 팝업을 열었으면 건드리지 않는다.
+  if (closed !== closedByUser || (pop.value && !isOpen(s))) return
   if (ok) pop.value = null
   await nextTick()
-  if (ok) focusFrom(s.start)
+  if (ok) openNext(self, s.start, later)
   else {
     // 고친 글은 남긴다. 오류 문구만큼 높이가 늘었다.
-    root.value?.querySelector('.spell-pop textarea')?.focus({preventScroll: true})
+    self.querySelector('.spell-pop textarea')?.focus({preventScroll: true})
     replace()
   }
+}
+
+// 같은 글의 다음 밑줄, 없으면 다음 카드의 첫 밑줄을 연다. 카드가 바뀌면 위로 올린다.
+function openNext(self, start, later) {
+  const here = self.isConnected
+      ? [...self.querySelectorAll('.spell-mark')].find((m) => Number(m.dataset.start) >= start)
+      : null
+  const mark = here ?? later.filter((card) => card.isConnected).map((card) => card.querySelector('.spell-mark')).find(Boolean)
+  if (!mark) {
+    if (self.isConnected) self.focus({preventScroll: true})
+    return
+  }
+  const body = mark.closest('.page-body')
+  if (!here && body) {
+    // 팝업의 위·아래를 옮긴 자리에서 재야 하므로 바로 옮긴다.
+    const offset = mark.closest('.spell-card').getBoundingClientRect().top - body.getBoundingClientRect().top
+    body.scrollTop += offset - 16
+  }
+  mark.click()
 }
 
 // 예외 등록 등으로 열어 둔 제안이 사라지면 닫는다. 남으면 다른 밑줄이 열리지 않는다.
@@ -178,17 +209,17 @@ onUnmounted(() => {
           <span v-if="isOpen(part.suggestion)" class="spell-pop" role="dialog" aria-label="수정안"
                 @pointerdown="pop.pinned = true">
             <span class="text-ink-4">원문</span>
-            <del class="spell-pop-from">{{ part.suggestion.from }}</del>
-            <label class="text-ink-4" :for="'spell-to-' + uid">수정</label>
+            <span class="spell-pop-from">{{ part.suggestion.from }}</span>
+            <label class="text-ink-4 spell-pop-label" :for="'spell-to-' + uid">수정</label>
             <textarea :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
                       @focus="pop.pinned = true" @input="replace" @keydown.stop="onDraftKey($event, part.suggestion)"/>
-            <span v-if="item.error" role="alert" class="text-red">{{ item.error }}</span>
-            <span class="flex justify-end gap-2 shrink-0">
+            <span v-if="item.error" role="alert" class="col-span-2 text-red">{{ item.error }}</span>
+            <span class="col-span-2 flex justify-end gap-2">
               <button type="button" class="btn-secondary" :disabled="item.checking || busy"
                       :title="part.suggestion.from + ' → ' + part.suggestion.to"
                       @click="emit('dismiss', part.suggestion)">예외 등록</button>
               <button type="button" class="btn-primary" :disabled="blocked(part.suggestion)"
-                      @click="submit(part.suggestion)">적용</button>
+                      @click="$event.detail < 2 && submit(part.suggestion)">적용</button>
             </span>
           </span>
         </span>
