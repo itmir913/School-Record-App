@@ -28,7 +28,7 @@ const item = computed(() => store.single)
 const box = useTemplateRef('box')
 const body = useTemplateRef('body')
 useModalFocus(box)
-// 긴 글만 스크롤한다. 늘 스크롤 상자로 두면 짧은 글에서 수정안 팝업이 잘린다.
+// 긴 글만 스크롤한다. 늘 스크롤 상자로 두면 짧은 글에서 교정 제안 팝업이 잘린다.
 const long = ref(false)
 
 async function apply(suggestion, to) {
@@ -79,7 +79,7 @@ function close() {
   emit('close')
 }
 
-// X와 Esc로만 닫는다. 수정안 팝업이 먼저 처리한 Esc와, 위에 뜬 모달의 Esc는 건드리지 않는다.
+// X와 Esc로만 닫는다. 교정 제안 팝업이 먼저 처리한 Esc와, 위에 뜬 모달의 Esc는 건드리지 않는다.
 const onKey = (event) => {
   if (!event.defaultPrevented && !document.querySelector('.modal-overlay') && takeEscape(event)) close()
 }

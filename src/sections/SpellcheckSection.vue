@@ -109,13 +109,13 @@ const empty = computed(() => {
   if (store.finished && !store.progress.total) return {title: '검사할 기록이 없습니다', desc: '선택한 범위에 작성된 기록이 없습니다.'}
   if (store.running) {
     return store.items.length
-        ? {title: '아직 수정할 표현이 없습니다', desc: '검사 중입니다. 수정안이 발견되면 여기에 나타납니다.'}
+        ? {title: '아직 수정할 표현이 없습니다', desc: '검사 중입니다. 교정 제안이 있으면 여기에 표시됩니다.'}
         : {title: '기록을 불러오는 중입니다', desc: ''}
   }
   if (!store.items.length) return {title: '검사한 기록이 없습니다', desc: '다시 검사하세요.'}
-  if (store.found) return {title: '남은 수정안이 없습니다', desc: store.finished ? '모든 수정안을 처리했습니다.' : '검사하지 못한 기록이 있습니다. 다시 검사하세요.', done: store.finished}
+  if (store.found) return {title: '남은 교정 제안이 없습니다', desc: store.finished ? '모두 확인했습니다.' : '검사하지 못한 기록이 있습니다. 다시 검사하세요.', done: store.finished}
   return store.finished
-      ? {title: '수정할 표현이 없습니다', desc: '맞춤법 검사에서 수정안이 발견되지 않았습니다.', done: true}
+      ? {title: '수정할 표현이 없습니다', desc: '맞춤법 검사에서 고칠 표현을 찾지 못했습니다.', done: true}
       : {title: '수정할 표현이 아직 없습니다', desc: '검사하지 못한 기록이 있습니다. 다시 검사하세요.'}
 })
 const who = item => [item.grade, item.class_num, item.number].filter(Boolean).join('-')
@@ -139,7 +139,7 @@ function inView(card) {
   const view = card.closest('.page-body').getBoundingClientRect()
   return box.bottom > view.top && box.top < view.bottom
 }
-// 검사 중인 카드를 보고 있을 때만 다음 카드로 따라간다. 다른 곳을 보거나 수정안을 고치는 중이면 두고 본다.
+// 검사 중인 카드를 보고 있을 때만 다음 카드로 따라간다. 다른 곳을 보거나 교정 제안을 고치는 중이면 두고 본다.
 let following = true
 watch(() => store.items.find(i => i.active)?.id, async (id, before) => {
   // 화면을 다시 그리기 전이라 여기서 잡히는 것은 방금까지 검사하던 카드다.
@@ -315,7 +315,7 @@ async function remove() {
       <div v-if="store.step === 3" class="flex flex-col gap-5" :class="{'min-h-full': empty}">
         <div class="-mb-1">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
-          <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
+          <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 교정 제안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
         </div>
         <div class="spell-bar flex flex-wrap items-center gap-4">
           <div class="flex gap-2" role="tablist">

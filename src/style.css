@@ -363,7 +363,7 @@ input[type="password"]::-ms-clear {
 /* 공용 컴포넌트 클래스는 components 층에 둔다. 그래야 템플릿의 Tailwind 유틸이
  * 덮을 수 있다(예: `.ui-input`의 w-full을 `w-auto`로). 층 밖에 두면 유틸이 진다. */
 @layer components {
-/* ── 맞춤법 검사: 밑줄과 수정안 팝업 ── */
+/* ── 맞춤법 검사: 밑줄과 교정 제안 팝업 ── */
 .spell-wrap { position: relative; }
 .spell-mark { color: var(--c-red); text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
@@ -396,7 +396,7 @@ input[type="password"]::-ms-clear {
 @media (prefers-reduced-motion: reduce) { .spell-progress.is-running { animation: none; } .spell-progress.is-running::-webkit-progress-value { background-image: none; } }
 .spell-cell-backdrop { position: fixed; inset: 0; z-index: 39; background: var(--c-overlay); backdrop-filter: blur(6px); }
 .cell-text { font-size: var(--cell-fs, 16px); }
-/* 기록 셀의 검사 창. 표 위에 겹친다. 수정안 팝업이 밖으로 나올 수 있게 넘침을 자르지 않는다. */
+/* 기록 셀의 검사 창. 표 위에 겹친다. 교정 제안 팝업이 밖으로 나올 수 있게 넘침을 자르지 않는다. */
 .spell-cell-pop {
   position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 0.5rem; width: min(600px, calc(100vw - 16px));
   padding: 0.75rem 1rem; box-sizing: border-box; background: var(--c-surface); border: 1px solid var(--c-line);

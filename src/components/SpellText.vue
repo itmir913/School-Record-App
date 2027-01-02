@@ -1,7 +1,7 @@
 <script>
 import {ref} from 'vue'
 
-// 수정안 팝업은 화면에 하나만 연다. 모든 SpellText가 함께 본다.
+// 교정 제안 팝업은 화면에 하나만 연다. 모든 SpellText가 함께 본다.
 const pop = ref(null)
 // 교사가 팝업을 직접 닫은 횟수. 적용을 기다리는 사이에 닫으면 다음 것을 열지 않는다.
 let closedByUser = 0
@@ -12,7 +12,7 @@ const AUTO_OPEN_GUARD_MS = 500
 
 <script setup>
 /**
- * 맞춤법 지적을 밑줄로 보이는 글과 수정안 팝업. 맞춤법을 보이는 곳은 이 컴포넌트를 쓴다.
+ * 맞춤법 지적을 밑줄로 보이는 글과 교정 제안 팝업. 맞춤법을 보이는 곳은 이 컴포넌트를 쓴다.
  * 마우스를 올리면 미리보기, 누르거나 입력하면 고정한다.
  *
  * 스토어를 모른다. 적용·예외 등록은 부모가 한다.
@@ -180,7 +180,7 @@ watch(() => props.item.suggestions, async (list) => {
   focusFrom(start)
 })
 
-// 키를 누르고 있어 반복되는 Enter·Space는 버린다. 확인하지 않은 수정안이 연달아 적용된다.
+// 키를 누르고 있어 반복되는 Enter·Space는 버린다. 확인하지 않은 교정 제안이 연달아 적용된다.
 function dropRepeat(event) {
   if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return
   event.preventDefault()
@@ -220,7 +220,7 @@ onUnmounted(() => {
                 @click="openPop($event, part.suggestion, true)"
                 @keydown.enter.prevent="openPop($event, part.suggestion, true)"
                 @keydown.space.prevent="openPop($event, part.suggestion, true)">{{ part.text }}</span>
-          <span v-if="isOpen(part.suggestion)" class="spell-pop" role="dialog" aria-label="수정안"
+          <span v-if="isOpen(part.suggestion)" class="spell-pop" role="dialog" aria-label="교정 제안"
                 @pointerdown="pop.pinned = true">
             <!-- 좁으면 이 부분만 스크롤한다. 단추 줄은 늘 보인다. -->
             <span class="spell-pop-body">
