@@ -295,7 +295,7 @@ export function buildPlan(files: readonly QsFile[], db: QsDb, preview: readonly 
     } else if (p.activityNames.length > 1) {
       errors.push(`한 파일에 활동이 여러 개 있습니다(${p.activityNames.join(', ')}). '가져오기' 탭을 쓰세요.`)
     } else if (isAmbiguousActivityMatch(p.spellings, db.activities)) {
-      errors.push(`같은 이름으로 볼 수 있는 기존 활동이 여럿입니다(${p.activityNames[0]}). '가져오기' 탭에서 고르세요.`)
+      errors.push(`같은 이름으로 볼 수 있는 기존 활동이 여럿입니다(${p.activityNames[0]}). '가져오기' 탭에서 선택하세요.`)
       activityName = p.activityNames[0]
     } else {
       activityName = p.activityNames[0]

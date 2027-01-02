@@ -264,7 +264,7 @@ defineExpose({processFile})
             <!-- 행간만큼 글자가 내려앉는다 — 당겨 옆 패널(단추 윗변)과 같은 위 여백(p-5)에 맞춘다(실측) -->
             <p class="text-base font-semibold text-ink-3 m-0 -mt-1">미리보기</p>
             <p class="text-base text-ink-4 -mt-1.5 m-0">
-              <template v-if="!allMapped">필수 열을 고르면 추가·갱신될 항목이 표시됩니다.</template>
+              <template v-if="!allMapped">필수 열을 선택하면 추가·갱신될 항목이 표시됩니다.</template>
               <template v-else-if="previewing && !summary">확인하는 중...</template>
               <template v-else-if="summary">
                 <!-- 추가·갱신·변경 없음은 항목(규칙·그룹) 단위, 오류는 파일 행 단위다. 단위를 붙여 섞이지 않게 한다. -->

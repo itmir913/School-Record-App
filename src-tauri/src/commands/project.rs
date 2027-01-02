@@ -84,8 +84,12 @@ pub fn close_project(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
     cache: State<ReplaceCacheState>,
+    engine: State<crate::commands::spellcheck::SpellEngine>,
 ) -> Result<(), String> {
-    close_current(&state, &db_path, &crypto, &cache)
+    // 검사기는 닫는 파일의 글을 들고 있다. 화면이 새로 고쳐졌어도 여기서 끝난다.
+    let stopped = engine.stop();
+    close_current(&state, &db_path, &crypto, &cache)?;
+    stopped
 }
 
 pub(crate) fn new_project_impl(

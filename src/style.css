@@ -363,6 +363,20 @@ input[type="password"]::-ms-clear {
 /* 공용 컴포넌트 클래스는 components 층에 둔다. 그래야 템플릿의 Tailwind 유틸이
  * 덮을 수 있다(예: `.ui-input`의 w-full을 `w-auto`로). 층 밖에 두면 유틸이 진다. */
 @layer components {
+/* ── 맞춤법 검사: 밑줄과 마우스를 올리면 뜨는 대안 ── */
+.spell-mark { position: relative; text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
+.spell-pop {
+  display: none; position: absolute; left: 0; top: 100%; z-index: 20; width: max-content; max-width: 22rem;
+  flex-direction: column; gap: 0.5rem; padding: 0.75rem; white-space: normal;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
+}
+.spell-mark:hover .spell-pop, .spell-mark:focus-within .spell-pop { display: flex; }
+.spell-pop-to { font-weight: 600; color: var(--c-blue); }
+.spell-progress { flex: 0 1 40rem; height: 8px; accent-color: var(--c-blue); }
+.spell-progress.is-done { accent-color: var(--c-green); }
+/* 자릿수가 늘어도 막대 길이가 변하지 않게, 가장 긴 글을 안 보이게 겹쳐 폭을 잡는다. */
+.spell-count { display: grid; text-align: right; white-space: nowrap; }
+.spell-count > * { grid-area: 1 / 1; }
 /* ── 활동 바로가기 배지: 누르면 그 활동 셀을 기록 화면에서 연다(유사도 검증·학생 미리보기) ── */
 .act-jump {
   display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.375rem; padding: 0 0.5rem;

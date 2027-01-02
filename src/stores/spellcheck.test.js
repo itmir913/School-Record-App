@@ -1,0 +1,108 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {createPinia, setActivePinia} from 'pinia'
+
+const tauri = vi.fn()
+vi.mock('@tauri-apps/api/core', () => ({
+    invoke: (...args) => tauri(...args),
+    Channel: class {},
+}))
+
+const {useSpellcheckStore} = await import('./spellcheck.js')
+const {invoke} = await import('./ipc.js')
+
+const first = {start: 0, end: 2, from: '역활', to: '역할'}
+const second = {start: 3, end: 5, from: '함.', to: '함!'}
+const item = (suggestions) => ({content: '역활 함.', suggestions, checking: false, error: ''})
+
+describe('맞춤법 검사 스토어', () => {
+    let store
+    beforeEach(() => {
+        setActivePinia(createPinia())
+        tauri.mockReset()
+        store = useSpellcheckStore()
+    })
+
+    it('예외 등록하는 동안에는 적용하지 않고, 그 사이에 붙은 밑줄을 버리지 않는다', async () => {
+        const target = item([first, second])
+        store.items.push(target)
+        const late = {start: 6, end: 7, from: '가', to: '나'}
+        let answer
+        tauri.mockImplementation((command) => {
+            if (command === 'spellcheck_filter') return new Promise((resolve) => { answer = resolve })
+            return Promise.resolve()
+        })
+        const dismissing = store.dismiss(store.items[0], first)
+        await vi.waitFor(() => expect(answer).toBeTruthy())
+        store.items[0].suggestions.push(late)
+        await store.accept(store.items[0], second)
+        answer([second])
+        await dismissing
+        expect(tauri.mock.calls.map((c) => c[0])).not.toContain('spellcheck_apply')
+        expect(store.items[0].suggestions).toEqual([second, late])
+        expect(store.acting).toBe(false)
+    })
+
+    it('닫을 때는 검사 중이 아니어도 검사기를 끝낸다', () => {
+        tauri.mockResolvedValue()
+        store.reset()
+        expect(tauri).toHaveBeenCalledWith('spellcheck_stop')
+    })
+
+    it('검사한 뒤 내용이 바뀌면 결과를 비우고 범위 선택으로 돌아간다. 여기서 적용한 것은 비우지 않는다', async () => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') {
+                return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
+            }
+            if (command === 'spellcheck_check') {
+                args.onSentence.onmessage([first, second])
+                return Promise.resolve(1)
+            }
+            if (command === 'spellcheck_apply') return Promise.resolve({content: '역할 함.', rest: [second]})
+            return Promise.resolve()
+        })
+        await store.run()
+        await store.accept(store.items[0], first)
+        store.dropIfStale()
+        expect(store.step).toBe(3)
+        await invoke('upsert_record', {})
+        store.dropIfStale()
+        expect(store.step).toBe(2)
+        expect(store.items).toEqual([])
+        expect(store.staleNotice).toContain('다시 검사')
+    })
+
+    it('적용하는 사이에 낀 바깥 변경은 낡음으로 남는다', async () => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') {
+                return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
+            }
+            if (command === 'spellcheck_check') {
+                args.onSentence.onmessage([first, second])
+                return Promise.resolve(1)
+            }
+            if (command === 'spellcheck_apply') {
+                return invoke('upsert_record', {}).then(() => ({content: '역할 함.', rest: [second]}))
+            }
+            return Promise.resolve()
+        })
+        await store.run()
+        await store.accept(store.items[0], first)
+        expect(store.isStale).toBe(true)
+    })
+
+    it('응답보다 늦게 온 밑줄을 기다린다', async () => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') {
+                return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
+            }
+            if (command === 'spellcheck_check') {
+                setTimeout(() => args.onSentence.onmessage([first]), 30)
+                return Promise.resolve(1)
+            }
+            return Promise.resolve(0)
+        })
+        await store.run()
+        expect(store.items.map((i) => i.suggestions)).toEqual([[first]])
+        expect(store.finished).toBe(true)
+    })
+})

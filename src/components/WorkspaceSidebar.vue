@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   PenLine,
   Replace,
+  SpellCheck,
   ScanSearch,
   Blend,
   RefreshCw,
@@ -140,6 +141,7 @@ const navGroups = [
   },
   {
     items: [
+      {id: 'spellcheck', label: '맞춤법 검사', icon: SpellCheck},
       {id: 'similarity', label: '유사도 검증', icon: Blend},
       {id: 'inspect', label: '기재 유의어 점검', icon: ScanSearch},
       {id: 'replace', label: '텍스트 치환', icon: Replace},

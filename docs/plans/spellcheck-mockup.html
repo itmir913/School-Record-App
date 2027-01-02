@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>맞춤법 검사 화면 목업 (위저드)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f3f5f9, #14161a); --surface: light-dark(#fff, #1d2026); --head: light-dark(#f7f8fb, #22262d);
+          --line: light-dark(#d9dde5, #333842); --ink: light-dark(#1a1d23, #e8eaf0); --sub: light-dark(#5d6573, #9aa2b1); --blue: #2563eb; --red: #dc2626; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.65 Pretendard, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); height: 100vh; display: flex; flex-direction: column; }
+  .mock { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 16px; background: light-dark(#fff3c4, #4a3d0a); }
+  button, input { font: inherit; color: inherit; }
+  button { height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 24px 40px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 22px; margin: 0; } header p, .hint { margin: 4px 0 0; color: var(--sub); }
+  .actions { display: flex; gap: 8px; }
+  .band { display: flex; align-items: center; padding: 12px 40px; }
+  .steps { justify-content: flex-end; gap: 8px; border-bottom: 1px solid var(--line); }
+  .steps span { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--sub); }
+  .steps span.on { border-color: var(--blue); color: var(--blue); }
+  footer.band { justify-content: space-between; border-top: 1px solid var(--line); }
+  main { flex: 1; overflow: auto; padding: 24px 40px; }
+  h3 { margin: 0; font-size: 18px; }
+  .grid { display: grid; gap: 12px; margin-top: 16px; }
+  .two { grid-template-columns: 1fr 1fr; } .many { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .choice { display: flex; justify-content: space-between; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+  .choice:has(input:checked) { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .choice:has(input:disabled) { opacity: .45; cursor: default; }
+  .choice b { display: block; } .choice small { font-size: 16px; color: var(--sub); }
+  .toolbar { display: flex; gap: 12px; margin-top: 20px; }
+  input[type=search] { height: 36px; width: 256px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .status { display: flex; align-items: center; gap: 16px; margin: 16px 0; }
+  progress { flex: 1; height: 8px; accent-color: var(--blue); } progress.ok { accent-color: #16a34a; } .status span { min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .table { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-weight: 500; color: var(--sub); background: var(--head); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 12px 14px; border-bottom: 1px solid var(--line); line-height: 2; vertical-align: top; }
+  .who td { padding: 12px 12px 0; border: 0; color: var(--sub); }
+  tbody:last-child tr:last-child td { border-bottom: 0; }
+  .jump { height: auto; padding: 0 8px; margin: 0 6px 4px 0; border-radius: 999px; background: var(--bg); color: var(--sub); line-height: 1.5; }
+  .jump:hover { color: var(--blue); border-color: var(--blue); }
+  .sug { text-decoration: underline wavy var(--red); text-underline-offset: 5px; position: relative; cursor: pointer; }
+  .pop { display: none; position: absolute; left: 0; top: 100%; z-index: 1; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0004; white-space: nowrap; line-height: 1.4; }
+  .sug:hover .pop, .sug:focus-within .pop { display: block; }
+  .pop b { display: block; color: var(--blue); margin-bottom: 10px; }
+  .install { max-width: 520px; margin: 24px auto; padding: 32px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .install .icon { width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 14px; display: grid; place-items: center; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+  .install h3 { font-size: 20px; }
+  .install ul { list-style: none; margin: 24px 0; padding: 0; text-align: left; border-top: 1px solid var(--line); }
+  .install li { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+  .install li b { display: block; font-weight: 600; } .install li small { font-size: 16px; color: var(--sub); }
+  .wide { width: 100%; height: 44px; } .wide span { opacity: .75; margin-left: 6px; }
+  .empty { text-align: center; padding: 80px 40px; border: 1px dashed var(--line); border-radius: 16px; } .empty svg { color: #16a34a; opacity: .4; }
+  .empty b { display: block; font-size: 18px; font-weight: 600; color: #16a34a; margin-top: 8px; } .empty p { margin: 4px 0 0; color: var(--sub); }
+  .wide.busy { opacity: 1; cursor: default; position: relative; overflow: hidden; background: color-mix(in srgb, var(--blue) 45%, var(--surface));
+    background-image: linear-gradient(var(--blue), var(--blue)); background-repeat: no-repeat; background-size: var(--p, 0%) 100%; font-variant-numeric: tabular-nums; }
+  .spin { display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -2px; border: 2px solid #fff6; border-top-color: #fff; border-radius: 50%; animation: r .8s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  dialog { width: 480px; max-width: calc(100% - 32px); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); }
+  dialog::backdrop { background: #0006; backdrop-filter: blur(6px); }
+  dialog ul { list-style: none; margin: 16px 0 0; padding: 0; } dialog li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  dialog form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .danger { color: var(--red); border-color: var(--red); }
+  .stale { margin: 16px 0 0; padding: 10px 16px; border: 1px solid var(--red); border-radius: 8px; color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+  [hidden] { display: none !important; }
+</style>
+
+<div class="mock">목업 상태(앱에는 없는 줄):
+  <button data-s="s0">1단계 단위</button><button data-s="s1">2단계 범위</button><button data-s="run">3단계 검사 중</button><button data-s="done">3단계 완료</button><button data-s="empty">결과 없음</button><button data-s="none">설치 전</button><button data-s="stale">내용 변경 뒤 복귀</button>
+</div>
+
+<header>
+  <div><h1>맞춤법 검사(Spell Check)</h1><p>학교생활기록부 문장의 맞춤법과 띄어쓰기를 검사합니다.</p></div>
+  <div class="actions" data-on="s0 s1 run done empty"><button id="exBtn">예외 목록</button><button id="delBtn">검사 도구 삭제</button></div>
+</header>
+
+<div class="band steps" data-on="s0 s1 run done empty"><span id="n1">1</span><span id="n2">2</span><span id="n3">3</span></div>
+
+<main>
+  <div data-on="s0">
+    <h3>Step 1. 검사 단위 선택</h3>
+    <p class="hint">무엇을 기준으로 검사할지 선택하세요.</p>
+    <div class="grid two">
+      <label class="choice"><span><b>영역 단위</b><small>영역에 속한 모든 활동의 문장을 검사합니다</small></span><input type="radio" name="unit" value="area" checked></label>
+      <label class="choice"><span><b>활동 단위</b><small>활동별 문장을 검사합니다. 내 과목·수행평가만 검사할 때 씁니다</small></span><input type="radio" name="unit" value="activity"></label>
+    </div>
+  </div>
+
+  <div data-on="s1">
+    <h3>Step 2. 검사 범위 선택</h3>
+    <p class="hint scope-hint">검사할 영역을 선택하세요.</p>
+    <div class="grid two">
+      <label class="choice"><span><b class="all-title">전체 영역</b><small class="all-desc">모든 영역의 기록을 검사합니다</small></span><input type="radio" name="scope" value="all" checked></label>
+      <label class="choice"><span><b class="pick-title">특정 영역</b><small class="pick-desc">검사할 영역을 아래에서 하나 이상 선택합니다</small></span><input type="radio" name="scope" value="pick"></label>
+    </div>
+    <div class="toolbar"><input type="search" placeholder="영역 이름 검색"><button class="pick">모두 선택</button></div>
+    <div class="grid many" data-unit="area">
+      <label class="choice"><span><b>세부능력(수학)</b><small>활동 3개</small></span><input type="checkbox" class="item"></label>
+      <label class="choice"><span><b>세부능력(과학)</b><small>활동 2개</small></span><input type="checkbox" class="item"></label>
+      <label class="choice"><span><b>행동특성 및 종합의견</b><small>활동 1개</small></span><input type="checkbox" class="item"></label>
+    </div>
+    <div class="grid many" data-unit="activity">
+      <label class="choice"><span><b>수학 탐구</b><small>세부능력(수학)</small></span><input type="checkbox" class="item"></label>
+      <label class="choice"><span><b>과학 실험</b><small>세부능력(과학)</small></span><input type="checkbox" class="item"></label>
+      <label class="choice"><span><b>종합의견</b><small>행동특성 및 종합의견</small></span><input type="checkbox" class="item"></label>
+    </div>
+    <p class="hint count"></p>
+    <p class="stale" role="status" hidden>맞춤법 검사 이후 학교생활기록부 문장이 바뀌어 검사 결과를 초기화하였습니다. 다시 검사하세요.</p>
+  </div>
+
+  <div data-on="run done empty">
+    <h3>Step 3. 검사 결과</h3>
+    <p class="hint">밑줄 친 표현에 마우스를 올리면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
+    <div class="status">
+      <progress data-on="run" value="3" max="12"></progress><span data-on="run">3 / 12</span>
+      <progress class="ok" data-on="done empty" value="12" max="12"></progress><span data-on="done empty">12 / 12</span>
+    </div>
+    <div class="table" data-on="run done">
+      <table>
+        <colgroup><col style="width:64px"><col style="width:56px"><col style="width:64px"><col style="width:112px"><col></colgroup>
+        <thead><tr><th>학년</th><th>반</th><th>번호</th><th>이름</th><th>영역 · 활동</th></tr></thead>
+        <tbody><tr class="who"><td>1</td><td>2</td><td>3</td><td>김예시</td><td><button class="jump" title="수학 · 수학 탐구 셀을 기록 화면에서 엽니다">수학 · 수학 탐구 <span aria-hidden="true">↗</span></button></td></tr>
+          <tr><td colspan="5"><span class="sug" tabindex="0">조건부확률을<span class="pop"><b>조건부 확률을</b><button class="primary">적용</button> <button>예외 등록</button></span></span> 주제로 발표함. 모둠에서 맡은 <span class="sug" tabindex="0">역활을<span class="pop"><b>역할을</b><button class="primary">적용</button> <button>예외 등록</button></span></span> 성실히 수행하고 자료를 <span class="sug" tabindex="0">정리햇음.<span class="pop"><b>정리했음.</b><button class="primary">적용</button> <button>예외 등록</button></span></span></td></tr></tbody>
+        <tbody><tr class="who"><td>1</td><td>2</td><td>4</td><td>이예시</td><td><button class="jump" title="과학 · 과학 실험 셀을 기록 화면에서 엽니다">과학 · 과학 실험 <span aria-hidden="true">↗</span></button><button class="jump" title="창체 · 과학 실험 셀을 기록 화면에서 엽니다">창체 · 과학 실험 <span aria-hidden="true">↗</span></button></td></tr>
+          <tr><td colspan="5">실험 과정을 <span class="sug" tabindex="0">꼼꼼이<span class="pop"><b>꼼꼼히</b><button class="primary">적용</button> <button>예외 등록</button></span></span> 기록함.</td></tr></tbody>
+        <tbody data-on="done"><tr class="who"><td>1</td><td>2</td><td>11</td><td>박예시</td><td><button class="jump" title="행동특성 · 종합의견 셀을 기록 화면에서 엽니다">행동특성 · 종합의견 <span aria-hidden="true">↗</span></button></td></tr>
+          <tr><td colspan="5">친구의 말을 끝까지 듣고 <span class="sug" tabindex="0">도와 줌.<span class="pop"><b>도와줌.</b><button class="primary">적용</button> <button>예외 등록</button></span></span></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div data-on="empty" class="empty">
+    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></svg>
+    <b>수정할 표현이 없습니다</b>
+    <p>맞춤법 검사에서 수정안이 발견되지 않았습니다.</p>
+  </div>
+
+  <div data-on="none" class="install">
+    <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 16 6-12 6 12"/><path d="M8 12h8"/><path d="m16 20 2 2 4-4"/></svg></div>
+    <h3>맞춤법 검사 도구 설치</h3>
+    <p class="hint">최초 1회 검사 도구 다운로드가 필요합니다.</p>
+    <ul>
+      <li><b>학생 기록 외부 전송 없음</b><small>모든 검사는 이 PC에서 처리합니다.</small></li>
+      <li><b>오프라인 검사 지원</b><small>설치 후에는 인터넷 연결 없이 검사할 수 있습니다.</small></li>
+      <li><b>설치 후 삭제 가능</b><small>삭제하면 저장 공간을 다시 확보할 수 있습니다.</small></li>
+    </ul>
+    <button class="primary wide" id="dl">다운로드 <span>약 420MB</span></button>
+  </div>
+</main>
+
+<footer class="band" data-on="s0 s1 run done empty">
+  <button id="prev">← 이전</button>
+  <button class="primary" data-on="s0" id="next">다음 →</button>
+  <button class="primary" data-on="s1" id="start">검사 시작</button>
+  <button data-on="run" id="stop">중지</button>
+  <span data-on="done"></span>
+</footer>
+
+<dialog id="exDlg">
+  <h3>예외 목록</h3>
+  <p class="hint">등록한 표현은 모든 파일의 검사 결과에서 제외합니다.</p>
+  <ul>
+    <li><span>조건부확률을 → 조건부 확률을</span><button class="undo">예외 해제</button></li>
+    <li><span>세특 → 세 특</span><button class="undo">예외 해제</button></li>
+  </ul>
+  <p class="none hint" hidden>등록한 예외가 없습니다.</p>
+  <form method="dialog"><button>닫기</button></form>
+</dialog>
+<dialog id="delDlg">
+  <h3>검사 도구를 삭제할까요?</h3>
+  <p class="hint">다시 검사하려면 검사 도구를 다운로드해야 합니다.<br>예외 목록은 유지됩니다.</p>
+  <form method="dialog"><button>취소</button><button class="danger" id="delOk">삭제</button></form>
+</dialog>
+
+<script>
+  const $ = (q) => document.querySelectorAll(q)
+  let state = 's1'
+  const sync = () => {
+    const unit = document.querySelector('[name=unit]:checked').value, word = unit === 'area' ? '영역' : '활동'
+    $('[data-unit]').forEach((e) => { e.hidden = e.dataset.unit !== unit })
+    document.querySelector('.all-title').textContent = '전체 ' + word
+    document.querySelector('.pick-title').textContent = '특정 ' + word
+    document.querySelector('.pick-desc').textContent = '검사할 ' + word + '을 아래에서 하나 이상 선택합니다'
+    document.querySelector('input[type=search]').placeholder = word + ' 이름 검색'
+    document.querySelector('.scope-hint').textContent = '검사할 ' + word + '을 선택하세요.'
+    document.querySelector('.all-desc').textContent = '모든 ' + word + '의 기록을 검사합니다'
+    const pick = document.querySelector('[value=pick]').checked
+    const boxes = [...document.querySelectorAll('[data-unit]:not([hidden]) .item')], n = boxes.filter((b) => b.checked).length
+    const count = document.querySelector('.count')
+    count.hidden = !pick
+    count.textContent = n ? n + '개 ' + word + ' 선택됨' : '검사할 ' + word + '을 하나 이상 선택하세요.'
+    count.style.color = n ? '' : '#d97706'
+    document.querySelector('.pick').textContent = n === boxes.length ? '모두 해제' : '모두 선택'
+    $('.item, input[type=search], .pick').forEach((e) => { e.disabled = !pick })
+    document.getElementById('start').disabled = pick && !document.querySelector('[data-unit]:not([hidden]) .item:checked')
+  }
+  const show = (s) => {
+    const stale = s === 'stale'
+    if (stale) s = 's1'
+    document.querySelector('.stale').hidden = !stale
+    state = s
+    $('[data-on]').forEach((e) => { e.hidden = !e.dataset.on.split(' ').includes(s) })
+    const at = s === 's0' ? 1 : s === 's1' ? 2 : 3
+    ;[1, 2, 3].forEach((n) => { const c = document.getElementById('n' + n); c.className = n === at ? 'on' : ''; c.textContent = n < at ? '✓' : n })
+    document.getElementById('prev').disabled = s === 's0' || s === 'run'
+    document.getElementById('exBtn').disabled = at === 3
+    document.getElementById('delBtn').disabled = at === 3
+    sync()
+  }
+  $('[data-s]').forEach((b) => b.addEventListener('click', () => show(b.dataset.s)))
+  document.getElementById('start').addEventListener('click', () => show('run'))
+  document.getElementById('stop').addEventListener('click', () => show('done'))
+  document.getElementById('prev').addEventListener('click', () => show(state === 's1' ? 's0' : 's1'))
+  document.getElementById('next').addEventListener('click', () => show('s1'))
+  document.querySelector('.pick').addEventListener('click', () => { const boxes = [...document.querySelectorAll('[data-unit]:not([hidden]) .item')], on = !boxes.every((b) => b.checked); boxes.forEach((b) => { b.checked = on }); sync() })
+  document.addEventListener('change', sync)
+  const dl = document.getElementById('dl'), idle = dl.innerHTML
+  const label = (t) => { dl.innerHTML = '<i class="spin" aria-hidden="true"></i>' + t }
+  dl.addEventListener('click', () => {
+    dl.disabled = true; dl.classList.add('busy'); label('다운로드하는 중… 0%')
+    let n = 0
+    const timer = setInterval(() => {
+      n += 2; dl.style.setProperty('--p', n + '%'); label('다운로드하는 중… ' + n + '%')
+      if (n < 100) return
+      clearInterval(timer); label('설치하는 중…')
+      setTimeout(() => { dl.disabled = false; dl.classList.remove('busy'); dl.innerHTML = idle; dl.style.removeProperty('--p'); show('s0') }, 1200)
+    }, 80)
+  })
+  const ex = document.getElementById('exDlg'), del = document.getElementById('delDlg')
+  document.getElementById('exBtn').addEventListener('click', () => ex.showModal())
+  document.getElementById('delBtn').addEventListener('click', () => del.showModal())
+  document.getElementById('delOk').addEventListener('click', () => show('none'))
+  $('.undo').forEach((b) => b.addEventListener('click', () => {
+    b.closest('li').remove()
+    ex.querySelector('.none').hidden = !!ex.querySelector('li')
+  }))
+  show('s0')
+</script>
+</html>

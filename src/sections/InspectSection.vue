@@ -376,7 +376,7 @@ async function exportToExcel() {
         filters: [{name: 'Excel 파일', extensions: ['xlsx']}],
       })
     } catch (e) {
-      exportError.value = `저장 위치를 고르는 창을 열지 못했습니다: ${String(e)}`
+      exportError.value = `저장 위치를 선택하는 창을 열지 못했습니다: ${String(e)}`
       return
     }
     if (!filePath) return

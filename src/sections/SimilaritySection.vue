@@ -436,7 +436,7 @@ onBeforeUnmount(() => sim.reset())
       <div v-if="step === 1" class="flex flex-col gap-8">
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 검증 단위 선택</h3>
-          <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 고르세요.</p>
+          <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 선택하세요.</p>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="sim-unit-card"
@@ -451,7 +451,7 @@ onBeforeUnmount(() => sim.reset())
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 검증 범위 선택</h3>
           <p class="text-base text-ink-4 m-0">
-            {{ unit === 'area' ? '검증할 영역을 고르세요. 같은 영역에 배정된 학생끼리 비교합니다.' : '검증할 활동을 고르세요. 그 활동에 문장이 적힌 모든 학생끼리 비교합니다.' }}
+            {{ unit === 'area' ? '검증할 영역을 선택하세요. 같은 영역에 배정된 학생끼리 비교합니다.' : '검증할 활동을 선택하세요. 그 활동에 문장이 적힌 모든 학생끼리 비교합니다.' }}
           </p>
         </div>
 
@@ -462,7 +462,7 @@ onBeforeUnmount(() => sim.reset())
                           :desc="unit === 'area' ? '모든 영역을 영역마다 따로 검증합니다' : '모든 활동을 활동마다 따로 검증합니다'"/>
             <UiChoiceCard v-model="scopeMode" value="specific" name="sim-scope"
                           :title="unit === 'area' ? '특정 영역' : '특정 활동'"
-                          :desc="unit === 'area' ? '검증할 영역을 아래에서 하나 이상 고릅니다' : '검증할 활동을 아래에서 하나 이상 고릅니다'"/>
+                          :desc="unit === 'area' ? '검증할 영역을 아래에서 하나 이상 선택합니다' : '검증할 활동을 아래에서 하나 이상 선택합니다'"/>
           </div>
           <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
 
@@ -492,7 +492,7 @@ onBeforeUnmount(() => sim.reset())
           </template>
 
           <p v-if="scopeMode === 'specific'" class="text-base m-0" :class="selectedCount ? 'text-ink-5' : 'text-amber'">
-            {{ selectedCount ? `${selectedCount}개 ${unit === 'area' ? '영역' : '활동'} 선택됨` : `검증할 ${unit === 'area' ? '영역' : '활동'}을 하나 이상 고르세요.` }}
+            {{ selectedCount ? `${selectedCount}개 ${unit === 'area' ? '영역' : '활동'} 선택됨` : `검증할 ${unit === 'area' ? '영역' : '활동'}을 하나 이상 선택하세요.` }}
           </p>
         </section>
 
@@ -503,7 +503,7 @@ onBeforeUnmount(() => sim.reset())
             <UiChoiceCard v-model="pool" value="separate" name="sim-pool"
                           title="활동마다 따로" desc="같은 활동의 기록끼리만 비교합니다"/>
             <UiChoiceCard v-model="pool" value="pooled" name="sim-pool"
-                          title="고른 활동 전체 함께" desc="고른 활동의 기록을 모두 모아 서로 비교합니다. 다른 활동에 옮겨 쓴 문장도 찾습니다"/>
+                          title="선택한 활동 전체 함께" desc="선택한 활동의 기록을 모두 모아 서로 비교합니다. 다른 활동에 옮겨 쓴 문장도 찾습니다"/>
           </div>
         </section>
 

@@ -876,7 +876,7 @@ function resetAfterFileStep() {
       <!-- Step 4: 활동 매칭 -->
       <div v-else-if="step === 4">
         <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 4. 활동 매칭</h3>
-        <p class="text-base text-ink-4 m-0 mb-6">파일의 활동명을 기존 활동에 연결하거나 새로 만드세요. 이름이 일치하면 자동 매칭됩니다. 가져오지 않을 열은 '가져오지 않음'을 고르세요.</p>
+        <p class="text-base text-ink-4 m-0 mb-6">파일의 활동명을 기존 활동에 연결하거나 새로 만드세요. 이름이 일치하면 자동 매칭됩니다. 가져오지 않을 열은 '가져오지 않음'을 선택하세요.</p>
 
         <p v-if="extractedActivities.length === 0" class="text-base text-ink-5 m-0">파일에서 활동을 찾을 수 없습니다. 이전 단계로 돌아가 열 매핑을 확인하세요.</p>
 

@@ -638,7 +638,7 @@ fn test_pooled_compares_across_activities_and_same_student() {
     let pooled = check_similarity_impl(&conn, SimilarityUnit::Activity, Some(&sel), true, None).unwrap();
     assert_eq!(pooled.scopes.len(), 1);
     let sc = &pooled.scopes[0];
-    assert_eq!((sc.id, sc.name.as_str()), (0, "고른 활동 전체"));
+    assert_eq!((sc.id, sc.name.as_str()), (0, "선택한 활동 전체"));
     assert!(sc.areas.is_empty());
     assert_eq!(sc.record_count, 3);
     assert_eq!(pooled.record_count, 3);

@@ -373,7 +373,7 @@ async function doExport() {
         <!-- 단계 안내 → 첫 묶음 24px, 묶음 → 묶음 32px. 내보내기 등 다른 단계 화면과 같은 규칙이다. -->
         <div class="mb-6">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 영역(Area) 선택</h3>
-          <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 하나 이상 선택하세요. 여러 영역을 고르면 학생마다 한 페이지에 이어서 나열합니다.</p>
+          <p class="text-base text-ink-4 m-0">체크리스트를 만들 영역을 하나 이상 선택하세요. 여러 영역을 선택하면 학생마다 한 페이지에 이어서 나열합니다.</p>
         </div>
 
         <!-- 영역 -->

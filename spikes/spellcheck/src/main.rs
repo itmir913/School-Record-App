@@ -337,6 +337,53 @@ fn check_lines(weights: &str, table: &str, input: &str, output: &str, second: Op
     Ok(())
 }
 
+/// 앱이 띄우는 상주 모드. 한 줄에 JSON 하나를 주고받는다.
+/// 입력 {"id","text"} → 문장마다 {"id","start","original","fixed"}, 끝나면 {"id","done"}. start는 글자 단위 위치.
+fn serve(weights: &str, table: &str, dir: &str, gguf: &str) -> Result<()> {
+    use std::io::{BufRead, Write};
+    let tok = load_tokenizer(dir)?;
+    let mut model = Model::load(Path::new(dir), gguf, &Device::Cpu)?;
+    let decoder = decoder::Decoder::load(weights, Path::new(table))?;
+    let mut out = std::io::stdout().lock();
+    let mut send = |v: serde_json::Value| -> Result<()> {
+        writeln!(out, "{v}")?;
+        out.flush()?;
+        Ok(())
+    };
+    send(serde_json::json!({"ready": true}))?;
+    for request in std::io::stdin().lock().lines() {
+        #[derive(serde::Deserialize)]
+        struct Request {
+            id: u64,
+            text: String,
+        }
+        let request: Request = serde_json::from_str(&request?)?;
+        let id = request.id;
+        let mut start = 0;
+        let mut failed = None;
+        'text: for (n, line) in request.text.split('\n').enumerate() {
+            start += usize::from(n > 0);
+            for (i, part) in decoder::sentences(line).iter().enumerate() {
+                if i % 2 == 0 && !part.trim().is_empty() {
+                    match decoder.correct_line(part, |s| second_pass(&mut model, &tok, s), |_| {}) {
+                        Ok(fixed) => send(serde_json::json!({"id": id, "start": start, "original": part, "fixed": fixed}))?,
+                        Err(e) => {
+                            failed = Some(e.to_string());
+                            break 'text;
+                        }
+                    }
+                }
+                start += part.chars().count();
+            }
+        }
+        match failed {
+            Some(e) => send(serde_json::json!({"id": id, "error": e}))?,
+            None => send(serde_json::json!({"id": id, "done": true}))?,
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     // 코어 수는 PC에 맞춰 자동으로 정한다(물리 코어). RAYON_NUM_THREADS는 시험용이다.
     if std::env::var_os("RAYON_NUM_THREADS").is_none() {
@@ -346,6 +393,7 @@ fn main() -> Result<()> {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["quantize", dir, out] => quantize(Path::new(dir), out),
         ["run", dir, weights, input, output] => run(Path::new(dir), weights, input, output),
+        ["serve", weights, table, dir, gguf] => serve(weights, table, dir, gguf),
         ["neo", weights, input, reference] => neo(weights, input, reference),
         ["cands", table, input, output] => cands(table, input, output),
         ["rules", table, input, output] => rules_dump(table, input, output),

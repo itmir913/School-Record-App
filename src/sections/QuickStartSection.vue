@@ -321,7 +321,7 @@ async function goNext() {
               <span class="hue-num hue-record text-base">4</span>
               <span class="text-base font-semibold text-ink">생기부 작성</span>
             </div>
-            <span class="text-base text-ink-4 leading-relaxed">'생기부 작성'에서 영역을 고르고 바로 작성합니다.</span>
+            <span class="text-base text-ink-4 leading-relaxed">'생기부 작성'에서 영역을 선택하고 바로 작성합니다.</span>
           </li>
         </ol>
         </div>

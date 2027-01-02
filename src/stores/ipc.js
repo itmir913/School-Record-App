@@ -99,6 +99,18 @@ export const COMMANDS = {
   can_auto_update: R,
   fetch_app_update: R,
   install_app_update: R,
+
+  spellcheck_status: R,
+  spellcheck_records: R,
+  spellcheck_begin: R,
+  spellcheck_check: R,
+  spellcheck_stop: R,
+  spellcheck_apply: ['records', 'history'],
+  spellcheck_dismiss: R,
+  spellcheck_filter: R,
+  spellcheck_dismissed: R,
+  spellcheck_restore: R,
+  spellcheck_remove: R,
 }
 
 /** 영역별 개정 번호. 값 자체에는 뜻이 없고, 달라졌는지만 본다. */
