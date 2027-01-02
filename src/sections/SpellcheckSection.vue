@@ -115,15 +115,40 @@ function state(item) {
 
 const root = ref(null)
 // scrollIntoView는 바깥의 숨김 상자까지 밀 수 있어 본문만 움직인다.
+const activeCard = () => root.value?.querySelector('.spell-card.is-active')
+// 검사 중인 카드를 위쪽에 둔다.
+let scrolledAt = 0
+function scrollToCard(card) {
+  const body = card.closest('.page-body')
+  const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  scrolledAt = Date.now()
+  body.scrollTo({top: body.scrollTop + offset - 16, behavior: still ? 'auto' : 'smooth'})
+}
+function inView(card) {
+  const box = card.getBoundingClientRect()
+  const view = card.closest('.page-body').getBoundingClientRect()
+  return box.bottom > view.top && box.top < view.bottom
+}
+// 검사 중인 카드를 보고 있을 때만 다음 카드로 따라간다. 다른 곳을 보거나 수정안을 고치는 중이면 두고 본다.
+let following = true
+watch(() => store.items.find(i => i.active)?.id, async (id, before) => {
+  // 화면을 다시 그리기 전이라 여기서 잡히는 것은 방금까지 검사하던 카드다.
+  const last = before !== undefined && activeCard()
+  // 스크롤이 움직이는 동안에는 목적지 카드가 아직 안 보여도 따라가는 중이다.
+  if (last) following = inView(last) || Date.now() - scrolledAt < 800
+  if (id === undefined || !following) return
+  await nextTick()
+  const card = activeCard()
+  if (card && !root.value.querySelector('.spell-pop')) scrollToCard(card)
+})
 async function showActive() {
   store.filter = 'all'
   await nextTick()
-  const card = root.value.querySelector('.spell-card.is-active')
+  const card = activeCard()
   if (!card) return
-  const body = card.closest('.page-body')
-  const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
-  // 검사 중인 카드를 위쪽에 둔다.
-  body.scrollTo({top: body.scrollTop + offset - 16, behavior: 'smooth'})
+  following = true
+  scrollToCard(card)
 }
 
 function openCell(item, areaId) {
