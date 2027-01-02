@@ -44,9 +44,10 @@ pub struct IgnoreRule {
 #[derive(Serialize)]
 pub struct SpellStatus {
     pub installed: bool,
+    pub state: crate::commands::spellcheck_install::ToolState,
     pub dir: String,
-    /// 다운로드할 크기. 이 OS에 검사기가 없으면 0.
-    pub download_bytes: u64,
+    /// 다운로드할 용량(MB, 어림). 이 OS에 검사기가 없으면 0.
+    pub download_mb: u64,
 }
 
 #[derive(Serialize)]
@@ -316,12 +317,25 @@ pub struct SpellEngine {
     child: Arc<Mutex<Option<Child>>>,
     /// 중지할 때마다 오른다. 중지 전에 맡긴 검사는 뒤늦게 돌아도 검사기를 띄우지 않는다.
     epoch: Arc<AtomicU64>,
-    /// 끝까지 검사한 글의 결과. 메모리에만 두고 파일을 닫으면 비운다. 글은 해시로, 값은 밑줄만 담는다.
-    /// 예외 목록을 거르기 전의 것이라 예외를 등록·해제해도 그대로 쓴다.
-    cache: Arc<Mutex<HashMap<[u8; 32], Vec<Vec<Suggestion>>>>>,
+    /// 검사를 마친 문장의 결과. 메모리에만 두고 파일을 닫으면 비운다. 문장은 해시로, 값은 문장 안 위치의
+    /// 밑줄만 담는다. 예외 목록을 거르기 전의 것이라 예외를 등록·해제해도 그대로 쓴다.
+    cache: Arc<Mutex<HashMap<[u8; 32], Vec<Suggestion>>>>,
 }
 
 const STOPPED: &str = "맞춤법 검사를 중지했습니다.";
+/// 문장 나누기(`split`)를 아는 검사 도구의 입출력 형식 번호.
+const PROTOCOL: u32 = 2;
+
+/// 엔진이 나눈 문장. `start`는 글에서의 글자 위치다.
+#[derive(Deserialize)]
+pub struct Sentence {
+    pub start: usize,
+    pub text: String,
+}
+
+fn shifted(list: &[Suggestion], base: usize) -> impl Iterator<Item = Suggestion> + '_ {
+    list.iter().map(move |s| Suggestion { start: s.start + base, end: s.end + base, ..s.clone() })
+}
 
 #[derive(Deserialize)]
 struct Reply {
@@ -329,6 +343,9 @@ struct Reply {
     ready: bool,
     #[serde(default)]
     done: bool,
+    #[serde(default)]
+    protocol: u32,
+    sentences: Option<Vec<Sentence>>,
     id: Option<u64>,
     start: Option<usize>,
     original: Option<String>,
@@ -359,38 +376,10 @@ impl SpellEngine {
     }
 
     /// 캐시를 비운다. `stop` 뒤에 부르면 돌던 검사가 늦게 끝나도 다시 담지 않는다.
-    pub fn forget(&self) -> Result<(), String> {
-        self.cache.lock().map_err(|e| e.to_string())?.clear();
-        Ok(())
-    }
-
-    /// `check`의 밑줄판. 같은 글을 이미 검사했으면 검사기를 띄우지 않고 그 결과를 돌려준다.
-    pub fn check_cached(
-        &self,
-        dir: &Path,
-        session: u64,
-        text: &str,
-        mut sentence: impl FnMut(Vec<Suggestion>) -> Result<(), String>,
-    ) -> Result<(), String> {
-        let key: [u8; 32] = Sha256::digest(text.as_bytes()).into();
-        let hit = self.cache.lock().map_err(|e| e.to_string())?.get(&key).cloned();
-        if let Some(lists) = hit {
-            if self.session() != session {
-                return Err(STOPPED.to_string());
-            }
-            return lists.into_iter().try_for_each(sentence);
-        }
-        let mut lists = Vec::new();
-        self.check(dir, session, text, |start, original, fixed| {
-            let list = suggestions(original, fixed, start);
-            lists.push(list.clone());
-            sentence(list)
-        })?;
-        let mut cache = self.cache.lock().map_err(|e| e.to_string())?;
-        if self.session() == session {
-            cache.insert(key, lists);
-        }
-        Ok(())
+    pub fn forget(&self) {
+        // 잠금이 손상됐어도 비운다.
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.cache.clear_poison();
     }
 
     fn kill(&self) -> Result<(), String> {
@@ -432,19 +421,24 @@ impl SpellEngine {
             *slot = Some(child);
         }
         let mut pipes = Pipes { stdin, stdout, next_id: 0 };
-        if !read_reply(&mut pipes.stdout)?.ready {
+        let hello = read_reply(&mut pipes.stdout)?;
+        if !hello.ready {
             return Err("맞춤법 검사 도구가 준비되지 않았습니다.".to_string());
+        }
+        if hello.protocol < PROTOCOL {
+            self.kill()?;
+            return Err("맞춤법 검사 도구를 업데이트하세요.".to_string());
         }
         Ok(pipes)
     }
 
-    /// 글 하나를 검사한다. 문장이 끝날 때마다 `sentence(원문 위치, 원문, 교정문)`를 부른다.
-    pub fn check(
+    /// 검사기에 한 건을 맡기고, 응답마다 `on(응답)`을 부른다. `on`이 참을 돌려주면 끝이다.
+    fn exchange(
         &self,
         dir: &Path,
         session: u64,
-        text: &str,
-        mut sentence: impl FnMut(usize, &str, &str) -> Result<(), String>,
+        mut request: serde_json::Value,
+        mut on: impl FnMut(Reply) -> Result<bool, String>,
     ) -> Result<(), String> {
         let mut slot = self.pipes.lock().map_err(|e| e.to_string())?;
         if self.session() != session {
@@ -459,8 +453,8 @@ impl SpellEngine {
         };
         pipes.next_id += 1;
         let id = pipes.next_id;
-        let mut exchange = || -> Result<(), String> {
-            let request = serde_json::json!({"id": id, "text": text});
+        request["id"] = id.into();
+        let mut talk = || -> Result<(), String> {
             writeln!(pipes.stdin, "{request}").map_err(|e| e.to_string())?;
             pipes.stdin.flush().map_err(|e| e.to_string())?;
             loop {
@@ -471,16 +465,12 @@ impl SpellEngine {
                 if let Some(e) = reply.error {
                     return Err(format!("맞춤법 검사에 실패했습니다: {e}"));
                 }
-                if reply.done {
+                if on(reply)? {
                     return Ok(());
-                }
-                match (reply.start, reply.original, reply.fixed) {
-                    (Some(start), Some(original), Some(fixed)) => sentence(start, &original, &fixed)?,
-                    _ => return Err("맞춤법 검사 도구의 응답이 비었습니다.".to_string()),
                 }
             }
         };
-        match exchange() {
+        match talk() {
             Ok(()) => {
                 *slot = Some(pipes);
                 Ok(())
@@ -490,6 +480,72 @@ impl SpellEngine {
                 Err(e)
             }
         }
+    }
+
+    /// 글을 문장으로 나눈다. 나누는 규칙은 엔진에만 있다. 모델을 읽지 않아 빠르다.
+    pub fn split(&self, dir: &Path, session: u64, text: &str) -> Result<Vec<Sentence>, String> {
+        let mut out = None;
+        self.exchange(dir, session, serde_json::json!({"text": text, "split": true}), |reply| {
+            out = reply.sentences;
+            Ok(true)
+        })?;
+        out.ok_or_else(|| "맞춤법 검사 도구의 응답이 비었습니다.".to_string())
+    }
+
+    fn cached(&self, sentence: &str) -> Result<Option<Vec<Suggestion>>, String> {
+        let key: [u8; 32] = Sha256::digest(sentence.as_bytes()).into();
+        Ok(self.cache.lock().map_err(|e| e.to_string())?.get(&key).cloned())
+    }
+
+    /// 이미 아는 밑줄과, 아직 검사하지 않은 문장이 있는지를 돌려준다.
+    pub fn prepare(&self, dir: &Path, session: u64, text: &str) -> Result<(Vec<Suggestion>, bool), String> {
+        let (mut known, mut pending) = (Vec::new(), false);
+        for sentence in self.split(dir, session, text)? {
+            match self.cached(&sentence.text)? {
+                Some(list) => known.extend(shifted(&list, sentence.start)),
+                None => pending = true,
+            }
+        }
+        Ok((known, pending))
+    }
+
+    /// 문장마다 밑줄(글에서의 위치)을 넘긴다. 캐시에 있는 문장은 검사하지 않고 바로 넘긴다 — 같은 문장이
+    /// 앞 기록에서 방금 담겼을 수 있어, `prepare`가 이미 보여 줬다고 볼 수 없다.
+    pub fn check(
+        &self,
+        dir: &Path,
+        session: u64,
+        text: &str,
+        mut found: impl FnMut(Vec<Suggestion>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        for sentence in self.split(dir, session, text)? {
+            if let Some(list) = self.cached(&sentence.text)? {
+                if self.session() != session {
+                    return Err(STOPPED.to_string());
+                }
+                found(shifted(&list, sentence.start).collect())?;
+                continue;
+            }
+            let mut list = Vec::new();
+            self.exchange(dir, session, serde_json::json!({"text": sentence.text}), |reply| {
+                if reply.done {
+                    return Ok(true);
+                }
+                match (reply.start, reply.original, reply.fixed) {
+                    (Some(start), Some(original), Some(fixed)) => list.extend(suggestions(&original, &fixed, start)),
+                    _ => return Err("맞춤법 검사 도구의 응답이 비었습니다.".to_string()),
+                }
+                Ok(false)
+            })?;
+            {
+                let mut cache = self.cache.lock().map_err(|e| e.to_string())?;
+                if self.session() == session {
+                    cache.insert(Sha256::digest(sentence.text.as_bytes()).into(), list.clone());
+                }
+            }
+            found(shifted(&list, sentence.start).collect())?;
+        }
+        Ok(())
     }
 }
 
@@ -562,10 +618,14 @@ pub fn spellcheck_records(
 #[tauri::command]
 pub fn spellcheck_status(app: AppHandle) -> Result<SpellStatus, String> {
     let dir = engine_dir(&app)?;
-    Ok(SpellStatus { installed: FILES.iter().all(|f| dir.join(f).exists()),
+    use crate::commands::spellcheck_install::{download_mb, tool_state};
+    let installed = FILES.iter().all(|f| dir.join(f).exists());
+    Ok(SpellStatus {
+        installed,
+        state: tool_state(&dir, installed),
+        download_mb: download_mb(&dir),
         dir: dir.display().to_string(),
-        download_bytes: crate::commands::spellcheck_install::pack().iter().map(|f| f.size).sum(),
-        })
+    })
 }
 
 #[tauri::command]
@@ -587,11 +647,41 @@ pub async fn spellcheck_check(
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut sent = 0;
-        engine.check_cached(&dir, session, &text, |list| {
+        engine.check(&dir, session, &text, |list| {
             sent += 1;
             on_sentence.send(not_dismissed(list, &rules)).map_err(|e| e.to_string())
         })?;
         Ok(sent)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct Prepared {
+    pub suggestions: Vec<Suggestion>,
+    pub pending: bool,
+}
+
+/// 검사할 글 전부에서 캐시로 알 수 있는 것을 먼저 돌려준다.
+#[tauri::command]
+pub async fn spellcheck_prepare(
+    session: u64,
+    texts: Vec<String>,
+    app: AppHandle,
+    engine: State<'_, SpellEngine>,
+) -> Result<Vec<Prepared>, String> {
+    let dir = engine_dir(&app)?;
+    let rules = read_rules(&ignore_path(&app)?)?;
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        texts
+            .iter()
+            .map(|text| {
+                let (known, pending) = engine.prepare(&dir, session, text)?;
+                Ok(Prepared { suggestions: not_dismissed(known, &rules), pending })
+            })
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())?

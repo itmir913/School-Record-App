@@ -45,7 +45,7 @@ onMounted(() => guarded(async () => {
 
 // ── Step 2: 범위 ─────────────────────────────────────
 const unitWord = computed(() => unit.value === 'area' ? '영역' : '활동')
-const downloadSize = computed(() => store.status?.download_bytes ? `약 ${Math.round(store.status.download_bytes / 10_000_000) * 10}MB` : '')
+const downloadSize = computed(() => store.status?.download_mb ? `약 ${store.status.download_mb}MB` : '')
 function activityDesc(act) {
   const where = act.areas.length ? act.areas.map(a => a.name).join(', ') : '영역 없음'
   return where + (act.record_count >= 1 ? ' · 기록 ' + act.record_count + '명' : ' · 기록 없음')
@@ -70,7 +70,22 @@ function toggleAllVisible() {
       ? selectedIds.value.filter(id => !vis.has(id))
       : [...new Set([...selectedIds.value, ...vis])]
 }
-const canStart = computed(() => !store.running && (scopeMode.value === 'all' || selectedIds.value.length > 0))
+// ── Step 0: 검사 도구 ─────────────────────────────────
+const usable = computed(() => store.status?.state === 'ready' || store.status?.state === 'update')
+const canDownload = computed(() => !!store.status?.download_mb || store.status?.installed)
+const toolTitle = computed(() => ({
+  missing: '맞춤법 검사 도구 설치',
+  required: '맞춤법 검사 도구 업데이트',
+  update: '맞춤법 검사 도구 업데이트',
+  ready: '맞춤법 검사 도구',
+})[store.status?.state])
+const toolDesc = computed(() => ({
+  missing: '최초 1회 검사 도구 다운로드가 필요합니다.',
+  required: '검사 도구의 새 버전이 있습니다. 업데이트한 후 검사할 수 있습니다.',
+  update: '검사 도구의 새 버전이 있습니다.',
+  ready: '이 PC에 맞춤법 검사 도구가 설치되어 있습니다.',
+})[store.status?.state])
+const canStart = computed(() => !store.running && !store.installing && (scopeMode.value === 'all' || selectedIds.value.length > 0))
 
 function start() {
   return guarded(async () => {
@@ -154,9 +169,11 @@ async function remove() {
         <h2 class="page-title">맞춤법 검사(Spell Check)</h2>
         <p class="page-desc">학교생활기록부 문장의 맞춤법과 띄어쓰기를 검사합니다.</p>
       </div>
-      <div v-if="store.status?.installed" class="flex gap-2 shrink-0">
-        <button type="button" class="btn-secondary" :disabled="store.step === 3" @click="openExceptions">예외 목록</button>
-        <button type="button" class="btn-secondary" :disabled="store.step === 3" @click="askRemove">검사 도구 삭제</button>
+      <div class="flex gap-2 shrink-0">
+        <!-- Step 0에서만 보인다. 왼쪽에 두어 나타나고 사라져도 "예외 목록"은 움직이지 않는다. -->
+        <button v-if="store.step === 0 && store.status?.installed" type="button" class="btn-danger"
+                :disabled="store.installing" @click="askRemove">검사 도구 삭제</button>
+        <button type="button" class="btn-secondary" :disabled="!store.status?.installed || store.step === 3" @click="openExceptions">예외 목록</button>
       </div>
     </div>
 
@@ -164,44 +181,45 @@ async function remove() {
       <p v-if="loadError" role="alert" class="msg-error">{{ loadError }}</p>
     </div>
 
-    <div v-else-if="!store.status.installed" class="page-body flex flex-col">
-      <!-- my-auto: 세로 가운데. 창이 낮으면 위에서부터 놓여 잘리지 않는다. -->
-      <div class="w-full max-w-lg m-auto shrink-0 flex flex-col gap-5 text-center">
-        <div class="flex flex-col items-center gap-2">
-          <SpellCheck :size="40" class="text-blue" aria-hidden="true"/>
-          <h3 class="text-lg font-semibold text-ink m-0">맞춤법 검사 도구 설치</h3>
-          <p class="text-base text-ink-4 m-0">최초 1회 검사 도구 다운로드가 필요합니다.</p>
-        </div>
-        <ul class="list-none m-0 p-0 text-left flex flex-col gap-3">
-          <li><span class="block text-base font-semibold text-ink">학생 기록 외부 전송 없음</span><span class="text-base text-ink-4">모든 검사는 이 PC에서 처리합니다.</span></li>
-          <li><span class="block text-base font-semibold text-ink">오프라인 검사 지원</span><span class="text-base text-ink-4">설치 후에는 인터넷 연결 없이 검사할 수 있습니다.</span></li>
-          <li><span class="block text-base font-semibold text-ink">설치 후 삭제 가능</span><span class="text-base text-ink-4">삭제하면 저장 공간을 다시 확보할 수 있습니다.</span></li>
-        </ul>
-        <div class="flex flex-col gap-2">
-          <button type="button" class="btn-primary w-full" :class="{'spell-download': store.installing}"
-                  :style="{'--p': store.installPercent + '%'}"
-                  :disabled="store.installing || !store.status.download_bytes" @click="store.install()">
-            <Download :size="18" aria-hidden="true"/>
-            <span v-if="store.installing">다운로드하는 중… {{ store.installPercent }}%</span>
-            <span v-else>다운로드 {{ downloadSize }}</span>
-          </button>
-          <p v-if="store.installError" role="alert" class="msg-error m-0">{{ store.installError }}</p>
-          <p v-else-if="!store.status.download_bytes" class="text-base text-ink-4 m-0">이 운영체제에서는 지원하지 않습니다.</p>
-        </div>
-      </div>
-    </div>
-
     <WizardLayout
         v-else
-        :stepCount="3"
+        :stepCount="4"
+        :firstStep="0"
         :currentStep="store.step"
-        :canGoNext="store.step === 1"
+        :canGoNext="store.step === 1 || (store.step === 0 && usable && !store.installing)"
         :canGoPrev="!store.running"
         :isNavigating="false"
         :busy="store.acting"
         @prev="store.step -= 1"
-        @next="store.step = 2"
+        @next="store.step += 1"
     >
+      <!-- my-auto: 세로 가운데. 창이 낮으면 위에서부터 놓여 잘리지 않는다. -->
+      <div v-if="store.step === 0" class="min-h-full flex flex-col">
+        <div class="w-full max-w-lg m-auto shrink-0 flex flex-col gap-5 text-center">
+          <div class="flex flex-col items-center gap-2">
+            <SpellCheck :size="40" class="text-blue" aria-hidden="true"/>
+            <h3 class="text-lg font-semibold text-ink m-0">{{ toolTitle }}</h3>
+            <p class="text-base text-ink-4 m-0">{{ toolDesc }}</p>
+          </div>
+          <ul class="list-none m-0 p-0 text-left flex flex-col gap-3">
+            <li><span class="block text-base font-semibold text-ink">학생 기록 외부 전송 없음</span><span class="text-base text-ink-4">모든 검사는 이 PC에서 처리합니다.</span></li>
+            <li><span class="block text-base font-semibold text-ink">오프라인 검사 지원</span><span class="text-base text-ink-4">설치 후에는 인터넷 연결 없이 검사할 수 있습니다.</span></li>
+            <li><span class="block text-base font-semibold text-ink">설치 후 삭제 가능</span><span class="text-base text-ink-4">삭제하면 저장 공간을 다시 확보할 수 있습니다.</span></li>
+          </ul>
+          <div v-if="store.status.state !== 'ready' || store.installError" class="flex flex-col gap-2">
+            <button v-if="store.status.state !== 'ready'" type="button" class="btn-primary w-full" :class="{'spell-download': store.installing}"
+                    :style="{'--p': store.installPercent + '%'}"
+                    :disabled="store.installing || !canDownload" @click="store.install()">
+              <Download :size="18" aria-hidden="true"/>
+              <span v-if="store.installing">다운로드하는 중… {{ store.installPercent }}%</span>
+              <span v-else>{{ store.status.state === 'missing' ? '다운로드' : '업데이트' }} {{ downloadSize }}</span>
+            </button>
+            <p v-if="store.installError" role="alert" class="msg-error m-0">{{ store.installError }}</p>
+            <p v-else-if="!canDownload && store.status.state === 'missing'" class="text-base text-ink-4 m-0">이 운영체제에서는 지원하지 않습니다.</p>
+          </div>
+        </div>
+      </div>
+
       <div v-if="store.step === 1" class="flex flex-col gap-8">
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 검사 단위 선택</h3>
@@ -349,7 +367,7 @@ async function remove() {
         </button>
       </template>
       <template v-else-if="store.step === 3" #action>
-        <button v-if="store.running" type="button" class="btn-secondary" :disabled="store.stopping" @click="guarded(store.stop)">중지</button>
+        <button v-if="store.running" type="button" class="btn-danger" :disabled="store.stopping" @click="guarded(store.stop)">중지</button>
         <!-- 중지했거나 오류로 끝나면 같은 범위를 바로 다시 검사한다. -->
         <button v-else-if="!store.finished" type="button" class="btn-primary" :disabled="!canStart" @click="start">
           <SpellCheck :size="16"/>

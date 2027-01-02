@@ -102,6 +102,7 @@ export const COMMANDS = {
 
   spellcheck_status: R,
   spellcheck_install: R,
+  spellcheck_prepare: R,
   spellcheck_records: R,
   spellcheck_begin: R,
   spellcheck_check: R,

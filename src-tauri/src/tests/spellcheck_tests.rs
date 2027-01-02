@@ -110,7 +110,7 @@ fn 중지_전에_맡긴_검사는_검사기를_띄우지_않는다() {
     let engine = SpellEngine::default();
     let session = engine.session();
     engine.stop().unwrap();
-    let error = engine.check(std::path::Path::new("/없는 폴더"), session, "글", |_, _, _| Ok(())).unwrap_err();
+    let error = engine.check(std::path::Path::new("/없는 폴더"), session, "글", |_| Ok(())).unwrap_err();
     assert!(error.contains("중지"), "{error}");
 }
 
@@ -150,13 +150,13 @@ fn 검사_중에_중지하면_검사기_프로세스가_끝난다() {
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join(crate::commands::spellcheck::ENGINE);
     // 준비됐다고 알리고, 자기 번호를 남긴 뒤, 답하지 않고 머문다.
-    std::fs::write(&script, "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid\"\necho '{\"ready\":true}'\nexec sleep 30\n").unwrap();
+    std::fs::write(&script, "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid\"\necho '{\"ready\":true,\"protocol\":2}'\nexec sleep 30\n").unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     let engine = SpellEngine::default();
     let session = engine.session();
     let (worker, checking) = (engine.clone(), dir.clone());
-    let check = std::thread::spawn(move || worker.check(&checking, session, "글", |_, _, _| Ok(())));
+    let check = std::thread::spawn(move || worker.check(&checking, session, "글", |_| Ok(())));
     let started = std::time::Instant::now();
     let pid = loop {
         assert!(started.elapsed().as_secs() < 10, "가짜 검사기가 뜨지 않았다");
@@ -175,38 +175,73 @@ fn 검사_중에_중지하면_검사기_프로세스가_끝난다() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// 요청마다 번호를 세며 답하는 가짜 검사기. 교정을 맡은 문장은 `asked`에 남긴다.
 #[cfg(unix)]
-#[test]
-fn 같은_글은_검사기_없이_다시_돌려주고_비우면_잊는다() {
+fn fake_engine(tag: &str, protocol: u32) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("spell-cache-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("spell-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join(crate::commands::spellcheck::ENGINE);
-    std::fs::write(
-        &script,
-        "#!/bin/sh\necho '{\"ready\":true}'\nread line\necho '{\"id\":1,\"start\":0,\"original\":\"됬다\",\"fixed\":\"됐다\"}'\necho '{\"id\":1,\"done\":true}'\n",
-    )
-    .unwrap();
+    let body = r#"#!/bin/sh
+echo '{"ready":true,"protocol":PROTOCOL}'
+n=0
+while read -r line; do
+  n=$((n+1))
+  case "$line" in
+    *'"split":true'*) echo '{"id":'$n',"sentences":[{"start":0,"text":"첫 문장."},{"start":6,"text":"됬다"}]}' ;;
+    *) echo "$line" >> "$(dirname "$0")/asked"
+       case "$line" in *됬다*) echo '{"id":'$n',"start":0,"original":"됬다","fixed":"됐다"}' ;; esac
+       echo '{"id":'$n',"done":true}' ;;
+  esac
+done
+"#;
+    std::fs::write(&script, body.replace("PROTOCOL", &protocol.to_string())).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
 
+#[cfg(unix)]
+#[test]
+fn 검사한_문장은_다시_맡기지_않고_비우면_잊는다() {
+    let dir = fake_engine("cache", 2);
     let engine = SpellEngine::default();
-    let run = |engine: &SpellEngine| {
+    let asked = || std::fs::read_to_string(dir.join("asked")).unwrap_or_default().lines().count();
+    let check = || {
         let mut out = Vec::new();
-        engine.check_cached(&dir, engine.session(), "됬다", |list| {
-            out.extend(list);
-            Ok(())
-        })?;
-        Ok::<_, String>(out)
+        engine
+            .check(&dir, engine.session(), "첫 문장. 됬다", |list| {
+                out.extend(list);
+                Ok(())
+            })
+            .unwrap();
+        out
     };
-    let first = run(&engine).unwrap();
-    assert_eq!(first.len(), 1);
+    let prepare = || engine.prepare(&dir, engine.session(), "첫 문장. 됬다").unwrap();
 
-    // 검사기가 없어도 같은 결과가 나온다.
+    assert_eq!(prepare(), (vec![], true));
+    let found = check();
+    // 위치는 글에서의 위치다.
+    assert_eq!((found.len(), found[0].start, found[0].end), (1, 6, 8));
+    assert_eq!(asked(), 2);
+
+    // 같은 문장을 가진 다음 기록도 밑줄을 받는다. 다시 맡기지는 않는다.
+    assert_eq!(check(), found);
     engine.stop().unwrap();
-    std::fs::remove_file(&script).unwrap();
-    assert_eq!(run(&engine).unwrap(), first);
+    assert_eq!(prepare(), (found.clone(), false));
+    assert_eq!(asked(), 2);
 
-    engine.forget().unwrap();
-    assert!(run(&engine).is_err());
+    engine.forget();
+    assert!(prepare().1);
+    engine.stop().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn 나누기를_모르는_옛_검사기는_쓰지_않는다() {
+    let dir = fake_engine("old", 1);
+    let engine = SpellEngine::default();
+    let error = engine.prepare(&dir, engine.session(), "글").unwrap_err();
+    assert!(error.contains("업데이트"), "{error}");
     std::fs::remove_dir_all(dir).unwrap();
 }

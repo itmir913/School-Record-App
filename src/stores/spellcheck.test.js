@@ -69,7 +69,8 @@ describe('맞춤법 검사 스토어', () => {
     it('검사 중에 기록이 바뀌면, 화면이 없어도 바로 남은 기록을 보내지 않고 검사기를 끝낸다', async () => {
         const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
         let answer
-        tauri.mockImplementation((command) => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
             if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2), record(3)])
             if (command === 'spellcheck_check') return new Promise((resolve) => { answer = resolve })
             return Promise.resolve()
@@ -90,6 +91,41 @@ describe('맞춤법 검사 스토어', () => {
         expect(store.step).toBe(2)
     })
 
+    it('캐시로 아는 것은 먼저 보이고, 남은 문장이 있는 기록만 검사한다', async () => {
+        const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
+        tauri.mockImplementation((command) => {
+            if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2), record(3)])
+            if (command === 'spellcheck_prepare') {
+                return Promise.resolve([
+                    {suggestions: [first], pending: false},
+                    {suggestions: [], pending: false},
+                    {suggestions: [], pending: true},
+                ])
+            }
+            return Promise.resolve(0)
+        })
+        await store.run()
+        expect(tauri.mock.calls.filter((c) => c[0] === 'spellcheck_check')).toHaveLength(1)
+        expect(store.items.map((i) => [i.id, i.suggestions.length])).toEqual([[1, 1]])
+        expect(store.progress).toEqual({done: 3, total: 3})
+        expect(store.finished).toBe(true)
+    })
+
+    it('중지하거나 오류로 끝나도 먼저 보인 밑줄은 적용할 수 있게 남는다', async () => {
+        const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
+        tauri.mockImplementation((command) => {
+            if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2)])
+            if (command === 'spellcheck_prepare') {
+                return Promise.resolve([{suggestions: [], pending: true}, {suggestions: [first], pending: true}])
+            }
+            if (command === 'spellcheck_check') return Promise.reject('검사기 오류')
+            return Promise.resolve()
+        })
+        await store.run()
+        expect(store.error).toBe('검사기 오류')
+        expect(store.items.map((i) => [i.id, i.checking])).toEqual([[2, false]])
+    })
+
     it('검사가 끝나면 검사기를 끝내 메모리를 돌려준다', async () => {
         tauri.mockImplementation((command) => Promise.resolve(command === 'spellcheck_records' ? [] : 0))
         await store.run()
@@ -104,6 +140,7 @@ describe('맞춤법 검사 스토어', () => {
 
     it('검사한 뒤 내용이 바뀌면 결과를 비우고 범위 선택으로 돌아간다. 여기서 적용한 것은 비우지 않는다', async () => {
         tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }
@@ -127,6 +164,7 @@ describe('맞춤법 검사 스토어', () => {
 
     it('적용하는 사이에 낀 바깥 변경은 적용이 끝나면 결과를 비운다', async () => {
         tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }
@@ -148,6 +186,7 @@ describe('맞춤법 검사 스토어', () => {
 
     it('응답보다 늦게 온 밑줄을 기다린다', async () => {
         tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }

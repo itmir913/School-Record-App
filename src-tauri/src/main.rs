@@ -140,6 +140,7 @@ fn main() {
             spellcheck_records,
             spellcheck_begin,
             spellcheck_check,
+            spellcheck_prepare,
             spellcheck_stop,
             spellcheck_apply,
             spellcheck_dismiss,
