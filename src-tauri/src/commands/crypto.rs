@@ -736,36 +736,42 @@ pub fn get_encryption_status(
     get_encryption_status_impl(db_conn(&guard)?, &crypto)
 }
 
-#[tauri::command]
+// 비밀번호 창이 떠 있는 동안 돈다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn unlock_encryption(
     password: String,
     db: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<(), String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let password = Zeroizing::new(password);
     let guard = db.0.lock().map_err(|e| e.to_string())?;
     unlock_encryption_impl(db_conn(&guard)?, &crypto, &password)
 }
 
-#[tauri::command]
+// 오래 걸린다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn enable_encryption(
     password: String,
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<Vec<String>, String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let password = Zeroizing::new(password);
     let mut guard = db.0.lock().map_err(|e| e.to_string())?;
     enable_encryption_impl(db_conn_mut(&mut guard)?, &crypto, &db_path, &password)
 }
 
-#[tauri::command]
+// 오래 걸린다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn disable_encryption(
     app: tauri::AppHandle,
     db: State<DbState>,
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<Vec<String>, String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let mut guard = db.0.lock().map_err(|e| e.to_string())?;
     let (_, warning) = discarding_old(db_conn_mut(&mut guard)?, cache_dir(&app), |conn| {
         disable_encryption_impl(conn, &crypto, &db_path)
@@ -774,13 +780,16 @@ pub fn disable_encryption(
 }
 
 /// 정리를 지금 다시 시도한다. 설정 화면의 "지금 정리" 버튼이 호출한다.
-#[tauri::command]
+// 오래 걸린다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn retry_encryption_purge(db: State<DbState>) -> Result<(), String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let guard = db.0.lock().map_err(|e| e.to_string())?;
     retry_pending_purge_impl(db_conn(&guard)?)
 }
 
-#[tauri::command]
+// 오래 걸린다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn change_encryption_password(
     old_password: String,
     new_password: String,
@@ -789,6 +798,7 @@ pub fn change_encryption_password(
     db_path: State<DbPathState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<Vec<String>, String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let old_password = Zeroizing::new(old_password);
     let new_password = Zeroizing::new(new_password);
     let mut guard = db.0.lock().map_err(|e| e.to_string())?;

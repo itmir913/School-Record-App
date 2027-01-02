@@ -49,7 +49,13 @@ pub(crate) fn close_current(
     }
 
     let closed = match state.0.lock_for_close() {
-        Ok(mut guard) => match guard.take() {
+        // 기다리는 사이에 끝난 암호화 켜기·비밀번호 변경이 새 키를 올렸을 수 있어 잠금을 잡은 뒤 한 번 더 지운다.
+        Ok(mut guard) => match {
+            if let Err(e) = clear_crypto_state(crypto) {
+                errors.push(e);
+            }
+            guard.take()
+        } {
             None => true,
             // `close()`는 남은 되돌리기를 하지 않는다. 닫기 전에 마지막으로 시도하고, 실패해도 닫는다.
             Some(conn) => match {
@@ -261,8 +267,10 @@ pub fn open_project(
     switching_file(&engine, || open_project_impl(&path, &state, &db_path, &crypto, &cache))
 }
 
-#[tauri::command]
+// 비밀번호 창이 떠 있는 동안 돈다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn backup_project(state: State<DbState>, db_path: State<DbPathState>) -> Result<(), String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     backup_project_impl(&state, &db_path)
 }
 
@@ -350,11 +358,13 @@ pub fn migrate_schema_impl(
     Ok(())
 }
 
-#[tauri::command]
+// 비밀번호 창이 떠 있는 동안 돈다. 메인 스레드에서 돌면 화면이 멈춘다.
+#[tauri::command(async)]
 pub fn migrate_schema(
     state: State<DbState>,
     crypto: State<CryptoStateHandle>,
 ) -> Result<(), String> {
+    let _guard = crate::close_guard::CloseGuard::hold();
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     let conn = guard.as_mut().ok_or("DB not open")?;
     migrate_schema_impl(conn, &crypto)

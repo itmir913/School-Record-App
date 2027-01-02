@@ -32,6 +32,9 @@ export const useProjectStore = defineStore('project', () => {
     closeError.value = closeError.value ? `${closeError.value}\n${msg}` : msg
   }
 
+  // 암호화를 바꾸는 중. 라우터가 본다.
+  const encrypting = ref(false)
+
   function setProject(path) {
     filePath.value = path
     isOpen.value = true
@@ -114,7 +117,7 @@ export const useProjectStore = defineStore('project', () => {
     return await invoke('check_and_update_app_version')  // null | "" | "0.2.x"
   }
 
-  return {
+  return { encrypting,
     isOpen, filePath, ready, leaving, openWarnings, closeError, appendCloseError,
     setProject, markReady, beginLeave, endLeave, closeProject,
     newProject, openProject, backupProject, migrateSchema, checkAndUpdateVersion,

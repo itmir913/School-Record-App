@@ -41,9 +41,9 @@ export const routes = [
  * 위 두 가드와 기록 화면의 떠나기 훅은 던지지 않는다.
  */
 export function installGuards(router) {
-  // 업데이트를 받는 동안에는 작업 화면을 떠나지 않는다(뒤로 가기 포함). 떠나면 파일을 닫는다.
+  // 업데이트를 받거나 암호화를 바꾸는 동안에는 작업 화면을 떠나지 않는다(뒤로 가기 포함). 떠나면 파일을 닫는다.
   router.beforeEach((to, from) => {
-    if (from.path === '/workspace' && to.path !== '/workspace' && useUpdateStore().installing) return false
+    if (from.path === '/workspace' && to.path !== '/workspace' && (useUpdateStore().installing || useProjectStore().encrypting)) return false
   })
 
   router.afterEach((to) => {

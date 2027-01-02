@@ -6,6 +6,7 @@
 #[cfg(all(feature = "webdriver", not(all(dev, debug_assertions))))]
 compile_error!("`webdriver` 기능은 개발 실행에서만 켭니다. 배포 빌드에 넣지 마세요.");
 
+mod close_guard;
 mod commands;
 mod crypto;
 mod db;
@@ -54,7 +55,10 @@ fn main() {
         .manage(window_buttons::BarHeight::default())
         .manage(SpellEngine::default())
         .on_window_event(window_buttons::on_window_event)
+        .on_window_event(close_guard::on_window_event)
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            close_guard::install_quit_menu(app)?;
             // 지난 자동 업데이트가 남긴 설치 파일을 치운다. 경로를 얻지 못해도 앱은 켠다(#120).
             if let Ok(local_data) = app.path().app_local_data_dir() {
                 install_dir::start_cleanup(&local_data);

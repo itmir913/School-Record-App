@@ -1,7 +1,8 @@
 ﻿<script setup>
 import {ref} from 'vue'
-import {AlertTriangle, Eraser, FileOutput, KeyRound, Moon, Shield, ShieldOff, Sun} from '@lucide/vue'
+import {AlertTriangle, Eraser, FileOutput, KeyRound, Moon, Shield, ShieldOff, Sun, Loader2} from '@lucide/vue'
 import {useConfigStore} from '../stores/configStore'
+import BaseModal from '../components/BaseModal.vue'
 import PasswordModal from '../components/PasswordModal.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
 
@@ -341,6 +342,20 @@ async function handlePasswordSubmit(payload) {
       </div>
      </div>
     </div>
+
+    <!-- 해제·정리 중에는 화면 전체를 잠근다. 닫는 길이 없고 끝나면 사라진다. -->
+    <BaseModal
+        v-if="disableEncryptLoading || purgeLoading"
+        :title="disableEncryptLoading ? '암호화를 해제하는 중' : '파일을 정리하는 중'"
+        max-width="420px"
+        :show-close="false"
+        :busy="true"
+    >
+      <div class="px-6 py-6 flex items-center gap-3" role="status">
+        <Loader2 :size="20" class="shrink-0 animate-spin text-blue" aria-hidden="true"/>
+        <p class="text-base text-ink-3 m-0">잠시만 기다려 주세요.</p>
+      </div>
+    </BaseModal>
 
     <!-- 비밀번호 모달 -->
     <PasswordModal

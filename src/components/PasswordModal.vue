@@ -217,6 +217,8 @@ function handleCancel() {
           </div>
         </div>
 
+        <p v-if="loading" role="status" class="text-base text-ink-4 m-0">잠시만 기다려 주세요.</p>
+
         <!-- 오류 메시지 -->
         <transition
             enter-from-class="opacity-0 translate-y-1"

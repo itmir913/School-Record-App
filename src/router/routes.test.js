@@ -155,3 +155,35 @@ describe('파일 닫기와 화면 이동', () => {
     expect(useProjectStore().closeError).toContain('저장하지 못한 내용')
   })
 })
+
+describe("암호화를 바꾸는 중", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    invokeMock.mockReset()
+    invokeMock.mockResolvedValue(null)
+  })
+
+  it("뒤로 가기로 작업 화면을 떠나지 못하고 파일을 닫지 않는다. 끝나면 떠난다", async () => {
+    const { useConfigStore } = await import("../stores/configStore")
+    // 설정 스토어는 만들어질 때 테마를 DOM에 적는다.
+    vi.stubGlobal("document", { documentElement: { dataset: {} } })
+    const router = makeRouter()
+    await openToWorkspace(router)
+    const done = deferred()
+    invokeMock.mockImplementation((cmd) => (cmd === "enable_encryption" ? done.promise : Promise.resolve(null)))
+    const config = useConfigStore()
+    const enabling = config.enableEncryption("pw").catch(() => {})
+    invokeMock.mockClear()
+
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe("/workspace")
+    expect(closeCalls()).toBe(0)
+
+    done.resolve([])
+    await enabling
+    await router.replace("/")
+    expect(closeCalls()).toBe(1)
+    vi.unstubAllGlobals()
+  })
+})

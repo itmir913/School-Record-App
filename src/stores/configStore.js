@@ -267,10 +267,21 @@ export const useConfigStore = defineStore('config', () => {
         return warnings
     }
 
+    // 암호화를 바꾸는 동안에는 라우터가 작업 화면을 떠나지 못하게 막는다.
+    async function whileEncrypting(command) {
+        const project = useProjectStore()
+        project.encrypting = true
+        try {
+            return await withStatusRefresh(command)
+        } finally {
+            project.encrypting = false
+        }
+    }
+
     // 열 때의 자동 재시도가 실패한 뒤, 원인을 해결하고 직접 누르는 재시도.
     // 실패는 그대로 던져 화면이 알린다(무음 실패 금지). 경고 목록을 돌려준다.
     async function retryEncryptionPurge() {
-        return withStatusRefresh(() => invoke('retry_encryption_purge'))
+        return whileEncrypting(() => invoke('retry_encryption_purge'))
     }
 
     async function setRecordCellFontSize(size) {
@@ -312,15 +323,15 @@ export const useConfigStore = defineStore('config', () => {
     // DB는 이미 바뀌어 있다. 상태를 갱신하지 않으면 화면은 '비활성화됨'인데 다시 켜면 '이미 활성화
     // 되어 있습니다' 오류가 나서 사용자가 상황을 이해할 수 없다.
     async function enableEncryption(password) {
-        return withStatusRefresh(() => invoke('enable_encryption', { password }))
+        return whileEncrypting(() => invoke('enable_encryption', { password }))
     }
 
     async function disableEncryption() {
-        return withStatusRefresh(() => invoke('disable_encryption'))
+        return whileEncrypting(() => invoke('disable_encryption'))
     }
 
     async function changeEncryptionPassword(oldPassword, newPassword) {
-        return withStatusRefresh(() => invoke('change_encryption_password', { oldPassword, newPassword }))
+        return whileEncrypting(() => invoke('change_encryption_password', { oldPassword, newPassword }))
     }
 
     return {
