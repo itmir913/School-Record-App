@@ -163,6 +163,21 @@ describe('맞춤법 검사 스토어', () => {
         expect(store.staleNotice).toContain('다시 검사')
     })
 
+    it('직접 고친 글은 제안의 자리에 넣고, 고친 기록으로 표시한다', async () => {
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
+            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [first], pending: false})))
+            if (command === 'spellcheck_apply') return Promise.resolve({content: '직책 함.', rest: []})
+            return Promise.resolve()
+        })
+        await store.run()
+        expect(await store.accept(store.items[0], store.items[0].suggestions[0], '직책')).toBe(true)
+        const [, args] = tauri.mock.calls.find((c) => c[0] === 'spellcheck_apply')
+        expect(args.target).toEqual({...first, to: '직책'})
+        expect(args.rest).toEqual([])
+        expect(store.items[0].edited).toBe(true)
+    })
+
     it('적용하는 사이에 낀 바깥 변경은 적용이 끝나면 결과를 비운다', async () => {
         tauri.mockImplementation((command, args) => {
             if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))

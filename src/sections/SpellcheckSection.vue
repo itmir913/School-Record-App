@@ -4,6 +4,7 @@ import {storeToRefs} from 'pinia'
 import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import BaseModal from '../components/BaseModal.vue'
+import SpellText from '../components/SpellText.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import {useSpellcheckStore} from '../stores/spellcheck'
 import {useAreaStore} from '../stores/area'
@@ -11,7 +12,6 @@ import {useActivityStore} from '../stores/activity'
 import {useRecordStore} from '../stores/record'
 import {useLiveSelection} from '../composables/freshness'
 import {cellLabel, cellTargets, openCellTitle, openInRecord} from '../services/openInRecord'
-import {placePopover} from '../services/popoverPosition'
 
 const emit = defineEmits(['navigate'])
 const store = useSpellcheckStore()
@@ -109,6 +109,7 @@ function state(item) {
   if (item.error) return {text: '오류', class: 'is-fix'}
   if (item.checking) return {text: '대기', class: 'text-ink-5'}
   if (item.unchecked) return {text: '미검사', class: 'text-ink-5'}
+  if (item.edited) return {text: '수정함', class: 'text-blue'}
   return {text: '✓ 이상 없음', class: 'text-green'}
 }
 
@@ -123,36 +124,6 @@ async function showActive() {
   const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
   // 검사 중인 카드를 위쪽에 둔다.
   body.scrollTo({top: body.scrollTop + offset - 16, behavior: 'smooth'})
-}
-
-// 글을 밑줄 구간과 나머지로 나눈다. 위치는 글자 단위다.
-function segments(item) {
-  const chars = Array.from(item.content)
-  const out = []
-  let at = 0
-  for (const s of [...item.suggestions].sort((a, b) => a.start - b.start)) {
-    out.push({text: chars.slice(at, s.start).join('')})
-    out.push({text: chars.slice(s.start, s.end).join(''), suggestion: s})
-    at = s.end
-  }
-  out.push({text: chars.slice(at).join('')})
-  return out
-}
-
-// 수정안 팝업이 본문 밖으로 잘리지 않게, 열릴 때(마우스·키보드) 위치를 잰다.
-function placePop(event) {
-  const mark = event.currentTarget
-  const pop = mark.querySelector('.spell-pop')
-  pop.style.removeProperty('--pop-x')
-  pop.style.removeProperty('--pop-y')
-  const body = mark.closest('.page-body')
-  const box = body.getBoundingClientRect()
-  const left = box.left + body.clientLeft
-  const top = box.top + body.clientTop
-  const {x, y} = placePopover(mark.getClientRects()[0], pop.getBoundingClientRect(),
-      {left, top, right: left + body.clientWidth, bottom: top + body.clientHeight})
-  pop.style.setProperty('--pop-x', x + 'px')
-  pop.style.setProperty('--pop-y', y + 'px')
 }
 
 function openCell(item, areaId) {
@@ -308,7 +279,7 @@ async function remove() {
       <div v-if="store.step === 3" class="flex flex-col gap-5">
         <div class="-mb-1">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
-          <p class="text-base text-ink-4 m-0">밑줄 친 표현에 마우스를 올리면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
+          <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
         </div>
         <div class="flex flex-wrap items-center gap-4">
           <div class="flex gap-2" role="tablist">
@@ -354,21 +325,9 @@ async function remove() {
                 <Loader2 v-if="item.active" :size="14" class="animate-spin" aria-hidden="true"/>{{ state(item).text }}
               </span>
             </div>
-            <div class="mt-2">
-                <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all leading-loose" :class="{'spell-shine': item.active}">
-                  <template v-for="(part, i) in segments(item)" :key="i">
-                    <span v-if="part.suggestion" class="spell-mark" tabindex="0" @mouseenter="placePop" @focusin="placePop">{{ part.text }}<span class="spell-pop">
-                      <span class="spell-pop-to">{{ part.suggestion.to }}</span>
-                      <span class="flex gap-2">
-                        <button type="button" class="btn-primary" :disabled="item.checking || store.acting" @click="store.accept(item, part.suggestion)">적용</button>
-                        <button type="button" class="btn-secondary" :disabled="item.checking || store.acting" @click="store.dismiss(item, part.suggestion)">예외 등록</button>
-                      </span>
-                    </span></span>
-                    <template v-else>{{ part.text }}</template>
-                  </template>
-                </p>
-            </div>
-            <p v-if="item.error" role="alert" class="text-base text-red m-0 mt-1">{{ item.error }}</p>
+            <SpellText class="mt-2" :item="item" :busy="store.acting"
+                       :apply="(suggestion, to) => store.accept(item, suggestion, to)"
+                       @dismiss="store.dismiss(item, $event)"/>
           </div>
         </div>
       </div>

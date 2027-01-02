@@ -95,7 +95,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             // 대상을 먼저 모두 보이고, 캐시로 알 수 있는 것부터 채운다. 남은 문장이 있는 기록만 검사한다.
             items.value = records.map((record) => ({
                 ...record, suggestions: [], checking: true, active: false, unchecked: false,
-                snapshotTaken: false, error: '',
+                snapshotTaken: false, edited: false, error: '',
             }))
             const before = dismissals
             const prepared = await invoke('spellcheck_prepare', {session, texts: records.map((r) => r.content)})
@@ -178,8 +178,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         item.suggestions = item.suggestions.filter((s) => !drop.has(pair(s)))
     }
 
-    async function accept(item, suggestion) {
-        if (acting.value || item.checking) return
+    // `to`는 교사가 고친 글일 수 있다. 자리(start·end·from)는 제안 그대로다.
+    async function accept(item, suggestion, to = suggestion.to) {
+        if (acting.value || item.checking) return false
         acting.value = true
         item.error = ''
         try {
@@ -187,15 +188,18 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                 activityId: item.activity_id,
                 studentId: item.student_id,
                 expected: item.content,
-                target: suggestion,
+                target: {...suggestion, to},
                 rest: item.suggestions.filter((s) => s !== suggestion),
                 snapshot: !item.snapshotTaken,
             })
             item.snapshotTaken = true
             item.content = applied.content
             item.suggestions = applied.rest
+            item.edited = true
+            return true
         } catch (e) {
             item.error = String(e)
+            return false
         } finally {
             // 이 적용이 올린 records 한 번만 반영한다. 그 사이의 바깥 변경은 낡음으로 남는다.
             if (stamp.value !== null) {

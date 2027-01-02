@@ -363,15 +363,18 @@ input[type="password"]::-ms-clear {
 /* 공용 컴포넌트 클래스는 components 층에 둔다. 그래야 템플릿의 Tailwind 유틸이
  * 덮을 수 있다(예: `.ui-input`의 w-full을 `w-auto`로). 층 밖에 두면 유틸이 진다. */
 @layer components {
-/* ── 맞춤법 검사: 밑줄과 마우스를 올리면 뜨는 대안 ── */
-.spell-mark { position: relative; text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
+/* ── 맞춤법 검사: 밑줄과 수정안 팝업 ── */
+.spell-wrap { position: relative; }
+.spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
-  display: none; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20; width: max-content; max-width: 22rem;
-  flex-direction: column; gap: 0.5rem; padding: 0.75rem; white-space: normal;
+  display: flex; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
+  flex-direction: column; gap: 0.375rem; padding: 0.75rem; box-sizing: border-box;
+  white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left;
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
 }
-.spell-mark:hover .spell-pop, .spell-mark:focus-within .spell-pop { display: flex; }
-.spell-pop-to { font-weight: 600; color: var(--c-blue); }
+.spell-pop-from { display: block; min-height: 1.5em; max-height: 6em; overflow: auto; white-space: pre-wrap; color: var(--c-red); }
+/* .ui-input의 고정 높이를 덮는다. 높이는 글에 맞춰 늘고 그 뒤는 스크롤한다. */
+.ui-input.spell-pop-to { height: auto; min-height: var(--spacing-control); max-height: 9.5em; padding-block: 0.5rem; resize: none; line-height: 1.5; font-family: inherit; }
 .spell-progress-btn { flex: 1 1 10rem; display: flex; align-items: center; height: var(--spacing-control); padding: 0; border: 0; background: none; cursor: pointer; }
 .spell-progress-btn:disabled { cursor: default; }
 .spell-progress { appearance: none; -webkit-appearance: none; width: 100%; height: 14px; border: 0; border-radius: 999px; overflow: hidden; background: var(--c-line); }
@@ -391,7 +394,7 @@ input[type="password"]::-ms-clear {
   -webkit-text-fill-color: transparent;
   animation: spell-shine 1.6s linear infinite;
 }
-.spell-shine .spell-pop { -webkit-text-fill-color: currentColor; }
+.spell-shine .spell-pop, .spell-shine .spell-pop * { -webkit-text-fill-color: currentColor; }
 @keyframes spell-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .spell-shine { background: none; -webkit-text-fill-color: currentColor; animation: none; }
