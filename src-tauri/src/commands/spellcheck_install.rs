@@ -90,6 +90,31 @@ async fn fetch(
     Ok(())
 }
 
+/// 설치와 삭제를 한 번에 한 창만 하게 한다. 창 두 개는 프로세스가 둘이라, 같은 임시 파일을 함께 쓰면
+/// 깨진 것이 설치될 수 있다. 잠금 파일은 지우는 폴더 밖에 두고, 돌려준 파일을 닫으면 풀린다.
+fn lock(dir: &Path) -> Result<std::fs::File, String> {
+    let path = dir.with_extension("lock");
+    let fail = |e: std::io::Error| format!("설치 폴더를 잠그지 못했습니다: {e}");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(fail)?;
+    }
+    let file = std::fs::File::create(path).map_err(fail)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err("다른 창에서 다운로드하고 있습니다.".to_string()),
+        Err(std::fs::TryLockError::Error(e)) => Err(fail(e)),
+    }
+}
+
+pub fn remove_impl(dir: &Path) -> Result<(), String> {
+    let _lock = lock(dir)?;
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("맞춤법 검사 도구를 지우지 못했습니다: {e}")),
+    }
+}
+
 pub async fn install_impl(
     dir: &Path,
     files: &[PackFile],
@@ -99,15 +124,7 @@ pub async fn install_impl(
         return Err("이 운영체제에서는 맞춤법 검사를 지원하지 않습니다.".to_string());
     }
     let disk = |e: std::io::Error| format!("설치 폴더를 만들지 못했습니다: {e}");
-    // 창 두 개는 프로세스가 둘이다. 같은 임시 파일을 함께 쓰면 깨진 것이 설치될 수 있어 폴더를 잠근다.
-    // 잠금은 파일을 닫을 때(이 함수가 끝날 때) 풀린다.
-    std::fs::create_dir_all(dir).map_err(disk)?;
-    let lock = std::fs::File::create(dir.join(".lock")).map_err(disk)?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => return Err("다른 창에서 다운로드하고 있습니다.".to_string()),
-        Err(std::fs::TryLockError::Error(e)) => return Err(format!("설치 폴더를 잠그지 못했습니다: {e}")),
-    }
+    let _lock = lock(dir)?;
     let partial = dir.join(PARTIAL);
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(30))

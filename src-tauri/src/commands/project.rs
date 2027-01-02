@@ -87,7 +87,7 @@ pub fn close_project(
     engine: State<crate::commands::spellcheck::SpellEngine>,
 ) -> Result<(), String> {
     // 검사기는 닫는 파일의 글을 들고 있다. 화면이 새로 고쳐졌어도 여기서 끝난다.
-    let stopped = engine.stop();
+    let stopped = engine.stop().and(engine.forget());
     close_current(&state, &db_path, &crypto, &cache)?;
     stopped
 }

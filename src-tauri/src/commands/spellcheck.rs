@@ -10,7 +10,9 @@ use crate::db::with_transaction;
 use crate::state::{CryptoStateHandle, DbState};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use similar::{capture_diff_slices, Algorithm, DiffTag};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -314,6 +316,9 @@ pub struct SpellEngine {
     child: Arc<Mutex<Option<Child>>>,
     /// 중지할 때마다 오른다. 중지 전에 맡긴 검사는 뒤늦게 돌아도 검사기를 띄우지 않는다.
     epoch: Arc<AtomicU64>,
+    /// 끝까지 검사한 글의 결과. 메모리에만 두고 파일을 닫으면 비운다. 글은 해시로, 값은 밑줄만 담는다.
+    /// 예외 목록을 거르기 전의 것이라 예외를 등록·해제해도 그대로 쓴다.
+    cache: Arc<Mutex<HashMap<[u8; 32], Vec<Vec<Suggestion>>>>>,
 }
 
 const STOPPED: &str = "맞춤법 검사를 중지했습니다.";
@@ -351,6 +356,41 @@ impl SpellEngine {
         let child = slot.take();
         drop(slot);
         Self::end(child)
+    }
+
+    /// 캐시를 비운다. `stop` 뒤에 부르면 돌던 검사가 늦게 끝나도 다시 담지 않는다.
+    pub fn forget(&self) -> Result<(), String> {
+        self.cache.lock().map_err(|e| e.to_string())?.clear();
+        Ok(())
+    }
+
+    /// `check`의 밑줄판. 같은 글을 이미 검사했으면 검사기를 띄우지 않고 그 결과를 돌려준다.
+    pub fn check_cached(
+        &self,
+        dir: &Path,
+        session: u64,
+        text: &str,
+        mut sentence: impl FnMut(Vec<Suggestion>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let key: [u8; 32] = Sha256::digest(text.as_bytes()).into();
+        let hit = self.cache.lock().map_err(|e| e.to_string())?.get(&key).cloned();
+        if let Some(lists) = hit {
+            if self.session() != session {
+                return Err(STOPPED.to_string());
+            }
+            return lists.into_iter().try_for_each(sentence);
+        }
+        let mut lists = Vec::new();
+        self.check(dir, session, text, |start, original, fixed| {
+            let list = suggestions(original, fixed, start);
+            lists.push(list.clone());
+            sentence(list)
+        })?;
+        let mut cache = self.cache.lock().map_err(|e| e.to_string())?;
+        if self.session() == session {
+            cache.insert(key, lists);
+        }
+        Ok(())
     }
 
     fn kill(&self) -> Result<(), String> {
@@ -547,10 +587,9 @@ pub async fn spellcheck_check(
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut sent = 0;
-        engine.check(&dir, session, &text, |start, original, fixed| {
-            let list = not_dismissed(suggestions(original, fixed, start), &rules);
+        engine.check_cached(&dir, session, &text, |list| {
             sent += 1;
-            on_sentence.send(list).map_err(|e| e.to_string())
+            on_sentence.send(not_dismissed(list, &rules)).map_err(|e| e.to_string())
         })?;
         Ok(sent)
     })
@@ -607,9 +646,5 @@ pub fn spellcheck_restore(from: String, to: String, app: AppHandle) -> Result<()
 #[tauri::command]
 pub fn spellcheck_remove(app: AppHandle, engine: State<SpellEngine>) -> Result<(), String> {
     engine.stop()?;
-    match std::fs::remove_dir_all(install_dir(&app)?) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("맞춤법 검사 도구를 지우지 못했습니다: {e}")),
-    }
+    crate::commands::spellcheck_install::remove_impl(&install_dir(&app)?)
 }

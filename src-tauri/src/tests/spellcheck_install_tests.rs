@@ -1,4 +1,4 @@
-use crate::commands::spellcheck_install::{install_impl, pack, PackFile};
+use crate::commands::spellcheck_install::{remove_impl, install_impl, pack, PackFile};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -85,13 +85,19 @@ fn installs_nothing_when_any_file_fails_and_reuses_verified_ones() {
 fn refuses_while_another_window_is_downloading() {
     let dir = temp("locked");
     std::fs::create_dir_all(&dir).unwrap();
-    let other = std::fs::File::create(dir.join(".lock")).unwrap();
+    let other = std::fs::File::create(dir.with_extension("lock")).unwrap();
     other.lock().unwrap();
     let files = [file("http://127.0.0.1:1", "model", "abc", 3, ABC_SHA)];
 
     assert_eq!(install(&dir, &files).0, Err("다른 창에서 다운로드하고 있습니다.".to_string()));
     assert!(!dir.join("model").exists());
-    std::fs::remove_dir_all(dir).unwrap();
+    // 삭제도 같은 잠금을 잡는다. 받는 중인 폴더를 지우지 않는다.
+    assert!(remove_impl(&dir).is_err());
+    assert!(dir.exists());
+    drop(other);
+    remove_impl(&dir).unwrap();
+    assert!(!dir.exists());
+    std::fs::remove_file(dir.with_extension("lock")).unwrap();
 }
 
 #[test]

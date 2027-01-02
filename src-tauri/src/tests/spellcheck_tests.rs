@@ -174,3 +174,39 @@ fn 검사_중에_중지하면_검사기_프로세스가_끝난다() {
     assert!(check.join().unwrap().is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn 같은_글은_검사기_없이_다시_돌려주고_비우면_잊는다() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("spell-cache-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join(crate::commands::spellcheck::ENGINE);
+    std::fs::write(
+        &script,
+        "#!/bin/sh\necho '{\"ready\":true}'\nread line\necho '{\"id\":1,\"start\":0,\"original\":\"됬다\",\"fixed\":\"됐다\"}'\necho '{\"id\":1,\"done\":true}'\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let engine = SpellEngine::default();
+    let run = |engine: &SpellEngine| {
+        let mut out = Vec::new();
+        engine.check_cached(&dir, engine.session(), "됬다", |list| {
+            out.extend(list);
+            Ok(())
+        })?;
+        Ok::<_, String>(out)
+    };
+    let first = run(&engine).unwrap();
+    assert_eq!(first.len(), 1);
+
+    // 검사기가 없어도 같은 결과가 나온다.
+    engine.stop().unwrap();
+    std::fs::remove_file(&script).unwrap();
+    assert_eq!(run(&engine).unwrap(), first);
+
+    engine.forget().unwrap();
+    assert!(run(&engine).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
