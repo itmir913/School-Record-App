@@ -3,6 +3,7 @@
  * 유사도 검증(Similarity) — #59. 단위·범위를 고르면 Rust(check_similarity)가 비슷한 기록의 그룹과 반복 표현을
  * 계산해 돌려주고, 이 화면은 두 슬라이더 기준으로 거르고 보여 준다. 계산·diff는 스토어를 거쳐 Rust가 한다.
  */
+import TextCompare from '../components/TextCompare.vue'
 import {computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch} from 'vue'
 import {ExternalLink, FileDown, Info, Loader2, Blend, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen} from '@lucide/vue'
 import {splitPath} from '../utils/pathLabel'
@@ -315,7 +316,7 @@ const markIndex = computed(() => {
 })
 function markClass(s) {
   const map = markIndex.value
-  return map.size > HL_COLORS ? 'sim-mark' : `sim-mark-c act-hl-${map.get(s.cluster) ?? 0}`
+  return map.size > HL_COLORS ? 'hl-mark' : `sim-mark-c act-hl-${map.get(s.cluster) ?? 0}`
 }
 
 // ── 기록에서 열기 ───────────────────────────────────
@@ -350,27 +351,6 @@ const diffAfter = computed(() => comparePair.value ? entryKey(comparePair.value.
 const plain = p => p.segs.map(s => s.text).join('')
 // 비교한 글 그대로(영역 단위면 활동 문장을 합친 글) 한 번에 차이를 낸다.
 const joined = e => e.parts.map(plain).join(' ')
-const diffOps = ref([])
-const diffLoading = ref(false)
-const diffError = ref('')
-let diffSeq = 0
-watch(() => comparePair.value ? `${entryKey(comparePair.value.a)}#${entryKey(comparePair.value.b)}` : '', async () => {
-  const seq = ++diffSeq
-  const pr = comparePair.value
-  diffOps.value = []
-  diffError.value = ''
-  diffLoading.value = !!pr
-  if (!pr) return
-  try {
-    const ops = await sim.diff(joined(pr.a), joined(pr.b))
-    if (seq === diffSeq) diffOps.value = ops
-  } catch (e) {
-    if (seq === diffSeq) diffError.value = '두 기록을 대조하지 못했습니다: ' + String(e)
-  } finally {
-    if (seq === diffSeq) diffLoading.value = false
-  }
-})
-
 // ── Excel 내보내기 ─────────────────────────────────
 // 화면에 보이는(기준을 넘은) 그룹만 내보낸다.
 const exporting = ref(false)
@@ -658,19 +638,8 @@ onBeforeUnmount(() => sim.reset())
                 <span class="text-base font-semibold text-ink-2 flex-1">두 기록 대조</span>
                 <button type="button" class="btn-secondary" @click="compare = []">닫기</button>
               </div>
-              <!-- 2열 대조: 왼쪽은 A의 원문, 오른쪽은 B의 원문. 각자 상대에게 없는 부분만 칠한다(A=빨강, B=초록).
-                   한 줄에 섞어 쓰지 않으므로 두 학생이 실제로 쓴 글이 그대로 남는다. -->
-              <div class="sim-diff-cols">
-                <div v-for="side in [{who: fullLabel(comparePair.a), k: 'a', cls: 'sim-del'}, {who: fullLabel(comparePair.b), k: 'b', cls: 'sim-ins'}]"
-                     :key="side.k" class="flex flex-col gap-2 min-w-0">
-                  <span class="text-base font-semibold text-ink-3"><span :class="`sim-swatch sim-swatch--${side.k}`" aria-hidden="true"></span>{{ side.who }}에만 있는 부분</span>
-                  <p class="text-base text-ink-2 leading-relaxed m-0">
-                    <template v-for="(o, k) in diffOps" :key="k"><span v-if="o.kind === side.k" :class="side.cls">{{ o.text }}</span><template v-else-if="o.kind === 'same'">{{ o.text }}</template></template>
-                  </p>
-                </div>
-              </div>
-              <p v-if="diffLoading" class="text-base text-ink-4 m-0 flex items-center gap-2"><Loader2 :size="16" class="animate-spin"/>대조하는 중...</p>
-              <p v-if="diffError" role="alert" class="msg-error m-0">{{ diffError }}</p>
+              <TextCompare :a="joined(comparePair.a)" :b="joined(comparePair.b)"
+                           :label-a="`${fullLabel(comparePair.a)}에만 있는 부분`" :label-b="`${fullLabel(comparePair.b)}에만 있는 부분`"/>
             </section>
             </template>
             </div>
@@ -697,7 +666,7 @@ onBeforeUnmount(() => sim.reset())
           <!-- 목록을 접으면 페이지 높이를 잡아 주는 것이 없어, 짧은 항목으로 넘어갈 때 스크롤이 위로 당겨진다. 최소 높이는 카드가 아니라 바깥에 준다(카드에 주면 빈 여백이 생긴다). -->
           <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col">
             <div class="px-5 py-3 flex items-center justify-between gap-3 bg-base">
-              <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="sim-mark">{{ currentPhrase.text }}</mark></span>
+              <span class="text-base font-semibold text-ink-2 min-w-0"><mark class="hl-mark">{{ currentPhrase.text }}</mark></span>
               <span class="flex items-center gap-4 shrink-0 text-base text-ink-4">
                 <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ currentPhrase.people }}명</span>
                 <span v-if="listCollapsed" class="hidden lg:flex items-center gap-2">
@@ -729,7 +698,7 @@ onBeforeUnmount(() => sim.reset())
                             :disabled="area.id == null"
                             :title="openCellTitle(area.id, cellLabel(area, p.activity_name))"
                             @click="openCell(r.student, p.activity_id, area.id)"><span class="act-jump-name">{{ cellLabel(area, p.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
-                    <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="sim-mark" :class="{'sim-mark-var': s.cluster === 1}">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
+                    <template v-for="(s, k) in p.segs" :key="k"><mark v-if="s.cluster != null" class="hl-mark" :class="{'sim-mark-var': s.cluster === 1}">{{ s.text }}</mark><template v-else>{{ s.text }}</template></template>
                   </template>
                 </p>
               </article>
@@ -788,14 +757,6 @@ onBeforeUnmount(() => sim.reset())
 .sim-entry-picked { background-color: color-mix(in srgb, var(--c-blue) 8%, transparent); }
 /* 차이 칸은 두 열이어도 한 줄 전체를 쓴다 */
 .sim-diff { grid-column: 1 / -1; border-top: 1px solid var(--c-line); background-color: var(--c-base); }
-.sim-diff-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; }
-.sim-diff-cols > div + div { border-left: 1px solid var(--c-line); padding-left: 1.5rem; }
-.sim-del { color: var(--c-red); background-color: color-mix(in srgb, var(--c-red) 14%, transparent); border-radius: 3px; }
-.sim-ins { color: var(--c-green); background-color: color-mix(in srgb, var(--c-green) 14%, transparent); border-radius: 3px; }
-/* 열 머리 견본은 본문 칠(14% 옅은 배경)이 아니라 글자색 원색으로 채운다 — 옅은 배경은 작은 상자에서 보이지 않는다 */
-.sim-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.5rem; vertical-align: -1px; border-radius: 3px; }
-.sim-swatch--a { background-color: var(--c-red); }
-.sim-swatch--b { background-color: var(--c-green); }
 /* 합친 글 안의 활동 경계 표시. 글 흐름을 끊지 않게 인라인, 누르면 그 활동 셀로 이동. */
 .sim-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 1rem; line-height: 1.4; color: var(--c-ink-2); }
 .sim-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -815,9 +776,7 @@ onBeforeUnmount(() => sim.reset())
 .sim-score--2 { color: var(--c-ink-4); font-weight: 500; }
 .sim-num { font-weight: 600; color: var(--c-syn-ink); }
 .sim-group-on { border-color: var(--c-blue-edge); }
-/* 겹친 구간: 기본은 노랑(.sim-mark), 묶음별 색은 .sim-mark-c + act-hl-N(배경만 준다) */
-.sim-mark, .sim-mark-c { color: inherit; border-radius: 3px; padding: 0 1px; }
-.sim-mark { background-color: color-mix(in srgb, var(--c-syn) 30%, transparent); }
+/* 겹친 구간: 기본은 노랑(.hl-mark), 묶음별 색은 .sim-mark-c + act-hl-N(배경만 준다) */
 .sim-range { accent-color: var(--c-blue); }
 /* 손잡이 중심은 양 끝에서 손잡이 반폭(약 8px)만큼 안쪽이다. 눈금 글자도 그 폭 안에서 고르게 둔다. */
 .sim-ticks { display: flex; justify-content: space-between; padding: 0 0.5rem; }

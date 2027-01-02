@@ -3,7 +3,7 @@ import {computed, nextTick, onActivated, ref, watch} from 'vue'
 import {useReplaceRuleStore} from '../stores/replaceRule'
 import {useAreaStore} from '../stores/area'
 import {splitPath} from '../utils/pathLabel'
-import DiffView from '../components/DiffView.vue'
+import TextCompare from '../components/TextCompare.vue'
 import {
   Check,
   Eye,
@@ -667,7 +667,7 @@ onActivated(async () => {
               <span class="text-ink-5">/</span>
               <span class="text-base text-ink-5">{{ item.activity_name }}</span>
             </div>
-            <DiffView :before="item.original" :after="item.result"/>
+            <TextCompare :a="item.original" :b="item.result" label-a="직전" label-b="변경 후"/>
           </div>
 
           <button type="button"

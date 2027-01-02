@@ -208,7 +208,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="root" tabindex="-1" @keydown.capture="dropRepeat">
-    <p class="text-ink-2 m-0 whitespace-pre-wrap break-all" :class="[dense ? 'spell-cell-text leading-normal' : 'text-base leading-loose', {'spell-shine': item.active}]" :data-text="item.active ? segments.map(part => part.text).join('') : null">
+    <p class="text-ink-2 m-0 whitespace-pre-wrap break-all" :class="[dense ? 'cell-text leading-normal' : 'text-base leading-loose', {'spell-shine': item.active}]" :data-text="item.active ? segments.map(part => part.text).join('') : null">
       <template v-for="part in segments" :key="part.key">
         <span v-if="part.suggestion" class="spell-wrap" :class="{'is-open': isOpen(part.suggestion)}"
               @mouseleave="leavePop(part.suggestion)"

@@ -4,7 +4,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
 import { Check, Copy, Pin } from '@lucide/vue'
 import {formatDate} from '../utils/formatDate'
-import DiffView from './DiffView.vue'
+import TextCompare from './TextCompare.vue'
 import UiSegmented from './ui/UiSegmented.vue'
 import UiInlineEdit from './ui/UiInlineEdit.vue'
 import BaseModal from './BaseModal.vue'
@@ -251,7 +251,7 @@ async function saveManualSnapshot() {
             <span class="badge badge--green">편집 중인 내용</span>
           </div>
           <div class="px-4 py-3 bg-surface">
-            <DiffView v-if="viewMode === 'diff'" :before="entries[0]?.content_damaged ? currentContent : entries[0]?.content ?? ''" :after="currentContent" />
+            <TextCompare v-if="viewMode === 'diff'" :a="entries[0]?.content_damaged ? currentContent : entries[0]?.content ?? ''" :b="currentContent" label-a="직전" label-b="현재"/>
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ currentContent || '(내용 없음)' }}</span>
           </div>
         </div>
@@ -300,7 +300,7 @@ async function saveManualSnapshot() {
           </div>
           <div class="px-4 py-3 bg-surface">
             <p v-if="entry.content_damaged" class="msg-error m-0">손상되어 읽을 수 없는 내용입니다.</p>
-            <DiffView v-else-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
+            <TextCompare v-else-if="viewMode === 'diff'" :a="prevContent(idx)" :b="entry.content" label-a="직전" label-b="이 시점"/>
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ entry.content }}</span>
           </div>
           <div v-if="noteErrorId === entry.id" class="px-4 pb-3 bg-surface">
