@@ -16,6 +16,8 @@ pub mod record_tests;
 pub mod quick_start_tests;
 pub mod transaction_bypass_tests;
 pub mod snapshot_tests;
+mod spellcheck_install_tests;
+mod spellcheck_tests;
 pub mod replace_tests;
 pub mod synonym_tests;
 pub mod rule_import_tests;

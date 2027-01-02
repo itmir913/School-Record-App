@@ -1,11 +1,12 @@
 <script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {Loader2} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
+import {useSpellcheckStore} from '../stores/spellcheck'
 import {restoreCount} from '../stores/ipc.js'
 import {resetKeepAlive} from '../composables/keepAliveReset'
 import {KEEP_ALIVE} from './keepAlive.js'
@@ -27,6 +28,7 @@ import SnapshotSection from '../sections/SnapshotSection.vue'
 import SettingsSection from '../sections/SettingsSection.vue'
 import UpdateSection from '../sections/UpdateSection.vue'
 import QuickStartSection from '../sections/QuickStartSection.vue'
+import SpellcheckSection from '../sections/SpellcheckSection.vue'
 
 const project = useProjectStore()
 const config = useConfigStore()
@@ -34,6 +36,10 @@ const recordStore = useRecordStore()
 const update = useUpdateStore()
 // 스토어는 작업 화면보다 오래 산다. 이전 파일에서 보던 영역을 넘겨받지 않는다.
 useAreaStore().forgetLastArea()
+// 맞춤법 검사 결과도 같다. 파일을 닫으면 검사를 멈춘다.
+const spellcheck = useSpellcheckStore()
+spellcheck.reset()
+onBeforeUnmount(() => spellcheck.reset())
 const collapsed = ref(false)
 const activeSection = ref('overview')
 const sectionKey = ref(0)
@@ -51,6 +57,7 @@ const sectionMap = {
   replace: ReplaceSection,
   inspect: InspectSection,
   similarity: SimilaritySection,
+  spellcheck: SpellcheckSection,
   snapshot: SnapshotSection,
   settings: SettingsSection,
   update: UpdateSection,

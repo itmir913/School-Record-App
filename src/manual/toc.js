@@ -22,6 +22,7 @@ export const PARTS = [
     {file: 'snapshot', t: '스냅샷'},
   ]},
   {part: '제4부 — 점검하기', chs: [
+    {file: 'spellcheck', t: '맞춤법 검사'},
     {file: 'similarity', t: '문장 유사도 검증'},
     {file: 'inspect', t: '기재 유의어 점검'},
     {file: 'replace', t: '텍스트 일괄 치환'},

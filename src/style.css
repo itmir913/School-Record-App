@@ -363,6 +363,67 @@ input[type="password"]::-ms-clear {
 /* 공용 컴포넌트 클래스는 components 층에 둔다. 그래야 템플릿의 Tailwind 유틸이
  * 덮을 수 있다(예: `.ui-input`의 w-full을 `w-auto`로). 층 밖에 두면 유틸이 진다. */
 @layer components {
+/* ── 맞춤법 검사: 밑줄과 수정안 팝업 ── */
+.spell-wrap { position: relative; }
+.spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
+.spell-pop {
+  display: flex; flex-direction: column; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
+  gap: 0.5rem; padding: 0.75rem; box-sizing: border-box;
+  white-space: normal; word-break: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: left;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
+}
+.spell-pop-body { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-auto-rows: max-content; gap: 0.5rem 0.75rem; min-height: 0; overflow-y: auto; padding: 2px; margin: -2px; }
+.spell-pop-label { align-self: start; padding-top: 0.5625rem; }
+.spell-pop-from { display: block; min-height: 0; max-height: 6em; overflow: auto; white-space: pre-wrap; color: var(--c-red); }
+/* .ui-input의 고정 높이를 덮는다. 높이는 글에 맞춰 늘고 그 뒤는 스크롤한다. */
+.ui-input.spell-pop-to { scrollbar-width: none; height: auto; min-height: var(--spacing-control); max-height: 9.5em; padding-block: 0.5rem; resize: none; line-height: 1.5; font-family: inherit; }
+.spell-pop-to::-webkit-scrollbar { display: none; }
+.spell-progress-btn { flex: 1 1 10rem; display: flex; align-items: center; height: var(--spacing-control); padding: 0; border: 0; background: none; cursor: pointer; }
+.spell-progress-btn:disabled { cursor: default; }
+.spell-progress { appearance: none; -webkit-appearance: none; width: 100%; height: 14px; border: 0; border-radius: 999px; overflow: hidden; background: var(--c-line); }
+.spell-progress::-webkit-progress-bar { background: var(--c-line); }
+.spell-progress::-webkit-progress-value { background: var(--c-blue); border-radius: 999px; transition: width 300ms; }
+.spell-progress.is-done::-webkit-progress-value { background: var(--c-green); }
+/* 검사 결과의 기록 한 건. */
+.spell-card { padding: 0.75rem 1rem; border: 1px solid var(--c-line); border-radius: var(--radius-btn); background: var(--c-surface); }
+.spell-card.is-active { border-color: var(--c-blue); box-shadow: inset 3px 0 0 var(--c-blue); }
+.spell-state { margin-left: auto; display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.spell-state.is-fix { padding: 0 0.625rem; border-radius: 999px; color: var(--c-red); background: color-mix(in srgb, var(--c-red) 10%, transparent); }
+/* 검사 중인 글 위에 같은 글을 파랗고 굵게 덧그려 흘려보낸다. 외곽선이라 줄바꿈은 그대로다. */
+.spell-shine { position: relative; }
+.spell-shine::after {
+  content: attr(data-text) / ''; position: absolute; inset: 0; pointer-events: none;
+  color: var(--c-blue-2); -webkit-text-stroke: 0.7px var(--c-blue-2);
+  -webkit-mask-image: linear-gradient(100deg, transparent 30%, #000 45% 55%, transparent 70%);
+  mask-image: linear-gradient(100deg, transparent 30%, #000 45% 55%, transparent 70%);
+  -webkit-mask-size: 250% 100%; mask-size: 250% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  animation: spell-shine 2.6s linear infinite;
+}
+.spell-shine:has(.spell-pop)::after { display: none; }
+@keyframes spell-shine {
+  from { -webkit-mask-position: 150% 0; mask-position: 150% 0; }
+  to { -webkit-mask-position: -50% 0; mask-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .spell-shine::after { display: none; } }
+/* 결과 화면에서 보기를 바꾸는 탭 */
+.ui-tab {
+  font-size: 1rem; font-weight: 600; padding: 0.5rem 1rem;
+  border-radius: var(--radius-btn); border: 1px solid var(--c-line);
+  background: transparent; color: var(--c-ink-4); cursor: pointer; transition: background-color 150ms;
+}
+.ui-tab:hover { background-color: var(--c-glass-hover); }
+.ui-tab.is-on { color: var(--c-blue-2); border-color: var(--c-blue-edge); background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); }
+.ui-tab.is-on:hover { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
+/* 다운로드 중인 단추: 비활성 상태에서 받은 만큼 채운다(--p). */
+.btn-primary.spell-download:disabled {
+  opacity: 1; cursor: progress;
+  /* 두 면 모두 흰 글자가 읽히도록 채운 쪽을 더 짙게 한다. */
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--c-blue) 60%, #000) var(--p), var(--c-blue) var(--p));
+}
+/* 자릿수가 늘어도 막대 길이가 변하지 않게, 가장 긴 글을 안 보이게 겹쳐 폭을 잡는다. */
+.spell-count { display: grid; text-align: right; white-space: nowrap; }
+.spell-count > * { grid-area: 1 / 1; }
 /* ── 활동 바로가기 배지: 누르면 그 활동 셀을 기록 화면에서 연다(유사도 검증·학생 미리보기) ── */
 .act-jump {
   display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.375rem; padding: 0 0.5rem;
@@ -549,6 +610,9 @@ input[type="password"]::-ms-clear {
   @apply flex-1 overflow-y-auto px-10 py-8;
   scrollbar-gutter: stable;
 }
+/* 위저드는 단계·결과에 따라 높이가 크게 달라진다. WKWebView는 위의 scrollbar-gutter가 듣지 않아
+ * 스크롤바 자리를 늘 둔다(넘치지 않으면 트랙이 투명해 보이는 것은 없다). */
+.page-body.wizard-body { overflow-y: scroll; }
 /* 안의 상자가 남은 높이를 채울 수 있게 세로 flex로 둔다(.empty-state). */
 .page-body--fill {
   @apply flex flex-col;
@@ -892,6 +956,12 @@ input[type="password"]::-ms-clear {
 .ui-choice-desc { font-size: 1rem; color: var(--c-ink-4); }
 .ui-choice-title, .ui-choice-desc { word-break: keep-all; overflow-wrap: anywhere; }
 .ui-choice.ui-choice--hue { border-left: 4px solid var(--hue); }
+
+/* 위저드 Step 1의 단위 카드(유사도 검증·맞춤법 검사). 그 단계의 유일한 결정이라 넉넉하게 둔다. */
+/* 높이는 여백으로만 준다(min-height를 두면 남는 높이가 전부 아래로 몰린다). 위는 제목 줄의 행간만큼 덜어 잉크 기준 위아래를 맞춘다(실측). */
+.ui-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
+.ui-unit-card .ui-choice-body { gap: 0.625rem; }
+.ui-unit-card .ui-choice-title { font-size: 1.25rem; }
 
 /* 세그먼트 */
 .ui-seg {

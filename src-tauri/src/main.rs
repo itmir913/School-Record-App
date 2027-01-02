@@ -52,6 +52,7 @@ fn main() {
         .manage(CryptoStateHandle::new(CryptoState::empty()))
         .manage(commands::update::PendingUpdate::default())
         .manage(window_buttons::BarHeight::default())
+        .manage(SpellEngine::default())
         .on_window_event(window_buttons::on_window_event)
         .setup(|app| {
             // 지난 자동 업데이트가 남긴 설치 파일을 치운다. 경로를 얻지 못해도 앱은 켠다(#120).
@@ -134,6 +135,19 @@ fn main() {
             can_auto_update,
             fetch_app_update,
             install_app_update,
+            spellcheck_status,
+            spellcheck_install,
+            spellcheck_records,
+            spellcheck_begin,
+            spellcheck_check,
+            spellcheck_prepare,
+            spellcheck_stop,
+            spellcheck_apply,
+            spellcheck_dismiss,
+            spellcheck_filter,
+            spellcheck_dismissed,
+            spellcheck_restore,
+            spellcheck_remove,
         ])
         .run(context)
         .expect("error while running tauri application");

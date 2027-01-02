@@ -436,12 +436,12 @@ onBeforeUnmount(() => sim.reset())
       <div v-if="step === 1" class="flex flex-col gap-8">
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 1. 검증 단위 선택</h3>
-          <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 고르세요.</p>
+          <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 선택하세요.</p>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="sim-unit-card"
+          <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="ui-unit-card"
                         title="영역 단위" desc="학생마다 영역의 모든 활동 문장을 한 문장으로 합쳐 비교합니다"/>
-          <UiChoiceCard v-model="unit" value="activity" name="sim-unit" class="sim-unit-card"
+          <UiChoiceCard v-model="unit" value="activity" name="sim-unit" class="ui-unit-card"
                         title="활동 단위" desc="같은 활동의 문장끼리 비교합니다. 내 과목·수행평가만 검증할 때 씁니다"/>
         </div>
       </div>
@@ -451,7 +451,7 @@ onBeforeUnmount(() => sim.reset())
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 검증 범위 선택</h3>
           <p class="text-base text-ink-4 m-0">
-            {{ unit === 'area' ? '검증할 영역을 고르세요. 같은 영역에 배정된 학생끼리 비교합니다.' : '검증할 활동을 고르세요. 그 활동에 문장이 적힌 모든 학생끼리 비교합니다.' }}
+            {{ unit === 'area' ? '검증할 영역을 선택하세요. 같은 영역에 배정된 학생끼리 비교합니다.' : '검증할 활동을 선택하세요. 그 활동에 문장이 적힌 모든 학생끼리 비교합니다.' }}
           </p>
         </div>
 
@@ -462,7 +462,7 @@ onBeforeUnmount(() => sim.reset())
                           :desc="unit === 'area' ? '모든 영역을 영역마다 따로 검증합니다' : '모든 활동을 활동마다 따로 검증합니다'"/>
             <UiChoiceCard v-model="scopeMode" value="specific" name="sim-scope"
                           :title="unit === 'area' ? '특정 영역' : '특정 활동'"
-                          :desc="unit === 'area' ? '검증할 영역을 아래에서 하나 이상 고릅니다' : '검증할 활동을 아래에서 하나 이상 고릅니다'"/>
+                          :desc="unit === 'area' ? '검증할 영역을 아래에서 하나 이상 선택합니다' : '검증할 활동을 아래에서 하나 이상 선택합니다'"/>
           </div>
           <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
 
@@ -492,7 +492,7 @@ onBeforeUnmount(() => sim.reset())
           </template>
 
           <p v-if="scopeMode === 'specific'" class="text-base m-0" :class="selectedCount ? 'text-ink-5' : 'text-amber'">
-            {{ selectedCount ? `${selectedCount}개 ${unit === 'area' ? '영역' : '활동'} 선택됨` : `검증할 ${unit === 'area' ? '영역' : '활동'}을 하나 이상 고르세요.` }}
+            {{ selectedCount ? `${selectedCount}개 ${unit === 'area' ? '영역' : '활동'} 선택됨` : `검증할 ${unit === 'area' ? '영역' : '활동'}을 하나 이상 선택하세요.` }}
           </p>
         </section>
 
@@ -503,7 +503,7 @@ onBeforeUnmount(() => sim.reset())
             <UiChoiceCard v-model="pool" value="separate" name="sim-pool"
                           title="활동마다 따로" desc="같은 활동의 기록끼리만 비교합니다"/>
             <UiChoiceCard v-model="pool" value="pooled" name="sim-pool"
-                          title="고른 활동 전체 함께" desc="고른 활동의 기록을 모두 모아 서로 비교합니다. 다른 활동에 옮겨 쓴 문장도 찾습니다"/>
+                          title="선택한 활동 전체 함께" desc="선택한 활동의 기록을 모두 모아 서로 비교합니다. 다른 활동에 옮겨 쓴 문장도 찾습니다"/>
           </div>
         </section>
 
@@ -555,10 +555,10 @@ onBeforeUnmount(() => sim.reset())
             {{ listCollapsed ? '목록 펴기' : '목록 접기' }}
           </button>
           <div class="flex gap-2" role="tablist">
-            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
+            <button type="button" role="tab" class="ui-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
               비슷한 문장 <span class="tabular-nums">{{ groups.length }}그룹</span>
             </button>
-            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
+            <button type="button" role="tab" class="ui-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
               반복 표현 <span class="tabular-nums">{{ phrases.length }}개</span>
             </button>
           </div>
@@ -759,14 +759,6 @@ onBeforeUnmount(() => sim.reset())
 
 <style scoped>
 /* 범위 지정 스타일에서는 @apply가 Tailwind 유틸을 모른다(@reference 없음). 평범한 CSS로 쓴다. */
-.sim-tab {
-  font-size: 1rem; font-weight: 600; padding: 0.5rem 1rem;
-  border-radius: var(--radius-btn); border: 1px solid var(--c-line);
-  background: transparent; color: var(--c-ink-4); cursor: pointer; transition: background-color 150ms;
-}
-.sim-tab:hover { background-color: var(--c-glass-hover); }
-.sim-tab.is-on { color: var(--c-blue-2); border-color: var(--c-blue-edge); background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); }
-.sim-tab.is-on:hover { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
 .sim-group-btn {
   width: 100%; display: flex; flex-direction: column; padding: 0; background: transparent; border: none;
   text-align: left; cursor: pointer; transition: background-color 150ms;
@@ -834,10 +826,5 @@ onBeforeUnmount(() => sim.reset())
   font-size: 1rem; color: var(--c-ink-5); background: none; border: none; cursor: pointer; font-variant-numeric: tabular-nums;
 }
 .sim-tick.is-on { color: var(--c-blue-2); font-weight: 600; }
-/* Step 1의 단위 카드는 이 단계의 유일한 결정이라 넉넉하게 둔다. */
-/* 높이는 여백으로만 준다(min-height를 두면 남는 높이가 전부 아래로 몰린다). 위는 제목 줄의 행간만큼 덜어 잉크 기준 위아래를 맞춘다(실측). */
-.sim-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
-.sim-unit-card :deep(.ui-choice-body) { gap: 0.625rem; }
-.sim-unit-card :deep(.ui-choice-title) { font-size: 1.25rem; }
 .sim-pager-btn[aria-disabled="true"], .sim-pager-btn[aria-disabled="true"]:hover { opacity: 0.5; cursor: default; background-color: transparent; }
 </style>

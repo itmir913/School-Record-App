@@ -19,8 +19,8 @@ describe('similarityPlace', () => {
   })
 
   it('모아 비교는 제목이 범위 이름이고 기록은 자기 활동과 영역이다', () => {
-    const pooled = {name: '고른 활동 전체', areas: []}
-    expect(scopePlace(pooled, 'activity', true)).toBe('고른 활동 전체')
+    const pooled = {name: '선택한 활동 전체', areas: []}
+    expect(scopePlace(pooled, 'activity', true)).toBe('선택한 활동 전체')
     expect(entryPlace(pooled, entry(['가']), 'activity', true)).toBe('가 · 활동')
     expect(entryPlace(pooled, entry([]), 'activity', true)).toBe('활동')
   })

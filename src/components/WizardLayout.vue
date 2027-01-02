@@ -14,6 +14,8 @@ const props = defineProps({
    */
   busy:         {type: Boolean, default: false},
   showFooter:   {type: Boolean, default: true},
+  // '이전'만 막는다. 본문은 계속 조작할 수 있어야 할 때 쓴다(검사가 도는 동안 등).
+  canGoPrev:    {type: Boolean, default: true},
   nextLabel:    {type: String,  default: '다음'},
   // 첫 단계 번호. 가져오기는 안내 단계가 'Step 0'이라 0부터 센다. currentStep도 같은 기준이다.
   firstStep:    {type: Number,  default: 1},
@@ -45,14 +47,14 @@ watch(() => props.currentStep, () => {
       </div>
     </div>
 
-    <div class="page-body" ref="bodyRef">
+    <div class="page-body wizard-body" ref="bodyRef">
       <fieldset :disabled="busy" class="contents">
         <slot/>
       </fieldset>
     </div>
 
     <div v-if="showFooter" class="wizard-band flex items-center justify-between px-10 py-4 border-t border-glass-edge shrink-0">
-      <button type="button" class="btn-secondary" :disabled="busy || currentStep === firstStep" @click="emit('prev')">
+      <button type="button" class="btn-secondary" :disabled="busy || !canGoPrev || currentStep === firstStep" @click="emit('prev')">
         <ArrowLeft :size="16"/>
         이전
       </button>

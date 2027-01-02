@@ -139,7 +139,7 @@ fn err(e: rusqlite::Error) -> String {
 }
 
 /// 모아 비교(`pooled`)한 범위의 이름.
-pub const POOLED_SCOPE_NAME: &str = "고른 활동 전체";
+pub const POOLED_SCOPE_NAME: &str = "선택한 활동 전체";
 
 /// 범위 목록을 읽는다. `scope_ids`가 None이면 전부, Some이면 그 id만(순서는 이름순, `text::sort_by_name`).
 /// `pooled`는 활동 단위에서만 뜻이 있다: 고른 활동의 기록을 한 범위(id 0)에 모아 서로 비교한다. 같은 학생이
