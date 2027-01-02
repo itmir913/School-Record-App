@@ -348,6 +348,15 @@ const comparePair = computed(() => {
   return a && b ? {a, b} : null
 })
 const diffAfter = computed(() => comparePair.value ? entryKey(comparePair.value.b) : null)
+// 대조를 펼치면 그 아래쪽 끝이 화면 바닥에 오게 옮긴다. 화면보다 길면 머리가 보이게 위를 맞춘다.
+watch(() => comparePair.value && compare.value.join(), async key => {
+  if (!key) return
+  await nextTick()
+  const el = groupPanel.value?.querySelector('.sim-diff')
+  const view = el?.closest('.page-body')
+  if (!view) return
+  el.scrollIntoView({block: el.offsetHeight > view.clientHeight ? 'start' : 'end', behavior: 'smooth'})
+})
 const plain = p => p.segs.map(s => s.text).join('')
 // 비교한 글 그대로(영역 단위면 활동 문장을 합친 글) 한 번에 차이를 낸다.
 const joined = e => e.parts.map(plain).join(' ')
@@ -633,7 +642,7 @@ onBeforeUnmount(() => sim.reset())
               </p>
             </article>
             <!-- 두 기록을 체크하면 뒤쪽 기록 바로 아래, 한 줄 전체 폭으로 차이를 펼친다 -->
-            <section v-if="diffAfter === entryKey(e)" class="sim-diff px-5 py-4 flex flex-col gap-3" aria-live="polite">
+            <section v-if="diffAfter === entryKey(e)" class="sim-diff scroll-mb-4 px-5 py-4 flex flex-col gap-3" aria-live="polite">
               <div class="flex items-center gap-3">
                 <span class="text-base font-semibold text-ink-2 flex-1">두 기록 대조</span>
                 <button type="button" class="modal-close" aria-label="대조 닫기" title="닫기" @click="compare = []"><X :size="18" aria-hidden="true"/></button>
