@@ -5,6 +5,9 @@ import {ref} from 'vue'
 const pop = ref(null)
 // 교사가 팝업을 직접 닫은 횟수. 적용을 기다리는 사이에 닫으면 다음 것을 열지 않는다.
 let closedByUser = 0
+// 팝업이 자동으로 열린 시각. 새 [적용]이 방금 누른 자리에 올 수 있어 잠시 마우스 클릭을 받지 않는다.
+let autoOpenedAt = 0
+const AUTO_OPEN_GUARD_MS = 500
 </script>
 
 <script setup>
@@ -116,7 +119,6 @@ function focusFrom(start) {
   next?.focus({preventScroll: true})
 }
 
-// 적용하면 다음 팝업이 같은 자리에 열린다. 더블클릭의 둘째 클릭(detail 2)은 단추에서 버린다.
 async function submit(s) {
   if (blocked(s)) return
   // 남은 지적이 없으면 목록에서 이 카드가 빠지므로, 뒤의 카드는 적용하기 전에 잡아 둔다.
@@ -154,7 +156,14 @@ function openNext(self, start, later) {
     const offset = mark.closest('.spell-card').getBoundingClientRect().top - body.getBoundingClientRect().top
     body.scrollTop += offset - 16
   }
+  autoOpenedAt = Date.now()
   mark.click()
+}
+
+// 키보드로 누른 click은 detail이 0이라 바로 받는다.
+function onApplyClick(event, s) {
+  if (event.detail && Date.now() - autoOpenedAt < AUTO_OPEN_GUARD_MS) return
+  submit(s)
 }
 
 // 예외 등록 등으로 열어 둔 제안이 사라지면 닫는다. 남으면 다른 밑줄이 열리지 않는다.
@@ -219,7 +228,7 @@ onUnmounted(() => {
                       :title="part.suggestion.from + ' → ' + part.suggestion.to"
                       @click="emit('dismiss', part.suggestion)">예외 등록</button>
               <button type="button" class="btn-primary" :disabled="blocked(part.suggestion)"
-                      @click="$event.detail < 2 && submit(part.suggestion)">적용</button>
+                      @click="onApplyClick($event, part.suggestion)">적용</button>
             </span>
           </span>
         </span>
