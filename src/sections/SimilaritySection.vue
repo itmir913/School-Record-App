@@ -222,6 +222,14 @@ const scopes = computed(() => {
 const groupNo = computed(() => scopes.value.flatMap(s => s.items).find(it => it.gi === shownGroup.value)?.n ?? 1)
 // 왼쪽 목록(그룹·표현)을 접으면 결과를 한 열로 넓게 쓴다. 두 탭이 함께 쓴다.
 const listCollapsed = ref(false)
+// 접히는 움직임이 끝난 뒤에 목록 높이를 없앤다. 먼저 없애면 움직임이 안 보이고, 남기면 빈 스크롤이 생긴다.
+const listGone = ref(false)
+let listTimer = null
+watch(listCollapsed, closed => {
+  clearTimeout(listTimer)
+  if (closed) listTimer = setTimeout(() => { listGone.value = true }, 220)
+  else listGone.value = false
+})
 const selectedGroup = ref(0)
 // 고른 그룹은 범위와 대표로 기억한다(순번만 기억하면 기준을 바꿀 때 다른 활동의 그룹으로 바뀐다).
 // 그 그룹이 걸러져 사라지면 순번으로 대신한다. 머리줄·목록 표시·이전/다음이 모두 shownGroup을 쓴다.
@@ -399,7 +407,7 @@ function goBack() {
 
 // 이 화면은 KeepAlive로 남는다(WorkspaceView). 다른 화면에 다녀와도 결과가 그대로이고,
 // 실제로 사라지는 때는 작업 화면을 떠날 때(파일을 닫거나 바꿀 때)뿐이다 — 그때 이전 파일의 결과를 지운다.
-onBeforeUnmount(() => sim.reset())
+onBeforeUnmount(() => { clearTimeout(listTimer); sim.reset() })
 </script>
 
 <template>
@@ -555,46 +563,48 @@ onBeforeUnmount(() => sim.reset())
 
         <!-- 비슷한 문장: 왼쪽 그룹 목록(이름·점수만이라 폭 고정), 오른쪽 고른 그룹의 기록 전부(남은 폭 전부).
              기록은 장문이라 넓은 화면에서는 두 열로 놓아 대표와 나란히 읽게 한다. -->
-        <div v-if="tab === 'groups'" class="grid grid-cols-1 gap-5 items-start" :class="listCollapsed ? 'lg:min-h-screen' : 'lg:grid-cols-[380px_minmax(0,1fr)]'">
+        <div v-if="tab === 'groups'" class="grid grid-cols-1 gap-5 items-start sim-split" :class="{'sim-split--closed lg:min-h-screen': listCollapsed}">
           <div v-if="!groups.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">기준 이상인 비슷한 문장이 없습니다</p>
           </div>
-          <div v-else class="flex flex-col gap-5" :class="{'lg:hidden': listCollapsed}">
-           <div v-for="s in scopes" :key="s.scope.id" class="flex flex-col gap-2">
-            <!-- 범위 제목: 이 아래 그룹은 모두 이 활동(영역) 안에서만 비교한 결과다 -->
-            <h4 class="text-base font-semibold text-ink m-0 flex items-baseline gap-2">
-              {{ placeOf(s.scope) }}
-              <span class="font-normal text-ink-5 tabular-nums">{{ s.items.length }}그룹</span>
-            </h4>
-            <section v-for="{g, gi, n} in s.items" :key="gi" class="card overflow-hidden"
-                     :class="{'sim-group-on': gi === shownGroup}">
-              <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-3 bg-base">
-                <span class="text-base font-semibold text-ink-2 truncate flex-1 min-w-0">그룹 {{ n }} <span class="font-normal text-ink-5 tabular-nums">· {{ g.members.length + 1 }}명</span></span>
-                <!-- 아래 학생 줄의 세 점수 열 머리 -->
-                <span class="sim-pair text-base text-ink-5">
-                  <span class="sim-col" :title="HELP.score">포함도</span><span class="sim-col" :title="HELP.cos">코사인</span><span class="sim-col sim-col--run" :title="HELP.runCol">연속</span>
-                </span>
-              </div>
-              <!-- 묶음 전체가 한 단추: 누르면 오른쪽에 묶음의 문장을 전부 펼친다 -->
-              <button type="button" class="sim-group-btn" :aria-pressed="gi === shownGroup" @click="pickGroup(gi); revealPanel()">
-                <span class="sim-row">
-                  <!-- 이름은 모든 줄에서 같은 왼쪽 선에서 시작하고, 대표 배지는 점수 자리(오른쪽)에 둔다 -->
-                  <span class="sim-who"><span class="text-ink-4">{{ whoNo(g.rep.student) }}</span><span>{{ whoName(g.rep) }}</span></span>
-                  <!-- 대표 배지는 점수 세 열 자리를 차지하고 첫 열(포함도)의 왼쪽 선에서 시작한다 -->
-                  <span class="sim-pair"><span class="sim-rep-slot"><span class="badge badge--blue">대표</span></span></span>
-                </span>
-                <span v-for="m in g.members" :key="entryKey(m)" class="sim-row">
-                  <span class="sim-who"><span class="text-ink-4">{{ whoNo(m.student) }}</span><span>{{ whoName(m) }}</span></span>
-                  <span class="sim-pair tabular-nums" :title="`포함도 ${m.overlap}% · 코사인 ${m.cosine}% · 연속 일치 ${m.run}어절`">
-                    <span class="sim-score">{{ m.overlap }}%</span>
-                    <span class="sim-score sim-score--2">{{ m.cosine }}%</span>
-                    <span class="sim-score sim-score--2 sim-col--run">{{ m.run }}어절</span>
+          <div v-else class="sim-list" :class="{'sim-list--gone': listGone}" :inert="listCollapsed">
+            <div class="flex flex-col gap-5">
+             <div v-for="s in scopes" :key="s.scope.id" class="flex flex-col gap-2">
+              <!-- 범위 제목: 이 아래 그룹은 모두 이 활동(영역) 안에서만 비교한 결과다 -->
+              <h4 class="text-base font-semibold text-ink m-0 flex items-baseline gap-2">
+                {{ placeOf(s.scope) }}
+                <span class="font-normal text-ink-5 tabular-nums">{{ s.items.length }}그룹</span>
+              </h4>
+              <section v-for="{g, gi, n} in s.items" :key="gi" class="card overflow-hidden"
+                       :class="{'sim-group-on': gi === shownGroup}">
+                <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-3 bg-base">
+                  <span class="text-base font-semibold text-ink-2 truncate flex-1 min-w-0">그룹 {{ n }} <span class="font-normal text-ink-5 tabular-nums">· {{ g.members.length + 1 }}명</span></span>
+                  <!-- 아래 학생 줄의 세 점수 열 머리 -->
+                  <span class="sim-pair text-base text-ink-5">
+                    <span class="sim-col" :title="HELP.score">포함도</span><span class="sim-col" :title="HELP.cos">코사인</span><span class="sim-col sim-col--run" :title="HELP.runCol">연속</span>
                   </span>
-                </span>
-              </button>
-            </section>
-           </div>
+                </div>
+                <!-- 묶음 전체가 한 단추: 누르면 오른쪽에 묶음의 문장을 전부 펼친다 -->
+                <button type="button" class="sim-group-btn" :aria-pressed="gi === shownGroup" @click="pickGroup(gi); revealPanel()">
+                  <span class="sim-row">
+                    <!-- 이름은 모든 줄에서 같은 왼쪽 선에서 시작하고, 대표 배지는 점수 자리(오른쪽)에 둔다 -->
+                    <span class="sim-who"><span class="text-ink-4">{{ whoNo(g.rep.student) }}</span><span>{{ whoName(g.rep) }}</span></span>
+                    <!-- 대표 배지는 점수 세 열 자리를 차지하고 첫 열(포함도)의 왼쪽 선에서 시작한다 -->
+                    <span class="sim-pair"><span class="sim-rep-slot"><span class="badge badge--blue">대표</span></span></span>
+                  </span>
+                  <span v-for="m in g.members" :key="entryKey(m)" class="sim-row">
+                    <span class="sim-who"><span class="text-ink-4">{{ whoNo(m.student) }}</span><span>{{ whoName(m) }}</span></span>
+                    <span class="sim-pair tabular-nums" :title="`포함도 ${m.overlap}% · 코사인 ${m.cosine}% · 연속 일치 ${m.run}어절`">
+                      <span class="sim-score">{{ m.overlap }}%</span>
+                      <span class="sim-score sim-score--2">{{ m.cosine }}%</span>
+                      <span class="sim-score sim-score--2 sim-col--run">{{ m.run }}어절</span>
+                    </span>
+                  </span>
+                </button>
+              </section>
+             </div>
+            </div>
           </div>
 
           <!-- 고른 묶음의 문장 전부: 대표 먼저, 그다음 유사도 높은 순. 겹친 구간 강조, 셀로 이동 -->
@@ -657,20 +667,22 @@ onBeforeUnmount(() => sim.reset())
 
         <!-- 반복 표현 -->
         <!-- 왼쪽 표현 목록(누르면 고름), 오른쪽 그 표현이 든 기록 전부(그 표현만 노랑) — 비슷한 문장 탭과 같은 짜임 -->
-        <div v-else class="grid grid-cols-1 gap-5 items-start" :class="listCollapsed ? 'lg:min-h-screen' : 'lg:grid-cols-[380px_minmax(0,1fr)]'">
+        <div v-else class="grid grid-cols-1 gap-5 items-start sim-split" :class="{'sim-split--closed lg:min-h-screen': listCollapsed}">
           <div v-if="!phrases.length" class="empty-state lg:col-span-2">
             <Blend :size="40" class="text-green/40"/>
             <p class="text-lg font-semibold text-green m-0">여러 학생에게 반복된 표현이 없습니다</p>
           </div>
-          <div v-else class="card overflow-hidden" :class="{'lg:hidden': listCollapsed}">
-            <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
-                    :aria-pressed="pi === shownPhrase" @click="selectedPhrase = pi; revealPanel()">
-              <span class="flex-1 min-w-0 flex items-center gap-2">
-                <span class="text-base text-ink-2 min-w-0">{{ p.text }}</span>
-                <span v-if="p.variants.length" class="badge badge--amber shrink-0">부분 일치 {{ p.variants.length }}</span>
-              </span>
-              <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
-            </button>
+          <div v-else class="sim-list" :class="{'sim-list--gone': listGone}" :inert="listCollapsed">
+            <div class="card overflow-hidden">
+              <button v-for="(p, pi) in phrases" :key="p.text" type="button" class="sim-group-btn sim-phrase-row"
+                      :aria-pressed="pi === shownPhrase" @click="selectedPhrase = pi; revealPanel()">
+                <span class="flex-1 min-w-0 flex items-center gap-2">
+                  <span class="text-base text-ink-2 min-w-0">{{ p.text }}</span>
+                  <span v-if="p.variants.length" class="badge badge--amber shrink-0">부분 일치 {{ p.variants.length }}</span>
+                </span>
+                <span class="text-base text-ink-4 tabular-nums whitespace-nowrap shrink-0">{{ p.people }}명</span>
+              </button>
+            </div>
           </div>
           <!-- 목록을 접으면 페이지 높이를 잡아 주는 것이 없어, 짧은 항목으로 넘어갈 때 스크롤이 위로 당겨진다. 최소 높이는 카드가 아니라 바깥에 준다(카드에 주면 빈 여백이 생긴다). -->
           <section v-if="currentPhrase" ref="phrasePanel" class="card sim-panel flex flex-col">
@@ -755,6 +767,15 @@ onBeforeUnmount(() => sim.reset())
 .sim-pair { display: flex; gap: 0.5rem; flex-shrink: 0; }
 /* 오른쪽 기록 목록: 좁으면 한 열, 넓으면 두 열. 칸마다 윗선(첫 줄의 윗선이 머리줄 구분선을 겸한다),
  * 두 열일 때는 오른쪽 칸에 왼선. 홀수 개면 마지막 칸 옆은 빈 채로 둔다. */
+/* 왼쪽 목록 접기: 첫 열의 폭을 줄여 왼쪽으로 밀어 넣는다. 접어도 목록은 첫 열에 남아야 열 수가 유지된다. */
+@media (min-width: 1024px) {
+  .sim-split { grid-template-columns: 380px minmax(0, 1fr); transition: grid-template-columns 200ms ease, column-gap 200ms ease; }
+  .sim-split--closed { grid-template-columns: 0px minmax(0, 1fr); column-gap: 0; }
+  .sim-list { min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: flex-end; }
+  .sim-list > * { width: 380px; flex-shrink: 0; }
+  .sim-list--gone { height: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .sim-split { transition: none; } }
 .sim-entries { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sim-panel { container-type: inline-size; scroll-margin-top: 1.5rem; }
 .sim-entry { border-top: 1px solid var(--c-line); }
