@@ -384,6 +384,16 @@ input[type="password"]::-ms-clear {
 .spell-progress::-webkit-progress-bar { background: var(--c-line); }
 .spell-progress::-webkit-progress-value { background: var(--c-blue); border-radius: 999px; transition: width 300ms; }
 .spell-progress.is-done::-webkit-progress-value { background: var(--c-green); }
+/* 검사 중에는 채운 부분을 옅은 빛이 한 번 훑고 잠깐 쉰다. 가상 요소는 애니메이션을 직접 못 받는 엔진이 있어
+   막대가 값을 움직이고 채운 부분이 물려받는다. */
+@property --spell-shimmer { syntax: '<percentage>'; inherits: true; initial-value: 150%; }
+.spell-progress.is-running { animation: spell-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.spell-progress.is-running::-webkit-progress-value {
+  background-image: linear-gradient(90deg, transparent 25%, rgb(255 255 255 / 0.28) 50%, transparent 75%);
+  background-size: 200% 100%; background-position: var(--spell-shimmer) 0; background-repeat: no-repeat;
+}
+@keyframes spell-shimmer { 70%, to { --spell-shimmer: -50%; } }
+@media (prefers-reduced-motion: reduce) { .spell-progress.is-running { animation: none; } .spell-progress.is-running::-webkit-progress-value { background-image: none; } }
 .spell-cell-backdrop { position: fixed; inset: 0; z-index: 39; background: var(--c-overlay); backdrop-filter: blur(6px); }
 .cell-text { font-size: var(--cell-fs, 16px); }
 /* 기록 셀의 검사 창. 표 위에 겹친다. 수정안 팝업이 밖으로 나올 수 있게 넘침을 자르지 않는다. */

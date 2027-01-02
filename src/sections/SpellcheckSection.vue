@@ -308,7 +308,7 @@ async function remove() {
           </div>
           <button type="button" class="spell-progress-btn" :disabled="!store.running"
                   :title="store.running ? '검사 중인 문장으로 이동' : undefined" @click="showActive">
-            <progress class="spell-progress" :class="{'is-done': store.finished && store.progress.total}" aria-label="검사 진행"
+            <progress class="spell-progress" :class="{'is-running': store.running, 'is-done': store.finished && store.progress.total}" aria-label="검사 진행"
                       :value="store.progress.done" :max="store.progress.total || 1"/>
           </button>
           <span class="spell-count text-base text-ink-3 tabular-nums">
