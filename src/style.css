@@ -366,7 +366,7 @@ input[type="password"]::-ms-clear {
 /* ── 맞춤법 검사: 밑줄과 마우스를 올리면 뜨는 대안 ── */
 .spell-mark { position: relative; text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
-  display: none; position: absolute; left: 0; top: 100%; z-index: 20; width: max-content; max-width: 22rem;
+  display: none; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20; width: max-content; max-width: 22rem;
   flex-direction: column; gap: 0.5rem; padding: 0.75rem; white-space: normal;
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 0.75rem; box-shadow: 0 8px 24px var(--c-modal-shadow);
 }

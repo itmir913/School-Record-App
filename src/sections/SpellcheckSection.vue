@@ -11,6 +11,7 @@ import {useActivityStore} from '../stores/activity'
 import {useRecordStore} from '../stores/record'
 import {useLiveSelection} from '../composables/freshness'
 import {cellLabel, cellTargets, openCellTitle, openInRecord} from '../services/openInRecord'
+import {placePopover} from '../services/popoverPosition'
 
 const emit = defineEmits(['navigate'])
 const store = useSpellcheckStore()
@@ -94,6 +95,22 @@ function segments(item) {
   }
   out.push({text: chars.slice(at).join('')})
   return out
+}
+
+// 수정안 팝업이 본문 밖으로 잘리지 않게, 열릴 때(마우스·키보드) 위치를 잰다.
+function placePop(event) {
+  const mark = event.currentTarget
+  const pop = mark.querySelector('.spell-pop')
+  pop.style.removeProperty('--pop-x')
+  pop.style.removeProperty('--pop-y')
+  const body = mark.closest('.page-body')
+  const box = body.getBoundingClientRect()
+  const left = box.left + body.clientLeft
+  const top = box.top + body.clientTop
+  const {x, y} = placePopover(mark.getClientRects()[0], pop.getBoundingClientRect(),
+      {left, top, right: left + body.clientWidth, bottom: top + body.clientHeight})
+  pop.style.setProperty('--pop-x', x + 'px')
+  pop.style.setProperty('--pop-y', y + 'px')
 }
 
 function openCell(item, areaId) {
@@ -306,7 +323,7 @@ async function remove() {
               <td colspan="5" class="pb-3 pt-1.5 px-3 align-top border-b border-line">
                 <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all leading-loose">
                   <template v-for="(part, i) in segments(item)" :key="i">
-                    <span v-if="part.suggestion" class="spell-mark" tabindex="0">{{ part.text }}<span class="spell-pop">
+                    <span v-if="part.suggestion" class="spell-mark" tabindex="0" @mouseenter="placePop" @focusin="placePop">{{ part.text }}<span class="spell-pop">
                       <span class="spell-pop-to">{{ part.suggestion.to }}</span>
                       <span class="flex gap-2">
                         <button type="button" class="btn-primary" :disabled="item.checking || store.acting" @click="store.accept(item, part.suggestion)">적용</button>
