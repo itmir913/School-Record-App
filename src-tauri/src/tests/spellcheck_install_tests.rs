@@ -138,7 +138,7 @@ fn 설치한_버전으로_업데이트_여부를_정한다() {
         let text = format!("{{\"engine\":\"{engine}\",\"models\":\"{models}\"}}");
         std::fs::write(dir.join("versions.json"), text).unwrap();
     };
-    write("0.2.0", "1.0.0");
+    write("0.3.0", "1.0.0");
     assert_eq!(tool_state(&dir, true), ToolState::Ready);
     write("0.10.0", "2.0.0");
     assert_eq!(tool_state(&dir, true), ToolState::Ready);
@@ -159,10 +159,10 @@ fn 받을_용량은_옛_묶음의_어림_크기를_더한다() {
         std::fs::write(dir.join("versions.json"), text).unwrap();
         download_mb(&dir)
     };
-    let (engine, models) = (size("0.1.0", "1.0.0"), size("0.2.0", "0.9.0"));
+    let (engine, models) = (size("0.1.0", "1.0.0"), size("0.3.0", "0.9.0"));
     assert!(engine > 0 && models > engine);
     assert_eq!(size("0.1.0", "0.9.0"), engine + models);
     assert_eq!(full, engine + models);
-    assert_eq!(size("0.2.0", "1.0.0"), 0);
+    assert_eq!(size("0.3.0", "1.0.0"), 0);
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -1,6 +1,6 @@
 // korean-spellcheck-rs의 Release에 고정한 값. 새 버전을 쓰려면 버전·주소·SHA-256과 어림 크기를 손으로 바꾼다.
 
-const ENGINE_VERSION: &str = "0.2.0";
+const ENGINE_VERSION: &str = "0.3.0";
 const MODELS_VERSION: &str = "1.0.0";
 /// 이보다 낮은 도구로는 검사할 수 없다. 옛 도구가 동작할 수 없을 때만 올린다.
 const MIN_ENGINE_VERSION: &str = "0.2.0";
@@ -58,7 +58,7 @@ const MODEL_FILES: &[PackFile] = &[
     },
     PackFile {
         path: "THIRD-PARTY-LICENSES.txt",
-        url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.2.0/THIRD-PARTY-LICENSES.txt",
+        url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.3.0/THIRD-PARTY-LICENSES.txt",
         sha256: "16bb93ed60f4b1859c3bac49fc12c4fe53d2ecaaf9af833f3cf8289947c7db88",
     },
 ];
@@ -66,15 +66,15 @@ const MODEL_FILES: &[PackFile] = &[
 #[cfg(windows)]
 const ENGINE_FILE: Option<PackFile> = Some(PackFile {
     path: ENGINE,
-    url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.2.0/korean-spellcheck-0.2.0-windows-x64.exe",
-    sha256: "b735145e9ae54e8043b05e71df43bde50566994a9a2466fc4f4a48770ec131e7",
+    url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.3.0/korean-spellcheck-0.3.0-windows-x64.exe",
+    sha256: "b8db7b6904ccf48735fe4f2d065caeec05532f2c089ae468518396d67ea63822",
 });
 
 #[cfg(target_os = "macos")]
 const ENGINE_FILE: Option<PackFile> = Some(PackFile {
     path: ENGINE,
-    url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.2.0/korean-spellcheck-0.2.0-macos-universal",
-    sha256: "9f3c6a2b2c9c5c590f7a2ac75bad04500cff32bfe714456e2c82665562bd51f1",
+    url: "https://github.com/itmir913/korean-spellcheck-rs/releases/download/engine-0.3.0/korean-spellcheck-0.3.0-macos-universal",
+    sha256: "48204de5f7e93eb2368a5de2c2d5ba59e388b6b7c1fe631a129fa7e27bbf43e7",
 });
 
 #[cfg(not(any(windows, target_os = "macos")))]
