@@ -19,11 +19,12 @@ on:
         type: boolean
         default: false
 
-# 같은 브랜치에 연속으로 push하면 진행 중이던 이전 실행을 취소한다.
+# master에 올린 커밋은 커밋마다 따로 묶어 끝까지 돌린다(태그를 달 후보라 결과가 남아야 한다).
+# 그 밖에는 같은 브랜치에 연속으로 push하면 진행 중이던 이전 실행을 취소한다.
 # PR 이벤트에서 github.ref는 refs/pull/N/merge가 되므로,
 # 같은 PR의 연속 push를 묶으려면 head_ref(원본 브랜치명)를 먼저 본다.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}-${{ inputs.windows }}-${{ inputs.macos }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.event_name == 'push' && github.ref == 'refs/heads/master' && github.sha) || github.head_ref || github.ref }}-${{ inputs.windows }}-${{ inputs.macos }}
   cancel-in-progress: true
 
 jobs:
