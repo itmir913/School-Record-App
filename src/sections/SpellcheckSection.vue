@@ -103,6 +103,21 @@ const tabs = computed(() => [
   {value: 'all', label: '전체', count: store.items.length},
   {value: 'fix', label: '수정 필요', count: needsFix.value.length},
 ])
+// 목록에 보일 카드가 없을 때의 안내. 검사 중·중지·완료 어느 때든 빈 화면을 두지 않는다.
+const empty = computed(() => {
+  if (rows.value.length) return null
+  if (store.finished && !store.progress.total) return {title: '검사할 기록이 없습니다', desc: '선택한 범위에 작성된 기록이 없습니다.'}
+  if (store.running) {
+    return store.items.length
+        ? {title: '아직 수정할 표현이 없습니다', desc: '검사 중입니다. 수정안이 발견되면 여기에 나타납니다.'}
+        : {title: '기록을 불러오는 중입니다', desc: ''}
+  }
+  if (!store.items.length) return {title: '검사한 기록이 없습니다', desc: '다시 검사하세요.'}
+  if (store.found) return {title: '남은 수정안이 없습니다', desc: store.finished ? '모든 수정안을 처리했습니다.' : '검사하지 못한 기록이 있습니다. 다시 검사하세요.', done: store.finished}
+  return store.finished
+      ? {title: '수정할 표현이 없습니다', desc: '맞춤법 검사에서 수정안이 발견되지 않았습니다.', done: true}
+      : {title: '수정할 표현이 아직 없습니다', desc: '검사하지 못한 기록이 있습니다. 다시 검사하세요.'}
+})
 const who = item => [item.grade, item.class_num, item.number].filter(Boolean).join('-')
 
 const root = ref(null)
@@ -295,7 +310,8 @@ async function remove() {
         <div v-if="store.staleNotice" role="status" class="msg-error">{{ store.staleNotice }}</div>
       </div>
 
-      <div v-if="store.step === 3" class="flex flex-col gap-5">
+      <!-- 안내 상자만 있을 때는 남은 높이를 채운다. 아래 여백은 본문의 여백과 같아진다. -->
+      <div v-if="store.step === 3" class="flex flex-col gap-5" :class="{'min-h-full': empty}">
         <div class="-mb-1">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
           <p class="text-base text-ink-4 m-0">밑줄 친 표현을 클릭하면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
@@ -319,15 +335,10 @@ async function remove() {
         <p v-if="loadError" role="alert" class="msg-error m-0">{{ loadError }}</p>
         <p v-if="store.error" role="alert" class="msg-error m-0">{{ store.error }}</p>
 
-        <div v-if="store.finished && !store.progress.total" class="empty-state">
-          <ScanSearch :size="40" class="text-ink-5" aria-hidden="true"/>
-          <p class="text-lg font-semibold text-ink-3 m-0">검사할 기록이 없습니다</p>
-          <p class="text-base text-ink-4 m-0">선택한 범위에 작성된 기록이 없습니다.</p>
-        </div>
-        <div v-else-if="store.finished && store.filter === 'fix' && !needsFix.length" class="empty-state">
-          <ScanSearch :size="40" class="text-green/40" aria-hidden="true"/>
-          <p class="text-lg font-semibold text-green m-0">{{ store.found ? '모든 수정안을 처리했습니다' : '수정할 표현이 없습니다' }}</p>
-          <p v-if="!store.found" class="text-base text-ink-4 m-0">맞춤법 검사에서 수정안이 발견되지 않았습니다.</p>
+        <div v-if="empty" class="empty-state">
+          <ScanSearch :size="40" :class="empty.done ? 'text-green/40' : 'text-ink-5'" aria-hidden="true"/>
+          <p class="text-lg font-semibold m-0" :class="empty.done ? 'text-green' : 'text-ink-3'">{{ empty.title }}</p>
+          <p v-if="empty.desc" class="text-base text-ink-4 m-0">{{ empty.desc }}</p>
         </div>
 
         <!-- 팝업이 잘리지 않게 카드에 overflow를 두지 않는다. -->
