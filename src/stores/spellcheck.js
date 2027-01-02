@@ -41,6 +41,30 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         status.value = await invoke('spellcheck_status')
     }
 
+    // 다운로드는 다른 화면에 다녀와도 이어지므로 상태를 스토어에 둔다.
+    const installing = ref(false)
+    const installPercent = ref(0)
+    const installError = ref('')
+
+    async function install() {
+        if (installing.value) return
+        installing.value = true
+        installPercent.value = 0
+        installError.value = ''
+        const onProgress = new Channel()
+        onProgress.onmessage = ({received, total}) => {
+            installPercent.value = Math.floor(received * 100 / total)
+        }
+        try {
+            await invoke('spellcheck_install', {onProgress})
+            await fetchStatus()
+        } catch (e) {
+            installError.value = String(e)
+        } finally {
+            installing.value = false
+        }
+    }
+
     async function run() {
         if (running.value) return
         const ids = scopeMode.value === 'all' ? null : [...selectedIds.value]
@@ -204,6 +228,10 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         step.value = 2
     }
 
+    // 화면이 없어도(기록 화면에서 고치는 중에도) 바로 멈춘다. 낡은 결과는 어차피 버리므로 더 계산할 이유가 없다.
+    // 적용·예외 등록 중에는 미루고, 끝날 때 다시 본다.
+    watch([isStale, acting], () => dropIfStale())
+
     function reset() {
         clearResults()
         step.value = 1
@@ -216,6 +244,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     return {
         step, unit, scopeMode, selectedIds, staleNotice, isStale, dropIfStale,
         status, running, stopping, progress, items, acting, found, finished, error, dismissed,
-        fetchStatus, run, stop, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
+        fetchStatus, installing, installPercent, installError, install,
+        run, stop, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
     }
 })

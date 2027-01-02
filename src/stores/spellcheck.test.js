@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {createPinia, setActivePinia} from 'pinia'
 
 const tauri = vi.fn()
@@ -22,6 +22,9 @@ describe('맞춤법 검사 스토어', () => {
         store = useSpellcheckStore()
     })
 
+    // 앞 테스트의 감시자가 남아 다음 테스트의 명령을 부르지 않게 한다.
+    afterEach(() => store.$dispose())
+
     it('예외 등록하는 동안에는 적용하지 않고, 그 사이에 붙은 밑줄을 버리지 않는다', async () => {
         const target = item([first, second])
         store.items.push(target)
@@ -40,6 +43,57 @@ describe('맞춤법 검사 스토어', () => {
         expect(tauri.mock.calls.map((c) => c[0])).not.toContain('spellcheck_apply')
         expect(store.items[0].suggestions).toEqual([second, late])
         expect(store.acting).toBe(false)
+    })
+
+    it('다운로드는 진행률을 적고, 끝나면 설치 상태를 다시 읽는다. 실패하면 문구를 남긴다', async () => {
+        const seen = []
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_install') {
+                args.onProgress.onmessage({received: 1, total: 4})
+                seen.push([store.installing, store.installPercent])
+                return Promise.resolve()
+            }
+            return Promise.resolve({installed: true})
+        })
+        await store.install()
+        expect(seen).toEqual([[true, 25]])
+        expect(store.status).toEqual({installed: true})
+        expect(store.installing).toBe(false)
+
+        tauri.mockRejectedValue('다운로드하지 못했습니다.')
+        await store.install()
+        expect(store.installError).toBe('다운로드하지 못했습니다.')
+        expect(store.installing).toBe(false)
+    })
+
+    it('검사 중에 기록이 바뀌면, 화면이 없어도 바로 남은 기록을 보내지 않고 검사기를 끝낸다', async () => {
+        const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
+        let answer
+        tauri.mockImplementation((command) => {
+            if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2), record(3)])
+            if (command === 'spellcheck_check') return new Promise((resolve) => { answer = resolve })
+            return Promise.resolve()
+        })
+        const sent = () => tauri.mock.calls.map((c) => c[0])
+        const running = store.run()
+        await vi.waitFor(() => expect(answer).toBeTruthy())
+
+        // 기록 화면에서 고친다. 맞춤법 화면을 거치지 않아도 검사기를 끝낸다.
+        await invoke('upsert_record', {})
+        await vi.waitFor(() => expect(sent()).toContain('spellcheck_stop'))
+        expect(store.running).toBe(false)
+        answer(0)
+        await running
+        expect(sent().filter((c) => c === 'spellcheck_check')).toHaveLength(1)
+        expect(store.items).toEqual([])
+        expect(store.running).toBe(false)
+        expect(store.step).toBe(2)
+    })
+
+    it('검사가 끝나면 검사기를 끝내 메모리를 돌려준다', async () => {
+        tauri.mockImplementation((command) => Promise.resolve(command === 'spellcheck_records' ? [] : 0))
+        await store.run()
+        expect(tauri.mock.calls.at(-1)[0]).toBe('spellcheck_stop')
     })
 
     it('닫을 때는 검사 중이 아니어도 검사기를 끝낸다', () => {
@@ -71,7 +125,7 @@ describe('맞춤법 검사 스토어', () => {
         expect(store.staleNotice).toContain('다시 검사')
     })
 
-    it('적용하는 사이에 낀 바깥 변경은 낡음으로 남는다', async () => {
+    it('적용하는 사이에 낀 바깥 변경은 적용이 끝나면 결과를 비운다', async () => {
         tauri.mockImplementation((command, args) => {
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
@@ -87,7 +141,9 @@ describe('맞춤법 검사 스토어', () => {
         })
         await store.run()
         await store.accept(store.items[0], first)
-        expect(store.isStale).toBe(true)
+        await vi.waitFor(() => expect(store.step).toBe(2))
+        expect(store.items).toEqual([])
+        expect(store.staleNotice).not.toBe('')
     })
 
     it('응답보다 늦게 온 밑줄을 기다린다', async () => {

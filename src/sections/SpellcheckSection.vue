@@ -1,7 +1,7 @@
 <script setup>
 import {computed, onMounted, ref, watch} from 'vue'
 import {storeToRefs} from 'pinia'
-import {Download, ExternalLink, ScanSearch, SpellCheck} from '@lucide/vue'
+import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
 import BaseModal from '../components/BaseModal.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -42,12 +42,9 @@ onMounted(() => guarded(async () => {
   await Promise.all([store.fetchStatus(), areaStore.fetchAreas(), activityStore.fetchActivities()])
 }))
 
-// 검사한 뒤 바탕 데이터가 바뀌었으면 결과를 비우고 범위 선택으로 돌린다.
-// 적용·예외 등록 중에는 미루므로, 끝날 때 다시 본다.
-watch([() => store.isStale, () => store.acting], () => store.dropIfStale(), {immediate: true})
-
 // ── Step 2: 범위 ─────────────────────────────────────
 const unitWord = computed(() => unit.value === 'area' ? '영역' : '활동')
+const downloadSize = computed(() => store.status?.download_bytes ? `약 ${Math.round(store.status.download_bytes / 10_000_000) * 10}MB` : '')
 function activityDesc(act) {
   const where = act.areas.length ? act.areas.map(a => a.name).join(', ') : '영역 없음'
   return where + (act.record_count >= 1 ? ' · 기록 ' + act.record_count + '명' : ' · 기록 없음')
@@ -134,7 +131,7 @@ async function remove() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden">
+  <div class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">맞춤법 검사(Spell Check)</h2>
@@ -150,8 +147,9 @@ async function remove() {
       <p v-if="loadError" role="alert" class="msg-error">{{ loadError }}</p>
     </div>
 
-    <div v-else-if="!store.status.installed" class="page-body">
-      <div class="card max-w-lg mx-auto flex flex-col gap-6 text-center">
+    <div v-else-if="!store.status.installed" class="page-body flex flex-col">
+      <!-- my-auto: 세로 가운데. 창이 낮으면 위에서부터 놓여 잘리지 않는다. -->
+      <div class="w-full max-w-lg m-auto shrink-0 flex flex-col gap-5 text-center">
         <div class="flex flex-col items-center gap-2">
           <SpellCheck :size="40" class="text-blue" aria-hidden="true"/>
           <h3 class="text-lg font-semibold text-ink m-0">맞춤법 검사 도구 설치</h3>
@@ -162,10 +160,16 @@ async function remove() {
           <li><span class="block text-base font-semibold text-ink">오프라인 검사 지원</span><span class="text-base text-ink-4">설치 후에는 인터넷 연결 없이 검사할 수 있습니다.</span></li>
           <li><span class="block text-base font-semibold text-ink">설치 후 삭제 가능</span><span class="text-base text-ink-4">삭제하면 저장 공간을 다시 확보할 수 있습니다.</span></li>
         </ul>
-        <!-- 내려받을 저장소가 정해지기 전까지는 동작이 없다. -->
         <div class="flex flex-col gap-2">
-          <button type="button" class="btn-primary w-full" disabled><Download :size="18" aria-hidden="true"/>다운로드</button>
-          <p class="text-base text-ink-4 m-0">다운로드는 준비 중입니다.</p>
+          <button type="button" class="btn-primary w-full" :class="{'spell-download': store.installing}"
+                  :style="{'--p': store.installPercent + '%'}"
+                  :disabled="store.installing || !store.status.download_bytes" @click="store.install()">
+            <Download :size="18" aria-hidden="true"/>
+            <span v-if="store.installing">다운로드하는 중… {{ store.installPercent }}%</span>
+            <span v-else>다운로드 {{ downloadSize }}</span>
+          </button>
+          <p v-if="store.installError" role="alert" class="msg-error m-0">{{ store.installError }}</p>
+          <p v-else-if="!store.status.download_bytes" class="text-base text-ink-4 m-0">이 운영체제에서는 지원하지 않습니다.</p>
         </div>
       </div>
     </div>
@@ -187,17 +191,19 @@ async function remove() {
           <p class="text-base text-ink-4 m-0">무엇을 기준으로 검사할지 선택하세요.</p>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <UiChoiceCard v-model="unit" value="area" name="spell-unit"
-                        title="영역 단위" desc="영역에 속한 모든 활동의 문장을 검사합니다"/>
-          <UiChoiceCard v-model="unit" value="activity" name="spell-unit"
-                        title="활동 단위" desc="활동별 문장을 검사합니다. 내 과목·수행평가만 검사할 때 씁니다"/>
+          <UiChoiceCard v-model="unit" value="area" name="spell-unit" class="ui-unit-card"
+                        title="영역 단위" desc="영역에 속한 모든 활동의 맞춤법을 검사합니다"/>
+          <UiChoiceCard v-model="unit" value="activity" name="spell-unit" class="ui-unit-card"
+                        title="활동 단위" desc="활동별 문장의 맞춤법을 검사합니다. 내 과목·수행평가만 검사할 때 씁니다"/>
         </div>
       </div>
 
       <div v-if="store.step === 2" class="flex flex-col gap-8">
         <div class="-mb-2">
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 2. 검사 범위 선택</h3>
-          <p class="text-base text-ink-4 m-0">검사할 {{ unitWord }}을 선택하세요.</p>
+          <p class="text-base text-ink-4 m-0">
+            {{ unit === 'area' ? '검사할 영역을 선택하세요. 선택한 영역에 배정된 학생의 기록을 검사합니다.' : '검사할 활동을 선택하세요. 그 활동에 문장이 적힌 모든 학생의 기록을 검사합니다.' }}
+          </p>
         </div>
         <section class="flex flex-col gap-3">
           <div class="grid grid-cols-2 gap-3">
@@ -206,33 +212,35 @@ async function remove() {
             <UiChoiceCard v-model="scopeMode" value="specific" name="spell-scope"
                           :title="'특정 ' + unitWord" :desc="'검사할 ' + unitWord + '을 아래에서 하나 이상 선택합니다'"/>
           </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <input v-model="query" type="search" class="ui-input w-64" :placeholder="unitWord + ' 이름 검색'"
-                   :disabled="scopeMode !== 'specific'" :aria-label="unitWord + ' 이름 검색'">
-            <button type="button" class="btn-secondary" :disabled="scopeMode !== 'specific' || !selectableVisible.length" @click="toggleAllVisible">
-              {{ allVisibleSelected ? '모두 해제' : '모두 선택' }}
-            </button>
-          </div>
-          <p v-if="items.length === 0" class="text-base text-ink-5 m-0">등록된 {{ unitWord }}이 없습니다.</p>
-          <p v-else-if="visibleItems.length === 0" class="text-base text-ink-5 m-0">조건에 맞는 {{ unitWord }}이 없습니다.</p>
-          <div v-else class="grid grid-cards-220 gap-3">
-            <UiChoiceCard
-                v-for="it in visibleItems"
-                :key="it.id"
-                v-model="selectedIds"
-                multiple
-                :value="it.id"
-                :disabled="scopeMode !== 'specific' || !it.selectable"
-                :title="it.name"
-                :desc="it.desc"
-            />
-          </div>
+          <div v-if="loadError" role="alert" class="msg-error">{{ loadError }}</div>
+          <template v-else>
+            <div class="flex flex-wrap items-center gap-3">
+              <input v-model="query" type="search" class="ui-input w-64" :placeholder="unitWord + ' 이름 검색'"
+                     :disabled="scopeMode !== 'specific'" :aria-label="unitWord + ' 이름 검색'">
+              <button type="button" class="btn-secondary" :disabled="scopeMode !== 'specific' || !selectableVisible.length" @click="toggleAllVisible">
+                {{ allVisibleSelected ? '모두 해제' : '모두 선택' }}
+              </button>
+            </div>
+            <p v-if="items.length === 0" class="text-base text-ink-5 m-0">등록된 {{ unitWord }}이 없습니다.</p>
+            <p v-else-if="visibleItems.length === 0" class="text-base text-ink-5 m-0">조건에 맞는 {{ unitWord }}이 없습니다.</p>
+            <div v-else class="grid grid-cards-220 gap-3">
+              <UiChoiceCard
+                  v-for="it in visibleItems"
+                  :key="it.id"
+                  v-model="selectedIds"
+                  multiple
+                  :value="it.id"
+                  :disabled="scopeMode !== 'specific' || !it.selectable"
+                  :title="it.name"
+                  :desc="it.desc"
+              />
+            </div>
+          </template>
           <p v-if="scopeMode === 'specific'" class="text-base m-0" :class="selectedIds.length ? 'text-ink-5' : 'text-amber'">
             {{ selectedIds.length ? `${selectedIds.length}개 ${unitWord} 선택됨` : `검사할 ${unitWord}을 하나 이상 선택하세요.` }}
           </p>
         </section>
-        <p v-if="store.staleNotice" role="status" class="msg-error m-0">{{ store.staleNotice }}</p>
-        <p v-if="loadError" role="alert" class="msg-error m-0">{{ loadError }}</p>
+        <div v-if="store.staleNotice" role="status" class="msg-error">{{ store.staleNotice }}</div>
       </div>
 
       <div v-if="store.step === 3" class="flex flex-col gap-5">
@@ -263,7 +271,8 @@ async function remove() {
         </div>
 
         <!-- 유의어 점검 표와 같이 한 기록이 두 줄이다. 팝업이 잘리지 않게 overflow를 두지 않는다. -->
-        <div v-if="rows.length" class="border border-line rounded-btn">
+        <!-- 머리 색은 상자가 칠한다. 칸에 칠하면 네모난 배경이 둥근 모서리를 덮는다. -->
+        <div v-if="rows.length" class="border border-line rounded-btn bg-base">
           <table class="w-full table-fixed border-collapse text-base [&_tbody:last-child_td]:border-b-0">
             <colgroup>
               <col class="w-14">
@@ -275,7 +284,7 @@ async function remove() {
             <thead>
             <tr>
               <th v-for="h in ['학년', '반', '번호', '이름', '영역 · 활동']" :key="h"
-                  class="py-3 px-3 text-left font-medium text-ink-3 bg-base border-b border-line whitespace-nowrap">{{ h }}</th>
+                  class="py-3 px-3 text-left font-medium text-ink-3 border-b border-line whitespace-nowrap">{{ h }}</th>
             </tr>
             </thead>
             <tbody v-for="item in rows" :key="item.id">
@@ -316,10 +325,19 @@ async function remove() {
       </div>
 
       <template v-if="store.step === 2" #action>
-        <button type="button" class="btn-primary" :disabled="!canStart" @click="start">검사 시작</button>
+        <button type="button" class="btn-primary" :disabled="!canStart" @click="start">
+          <Loader2 v-if="store.running" :size="16" class="animate-spin"/>
+          <SpellCheck v-else :size="16"/>
+          {{ store.running ? '검사 중...' : '검사 시작' }}
+        </button>
       </template>
       <template v-else-if="store.step === 3" #action>
         <button v-if="store.running" type="button" class="btn-secondary" :disabled="store.stopping" @click="guarded(store.stop)">중지</button>
+        <!-- 중지했거나 오류로 끝나면 같은 범위를 바로 다시 검사한다. -->
+        <button v-else-if="!store.finished" type="button" class="btn-primary" :disabled="!canStart" @click="start">
+          <SpellCheck :size="16"/>
+          다시 검사
+        </button>
         <span v-else/>
       </template>
     </WizardLayout>

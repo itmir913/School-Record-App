@@ -47,7 +47,7 @@ watch(() => props.currentStep, () => {
       </div>
     </div>
 
-    <div class="page-body" ref="bodyRef">
+    <div class="page-body wizard-body" ref="bodyRef">
       <fieldset :disabled="busy" class="contents">
         <slot/>
       </fieldset>

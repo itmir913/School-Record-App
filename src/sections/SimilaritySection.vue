@@ -439,9 +439,9 @@ onBeforeUnmount(() => sim.reset())
           <p class="text-base text-ink-4 m-0">무엇끼리 비교할지 선택하세요.</p>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="sim-unit-card"
+          <UiChoiceCard v-model="unit" value="area" name="sim-unit" class="ui-unit-card"
                         title="영역 단위" desc="학생마다 영역의 모든 활동 문장을 한 문장으로 합쳐 비교합니다"/>
-          <UiChoiceCard v-model="unit" value="activity" name="sim-unit" class="sim-unit-card"
+          <UiChoiceCard v-model="unit" value="activity" name="sim-unit" class="ui-unit-card"
                         title="활동 단위" desc="같은 활동의 문장끼리 비교합니다. 내 과목·수행평가만 검증할 때 씁니다"/>
         </div>
       </div>
@@ -834,10 +834,5 @@ onBeforeUnmount(() => sim.reset())
   font-size: 1rem; color: var(--c-ink-5); background: none; border: none; cursor: pointer; font-variant-numeric: tabular-nums;
 }
 .sim-tick.is-on { color: var(--c-blue-2); font-weight: 600; }
-/* Step 1의 단위 카드는 이 단계의 유일한 결정이라 넉넉하게 둔다. */
-/* 높이는 여백으로만 준다(min-height를 두면 남는 높이가 전부 아래로 몰린다). 위는 제목 줄의 행간만큼 덜어 잉크 기준 위아래를 맞춘다(실측). */
-.sim-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
-.sim-unit-card :deep(.ui-choice-body) { gap: 0.625rem; }
-.sim-unit-card :deep(.ui-choice-title) { font-size: 1.25rem; }
 .sim-pager-btn[aria-disabled="true"], .sim-pager-btn[aria-disabled="true"]:hover { opacity: 0.5; cursor: default; background-color: transparent; }
 </style>

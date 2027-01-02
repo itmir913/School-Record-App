@@ -101,6 +101,7 @@ export const COMMANDS = {
   install_app_update: R,
 
   spellcheck_status: R,
+  spellcheck_install: R,
   spellcheck_records: R,
   spellcheck_begin: R,
   spellcheck_check: R,

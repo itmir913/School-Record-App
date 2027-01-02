@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-const ENGINE: &str = if cfg!(windows) { "spellcheck-engine.exe" } else { "spellcheck-engine" };
+pub(crate) const ENGINE: &str = if cfg!(windows) { "spellcheck-engine.exe" } else { "spellcheck-engine" };
 const FILES: [&str; 5] = [ENGINE, "neospike.safetensors", "check_patterns.tsv", "kecco", "kecco-q8.gguf"];
 const IGNORE_FILE: &str = "spellcheck_ignore.json";
 const NOTE: &str = "맞춤법 교정 전";
@@ -43,6 +43,8 @@ pub struct IgnoreRule {
 pub struct SpellStatus {
     pub installed: bool,
     pub dir: String,
+    /// 다운로드할 크기. 이 OS에 검사기가 없으면 0.
+    pub download_bytes: u64,
 }
 
 #[derive(Serialize)]
@@ -458,7 +460,7 @@ fn install_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// 개발 실행에서만 다른 폴더의 검사기를 쓸 수 있다(연결 시험용).
-fn engine_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn engine_dir(app: &AppHandle) -> Result<PathBuf, String> {
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("SCHOOL_RECORD_SPELLCHECK_DIR") {
         return Ok(PathBuf::from(dir));
@@ -520,7 +522,10 @@ pub fn spellcheck_records(
 #[tauri::command]
 pub fn spellcheck_status(app: AppHandle) -> Result<SpellStatus, String> {
     let dir = engine_dir(&app)?;
-    Ok(SpellStatus { installed: FILES.iter().all(|f| dir.join(f).exists()), dir: dir.display().to_string() })
+    Ok(SpellStatus { installed: FILES.iter().all(|f| dir.join(f).exists()),
+        dir: dir.display().to_string(),
+        download_bytes: crate::commands::spellcheck_install::pack().iter().map(|f| f.size).sum(),
+        })
 }
 
 #[tauri::command]

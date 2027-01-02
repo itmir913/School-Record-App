@@ -374,6 +374,12 @@ input[type="password"]::-ms-clear {
 .spell-pop-to { font-weight: 600; color: var(--c-blue); }
 .spell-progress { flex: 0 1 40rem; height: 8px; accent-color: var(--c-blue); }
 .spell-progress.is-done { accent-color: var(--c-green); }
+/* 다운로드 중인 단추: 비활성 상태에서 받은 만큼 채운다(--p). */
+.btn-primary.spell-download:disabled {
+  opacity: 1; cursor: progress;
+  /* 두 면 모두 흰 글자가 읽히도록 채운 쪽을 더 짙게 한다. */
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--c-blue) 60%, #000) var(--p), var(--c-blue) var(--p));
+}
 /* 자릿수가 늘어도 막대 길이가 변하지 않게, 가장 긴 글을 안 보이게 겹쳐 폭을 잡는다. */
 .spell-count { display: grid; text-align: right; white-space: nowrap; }
 .spell-count > * { grid-area: 1 / 1; }
@@ -563,6 +569,9 @@ input[type="password"]::-ms-clear {
   @apply flex-1 overflow-y-auto px-10 py-8;
   scrollbar-gutter: stable;
 }
+/* 위저드는 단계·결과에 따라 높이가 크게 달라진다. WKWebView는 위의 scrollbar-gutter가 듣지 않아
+ * 스크롤바 자리를 늘 둔다(넘치지 않으면 트랙이 투명해 보이는 것은 없다). */
+.page-body.wizard-body { overflow-y: scroll; }
 /* 안의 상자가 남은 높이를 채울 수 있게 세로 flex로 둔다(.empty-state). */
 .page-body--fill {
   @apply flex flex-col;
@@ -906,6 +915,12 @@ input[type="password"]::-ms-clear {
 .ui-choice-desc { font-size: 1rem; color: var(--c-ink-4); }
 .ui-choice-title, .ui-choice-desc { word-break: keep-all; overflow-wrap: anywhere; }
 .ui-choice.ui-choice--hue { border-left: 4px solid var(--hue); }
+
+/* 위저드 Step 1의 단위 카드(유사도 검증·맞춤법 검사). 그 단계의 유일한 결정이라 넉넉하게 둔다. */
+/* 높이는 여백으로만 준다(min-height를 두면 남는 높이가 전부 아래로 몰린다). 위는 제목 줄의 행간만큼 덜어 잉크 기준 위아래를 맞춘다(실측). */
+.ui-unit-card { padding: calc(2.25rem - 6px) 1.75rem 2.25rem; }
+.ui-unit-card .ui-choice-body { gap: 0.625rem; }
+.ui-unit-card .ui-choice-title { font-size: 1.25rem; }
 
 /* 세그먼트 */
 .ui-seg {

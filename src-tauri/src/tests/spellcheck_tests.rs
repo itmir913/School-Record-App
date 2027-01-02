@@ -140,3 +140,37 @@ fn 검사_대상을_단위와_id로_거른다() {
     assert!(ids("activity", Some(vec![])).is_empty());
     assert!(spellcheck_records_impl(&conn, "반", None, None).is_err());
 }
+
+/// 가짜 검사기(셸 스크립트)로 프로세스가 실제로 끝나는지 본다. 끝난 프로세스의 메모리는 OS가 거둔다.
+#[cfg(unix)]
+#[test]
+fn 검사_중에_중지하면_검사기_프로세스가_끝난다() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("spell-stop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join(crate::commands::spellcheck::ENGINE);
+    // 준비됐다고 알리고, 자기 번호를 남긴 뒤, 답하지 않고 머문다.
+    std::fs::write(&script, "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid\"\necho '{\"ready\":true}'\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let engine = SpellEngine::default();
+    let session = engine.session();
+    let (worker, checking) = (engine.clone(), dir.clone());
+    let check = std::thread::spawn(move || worker.check(&checking, session, "글", |_, _, _| Ok(())));
+    let started = std::time::Instant::now();
+    let pid = loop {
+        assert!(started.elapsed().as_secs() < 10, "가짜 검사기가 뜨지 않았다");
+        match std::fs::read_to_string(dir.join("pid")) {
+            Ok(text) if text.ends_with('\n') => break text.trim().to_string(),
+            _ => std::thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    };
+    let alive = || std::process::Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status().unwrap().success();
+    assert!(alive());
+
+    engine.stop().unwrap();
+
+    assert!(!alive());
+    assert!(check.join().unwrap().is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}

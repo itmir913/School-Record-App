@@ -136,6 +136,7 @@ fn main() {
             fetch_app_update,
             install_app_update,
             spellcheck_status,
+            spellcheck_install,
             spellcheck_records,
             spellcheck_begin,
             spellcheck_check,
