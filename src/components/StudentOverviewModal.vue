@@ -195,7 +195,6 @@ function scrollToArea(id) {
         </button>
         <span class="text-base text-ink-5 ml-2">← → 키로 넘길 수 있습니다</span>
       </div>
-      <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
     </template>
   </BaseModal>
 </template>

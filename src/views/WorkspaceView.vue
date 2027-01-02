@@ -4,7 +4,7 @@ import {useProjectStore} from '../stores/project'
 import {useConfigStore} from '../stores/configStore'
 import {useRecordStore} from '../stores/record'
 import {useUpdateStore} from '../stores/updateStore.js'
-import {Loader2} from '@lucide/vue'
+import {Loader2, X} from '@lucide/vue'
 import {useAreaStore} from '../stores/area'
 import {useSpellcheckStore} from '../stores/spellcheck'
 import {restoreCount} from '../stores/ipc.js'
@@ -140,10 +140,9 @@ onMounted(async () => {
           class="px-6 py-2 border-b border-line-2 shrink-0 bg-red/[0.08] flex items-center gap-3"
       >
         <p class="text-base text-red m-0 flex-1">{{ recordStore.pendingSaveError }}</p>
-        <button
-            class="bg-transparent border-none p-0 text-base text-red cursor-pointer hover:text-red hover:underline"
+        <button type="button" class="modal-close shrink-0" aria-label="알림 닫기" title="닫기"
             @click="recordStore.pendingSaveError = ''"
-        >닫기</button>
+        ><X :size="18" aria-hidden="true"/></button>
       </div>
       <!-- 파일을 여는 도중 나온 경고. 홈 화면에서 띄우면 곧바로 이 화면으로
            넘어가며 사라지므로 여기서 보여준다. 사용자가 닫을 때까지 남는다. -->
@@ -153,10 +152,9 @@ onMounted(async () => {
           class="px-6 py-2 border-b border-line-2 shrink-0 bg-amber/[0.08] flex items-center gap-3"
       >
         <p class="text-base text-amber m-0 flex-1">{{ warning }}</p>
-        <button
-            class="bg-transparent border-none p-0 text-base text-amber cursor-pointer hover:text-amber hover:underline"
+        <button type="button" class="modal-close shrink-0" aria-label="알림 닫기" title="닫기"
             @click="project.openWarnings.splice(i, 1)"
-        >닫기</button>
+        ><X :size="18" aria-hidden="true"/></button>
       </div>
       <!-- 검증 결과를 만드는 화면(유사도·유의어 점검·치환·체크리스트)만 다른 화면에 다녀와도 상태를 기억한다.
            결과는 그 시점의 사진이라 다시 검증하면 되고, 목록은 들어올 때마다(onActivated) 다시 읽는다.

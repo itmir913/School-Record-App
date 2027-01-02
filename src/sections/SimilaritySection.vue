@@ -5,7 +5,7 @@
  */
 import TextCompare from '../components/TextCompare.vue'
 import {computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch} from 'vue'
-import {ExternalLink, FileDown, Info, Loader2, Blend, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen} from '@lucide/vue'
+import {ExternalLink, FileDown, Info, Loader2, Blend, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, X} from '@lucide/vue'
 import {splitPath} from '../utils/pathLabel'
 import WizardLayout from '../components/WizardLayout.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
@@ -636,7 +636,7 @@ onBeforeUnmount(() => sim.reset())
             <section v-if="diffAfter === entryKey(e)" class="sim-diff px-5 py-4 flex flex-col gap-3" aria-live="polite">
               <div class="flex items-center gap-3">
                 <span class="text-base font-semibold text-ink-2 flex-1">두 기록 대조</span>
-                <button type="button" class="btn-secondary" @click="compare = []">닫기</button>
+                <button type="button" class="modal-close" aria-label="대조 닫기" title="닫기" @click="compare = []"><X :size="18" aria-hidden="true"/></button>
               </div>
               <TextCompare :a="joined(comparePair.a)" :b="joined(comparePair.b)"
                            :label-a="`${fullLabel(comparePair.a)}에만 있는 부분`" :label-b="`${fullLabel(comparePair.b)}에만 있는 부분`"/>

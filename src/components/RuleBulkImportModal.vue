@@ -359,7 +359,6 @@ defineExpose({processFile})
 
     <template #footer>
       <div class="flex items-center justify-end gap-2 w-full">
-        <button type="button" class="btn-secondary" :disabled="importing" @click="emit('close')">닫기</button>
         <button type="button"
             class="btn-primary"
             :disabled="!importable || importing || previewing || !!importResult"

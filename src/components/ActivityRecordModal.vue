@@ -82,7 +82,6 @@ function isNewGroup(list, idx) {
       <span class="text-base text-ink-5">
         총 {{ activityStore.activityRecords.length }}명
       </span>
-      <button type="button" class="btn-secondary" @click="emit('close')">닫기</button>
     </template>
   </BaseModal>
 </template>
