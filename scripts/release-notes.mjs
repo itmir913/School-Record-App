@@ -43,7 +43,7 @@ export async function releaseNotesMarkdown(version, {macos = true} = {}) {
   const parts = [
     `# 🚀 v${version} 업데이트 안내`,
     SUMMARY_PLACEHOLDER,
-    '0.4.0 버전을 이미 설치하신 분께서는 프로그램 내에서 자동 업데이트가 가능합니다. 새 버전을 설치하기 전에는 **DB 파일을 반드시 안전한 곳에 백업**해 주세요. 기존 프로그램을 삭제한 후 새 버전을 설치하면 업데이트가 완료됩니다.',
+    '설치형은 앱 안에서 바로 업데이트할 수 있습니다(Windows는 0.4.0부터, macOS는 0.4.7부터). 그보다 이전 버전과 포터블은 새 파일을 내려받아 주세요. 업데이트하기 전에는 **DB 파일을 반드시 안전한 곳에 백업**해 주세요.',
     `## 다운로드\n\n${downloads.join('\n')}`,
     ...sections,
   ]
