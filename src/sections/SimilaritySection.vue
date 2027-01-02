@@ -760,8 +760,12 @@ onBeforeUnmount(() => sim.reset())
 .sim-entry { border-top: 1px solid var(--c-line); }
 /* 한 칸이 500px 이상 나올 때만 두 열 — 그보다 좁으면 장문이 세로로 길어져 오히려 읽기 어렵다 */
 @container (min-width: 1000px) {
-  .sim-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sim-entry:nth-child(even) { border-left: 1px solid var(--c-line); }
+  /* dense: 왼쪽 칸 뒤에 대조가 끼면 다음 기록이 오른쪽 빈 칸을 먼저 채운다. 좌우 순번이 유지된다. */
+  .sim-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
+  /* 가운데 선은 왼쪽 칸이 그린다. 마지막 줄에 기록이 하나여도 남는다. 대조(section)는 순번에서 뺀다. */
+  .sim-entry:nth-of-type(odd) { border-right: 1px solid var(--c-line); }
+  /* 기록이 홀수면 마지막 줄의 빈 칸에도 위 선을 그어 가로선이 끝까지 가게 한다. */
+  .sim-entries:has(> article:last-of-type:nth-of-type(odd))::after { content: ''; border-top: 1px solid var(--c-line); }
 }
 .sim-entry-picked { background-color: color-mix(in srgb, var(--c-blue) 8%, transparent); }
 /* 차이 칸은 두 열이어도 한 줄 전체를 쓴다 */
