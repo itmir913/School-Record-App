@@ -463,7 +463,7 @@ async function doExport() {
                   {{ row.hasContent ? 'O' : 'X' }}
                 </td>
                 <td v-if="previewEnabled" :class="['px-3 py-1.5 border-b border-line-soft align-middle']">
-                  <textarea
+                  <textarea spellcheck="false"
                       v-if="row.hasContent"
                       v-model="row.topic"
                       class="ui-input h-auto py-2 resize-y whitespace-pre-wrap"

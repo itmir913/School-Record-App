@@ -1283,7 +1283,7 @@ function isNewGroup(students, index) {
                 ]"
             >
               <template v-if="!collapsedActivities.has(act.id)">
-                <textarea
+                <textarea spellcheck="false"
                     class="cell-input block mb-1.5 w-full box-border py-1.5 px-2 leading-normal bg-transparent border rounded-btn text-ink resize-none outline-none transition-[background-color,box-shadow] duration-150 min-h-[60px] overflow-y-auto placeholder:text-ink-5"
                     :class="compactCell ? 'max-h-[60px] overflow-y-auto' : ''"
                     :data-cell-key="cellKey(act.id, student.id)"

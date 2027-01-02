@@ -224,7 +224,7 @@ onUnmounted(() => {
             <span class="text-ink-4">원문</span>
             <span class="spell-pop-from">{{ part.suggestion.from }}</span>
             <label class="text-ink-4 spell-pop-label" :for="'spell-to-' + uid">수정</label>
-            <textarea :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
+            <textarea spellcheck="false" :id="'spell-to-' + uid" v-model="pop.draft" rows="1" class="ui-input spell-pop-to"
                       @focus="pop.pinned = true" @input="replace" @keydown.stop="onDraftKey($event, part.suggestion)"/>
             </span>
             <span v-if="item.error" role="alert" class="shrink-0 text-red">{{ item.error }}</span>

@@ -40,6 +40,13 @@ const status = computed(() => {
   return spellState({...item.value, active: item.value.checking})
 })
 
+// 단추를 담은 표의 스크롤 영역. 창은 이 안에 둔다(도구줄을 덮지 않는다).
+function tableArea() {
+  let node = props.anchor.parentElement
+  while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement
+  return (node ?? document.body).getBoundingClientRect()
+}
+
 // 처음 정한 위·아래를 지킨다. 결과가 들어와 그쪽이 너무 좁아지면 다시 고른다.
 let above = null
 const ENOUGH = 240
@@ -50,15 +57,23 @@ function place(event) {
   if (!el) return
   long.value ||= body.value.scrollHeight > window.innerHeight * 0.4
   const anchor = props.anchor.getBoundingClientRect()
-  const bounds = (props.anchor.closest('main') ?? document.body).getBoundingClientRect()
+  const bounds = tableArea()
+  // 단추가 표에서 벗어나면 창을 숨긴다. 결과는 남아 있고, 다시 보이면 나타난다.
+  const head = props.anchor.closest('table')?.querySelector('thead th')?.getBoundingClientRect().bottom ?? bounds.top
+  const gone = anchor.bottom <= Math.max(bounds.top, head) || anchor.top >= bounds.bottom
+      || anchor.right <= bounds.left || anchor.left >= bounds.right
+  el.style.visibility = gone ? 'hidden' : ''
+  if (gone) return
   // 높이를 풀었다 다시 줄이면 스크롤이 맨 위로 돌아간다.
   const scrolled = body.value.scrollTop
   el.style.maxHeight = ''
   el.style.left = anchor.right - el.offsetWidth + 'px'
   el.style.top = anchor.bottom + 4 + 'px'
   const rect = el.getBoundingClientRect()
-  let placed = placePopover(anchor, rect, bounds, above)
-  if (placed.maxHeight !== null && placed.maxHeight < ENOUGH) placed = placePopover(anchor, rect, bounds)
+  // 위로 뜰 때 단추와 띄우는 4px만큼 위쪽 여유를 남긴다.
+  const room = {left: bounds.left, top: bounds.top + 4, right: bounds.right, bottom: bounds.bottom}
+  let placed = placePopover(anchor, rect, room, above)
+  if (placed.maxHeight !== null && placed.maxHeight < ENOUGH) placed = placePopover(anchor, rect, room)
   above = placed.above
   el.style.left = parseFloat(el.style.left) + placed.x + 'px'
   el.style.top = parseFloat(el.style.top) + placed.y - (above ? 4 : 0) + 'px'
