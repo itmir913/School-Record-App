@@ -274,8 +274,8 @@ html {
 /* 끌기 영역 안의 단추는 끌기에서 뺀다. app-region은 영역 기준이라 빼지 않으면 단추가 눌리지 않는다. */
 .titlebar button { app-region: no-drag; }
 
-/* 맥 신호등 자리. 폭은 실측 전이다 — 로컬에서 잰 값으로 이 변수 하나만 고친다. */
-.titlebar-lights { flex: 0 0 auto; width: var(--titlebar-lights-w, 72px); align-self: stretch; }
+/* 맥 신호등 자리. 폭은 창 왼쪽 끝에서 초록 단추 끝까지라(Rust가 알려 준다) 띠의 왼쪽 여백을 되돌린다. */
+.titlebar-lights { flex: 0 0 auto; width: var(--titlebar-lights-w, 73px); margin-left: calc((32px - var(--rail-w)) / 2); align-self: stretch; }
 
 .titlebar-ic {
   display: inline-flex; align-items: center; justify-content: center;
@@ -365,7 +365,7 @@ input[type="password"]::-ms-clear {
 @layer components {
 /* ── 맞춤법 검사: 밑줄과 수정안 팝업 ── */
 .spell-wrap { position: relative; }
-.spell-mark { text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
+.spell-mark { color: var(--c-red); text-decoration: underline wavy var(--c-red); text-underline-offset: 4px; cursor: pointer; }
 .spell-pop {
   display: flex; flex-direction: column; position: absolute; left: var(--pop-x, 0px); top: calc(100% + var(--pop-y, 0px)); z-index: 20;
   gap: 0.5rem; padding: 0.75rem; box-sizing: border-box;
@@ -384,8 +384,18 @@ input[type="password"]::-ms-clear {
 .spell-progress::-webkit-progress-bar { background: var(--c-line); }
 .spell-progress::-webkit-progress-value { background: var(--c-blue); border-radius: 999px; transition: width 300ms; }
 .spell-progress.is-done::-webkit-progress-value { background: var(--c-green); }
+/* 검사 중에는 채운 부분을 옅은 빛이 한 번 훑고 잠깐 쉰다. 가상 요소는 애니메이션을 직접 못 받는 엔진이 있어
+   막대가 값을 움직이고 채운 부분이 물려받는다. */
+@property --spell-shimmer { syntax: '<percentage>'; inherits: true; initial-value: 150%; }
+.spell-progress.is-running { animation: spell-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.spell-progress.is-running::-webkit-progress-value {
+  background-image: linear-gradient(90deg, transparent 25%, rgb(255 255 255 / 0.28) 50%, transparent 75%);
+  background-size: 200% 100%; background-position: var(--spell-shimmer) 0; background-repeat: no-repeat;
+}
+@keyframes spell-shimmer { 70%, to { --spell-shimmer: -50%; } }
+@media (prefers-reduced-motion: reduce) { .spell-progress.is-running { animation: none; } .spell-progress.is-running::-webkit-progress-value { background-image: none; } }
 .spell-cell-backdrop { position: fixed; inset: 0; z-index: 39; background: var(--c-overlay); backdrop-filter: blur(6px); }
-.spell-cell-text { font-size: var(--cell-fs, 16px); }
+.cell-text { font-size: var(--cell-fs, 16px); }
 /* 기록 셀의 검사 창. 표 위에 겹친다. 수정안 팝업이 밖으로 나올 수 있게 넘침을 자르지 않는다. */
 .spell-cell-pop {
   position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 0.5rem; width: min(600px, calc(100vw - 16px));
@@ -1053,6 +1063,24 @@ th:not(:hover):not(:has(:focus-visible)) .col-w-btn[aria-disabled="true"] { opac
 
 /* ── 활동 미리보기 형광펜 팔레트 ─────────────────── */
 .act-hl-base { padding: 1px 2px; border-radius: 3px; }
+/* 두 글의 2열 대조(TextCompare). */
+.cmp-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; }
+.cmp-cols > div + div { border-left: 1px solid var(--c-line); padding-left: 1.5rem; }
+/* 오래된 모니터에서도 보이게 진하게 칠한다. */
+.cmp-del, .cmp-ins { color: var(--c-ink); border-radius: 3px; }
+.cmp-del { background-color: color-mix(in srgb, var(--c-red-fill) 65%, transparent); }
+.cmp-ins { background-color: color-mix(in srgb, var(--c-green) 38%, transparent); }
+[data-theme="light"] .cmp-del { background-color: color-mix(in srgb, var(--c-red) 38%, transparent); }
+/* 열 머리 견본은 본문 칠(옅은 배경)이 아니라 글자색 원색으로 채운다 — 옅은 배경은 작은 상자에서 보이지 않는다 */
+.cmp-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.5rem; vertical-align: -1px; border-radius: 3px; }
+.cmp-swatch--a { background-color: var(--c-red); }
+.cmp-swatch--b { background-color: var(--c-green); }
+/* 글에서 찾은 표현의 강조(유의어·겹친 구간). 글자색은 본문 그대로 두고 배경만 칠한다. */
+.hl-mark, .sim-mark-c { color: inherit; border-radius: 3px; padding: 0 1px; }
+.hl-mark { background-color: color-mix(in srgb, var(--c-syn) 30%, transparent); }
+/* 유의어 점검은 고쳐야 할 표현이라 빨강이다. */
+.hl-mark.hl-mark--red { background-color: color-mix(in srgb, var(--c-red-fill) 65%, transparent); }
+[data-theme="light"] .hl-mark.hl-mark--red { background-color: color-mix(in srgb, var(--c-red) 38%, transparent); }
 
 .act-hl-0  { background-color: hsl(4,   58%, 32%); }
 .act-hl-1  { background-color: hsl(28,  63%, 32%); }

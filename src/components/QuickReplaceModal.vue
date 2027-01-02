@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { Search, ArrowRight } from '@lucide/vue'
 import BaseModal from './BaseModal.vue'
-import DiffView from './DiffView.vue'
+import TextCompare from './TextCompare.vue'
 import { useRecordStore } from '../stores/record'
 
 const props = defineProps({
@@ -191,10 +191,9 @@ async function applyReplace() {
                 <span class="quick-replace-item-sep">·</span>
                 <span class="quick-replace-item-activity">{{ item.activityName }}</span>
               </div>
-              <!-- 미리보기 문장은 셀과 같은 크기로. DiffView의 text-base보다 구체적인 선택자로 덮는다. -->
-              <div class="[&>span]:text-[length:var(--cell-fs,1rem)]" :style="fontSize ? {'--cell-fs': fontSize} : undefined">
-                <DiffView :before="item.before" :after="item.after" />
-              </div>
+              <!-- 미리보기 문장은 셀과 같은 크기로. -->
+              <TextCompare dense :a="item.before" :b="item.after" label-a="직전" label-b="변경 후"
+                           :style="fontSize ? {'--cell-fs': fontSize} : undefined"/>
             </div>
           </div>
         </template>

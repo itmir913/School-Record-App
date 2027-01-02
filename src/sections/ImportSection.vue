@@ -21,7 +21,7 @@ import {activityNameKey, matchActivity, sameNameActivityId} from '../services/no
 import {bufferToBase64} from '../services/spreadsheet'
 import WizardLayout from '../components/WizardLayout.vue'
 import NeisFileCard from '../components/NeisFileCard.vue'
-import DiffView from '../components/DiffView.vue'
+import TextCompare from '../components/TextCompare.vue'
 import UiCheck from '../components/ui/UiCheck.vue'
 import UiChoiceCard from '../components/ui/UiChoiceCard.vue'
 import UiSegmented from '../components/ui/UiSegmented.vue'
@@ -984,23 +984,8 @@ function resetAfterFileStep() {
                   <span class="text-ink-5 text-base">|</span>
                   <span class="text-base text-amber">{{ item.activity_name }}</span>
                 </div>
-                <div class="grid grid-cols-2">
-                  <div class="py-3 px-3">
-                    <div class="text-base font-semibold text-ink-5 mb-1.5">기존</div>
-                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
-                      <DiffView v-if="diffViewMode === 'diff'" :before="item.new_content" :after="item.existing_content"/>
-                      <template v-else>{{ item.existing_content }}</template>
-                    </div>
-                  </div>
-                  <div class="py-3 px-3 border-l border-line">
-                    <div class="text-base font-semibold text-ink-5 mb-1.5">변경 후</div>
-                    <div class="text-base text-ink-2 leading-relaxed whitespace-pre-wrap break-all">
-                      <span v-if="item.new_content === ''" class="text-amber">(삭제됨 — 기존 내용이 지워집니다)</span>
-                      <DiffView v-else-if="diffViewMode === 'diff'" :before="item.existing_content" :after="item.new_content"/>
-                      <template v-else>{{ item.new_content }}</template>
-                    </div>
-                  </div>
-                </div>
+                <TextCompare class="p-3" :a="item.existing_content" :b="item.new_content" label-a="기존" label-b="변경 후"
+                             :highlight="diffViewMode === 'diff'" empty-b="(삭제됨 — 기존 내용이 지워집니다)"/>
               </div>
             </div>
 

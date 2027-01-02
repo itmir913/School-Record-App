@@ -15,6 +15,7 @@ import {
   GitBranch,
   Layers,
   LayoutDashboard,
+  Loader2,
   PenLine,
   Replace,
   SpellCheck,
@@ -31,6 +32,7 @@ import {WebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {useUpdateStore} from '../stores/updateStore.js'
 import {useSnapshotStore} from '../stores/snapshot.js'
 import {useRecordStore} from '../stores/record.js'
+import {useSpellcheckStore} from '../stores/spellcheck.js'
 
 const props = defineProps({
   collapsed: Boolean,
@@ -44,6 +46,9 @@ const router = useRouter()
 const update = useUpdateStore()
 const snapshotStore = useSnapshotStore()
 const recordStore = useRecordStore()
+const spellcheck = useSpellcheckStore()
+// 다른 화면에 가 있어도 검사가 도는 것을 알 수 있게 메뉴에 스피너를 단다.
+const isBusy = (id) => id === 'spellcheck' && spellcheck.running
 
 // 빠른 저장: 메모 없이 즉시 스냅샷을 만든다. 결과는 아이콘(성공=초록 체크,
 // 실패=빨간 경고)과 aria-live로 알리고, 실패는 작업 화면 배너에도 띄운다.
@@ -182,12 +187,18 @@ const navGroups = [
               item.hue,
             ]"
             :aria-current="activeSection === item.id ? 'page' : undefined"
-            :aria-label="collapsed ? item.label : undefined"
+            :aria-label="collapsed ? item.label + (isBusy(item.id) ? ', 검사 중' : '') : undefined"
             @click="item.id === 'manual' ? openManual() : select(item.id)"
             :title="collapsed ? item.label : ''"
         >
-          <component :is="item.icon" :size="20" class="sb-icon shrink-0"/>
+          <!-- 접힌 메뉴는 자리가 하나라 아이콘 대신 스피너를 보인다. -->
+          <Loader2 v-if="collapsed && isBusy(item.id)" :size="20" class="sb-icon shrink-0 animate-spin" aria-hidden="true"/>
+          <component v-else :is="item.icon" :size="20" class="sb-icon shrink-0"/>
           <span v-if="!collapsed" class="truncate">{{ item.label }}</span>
+          <template v-if="!collapsed && isBusy(item.id)">
+            <Loader2 :size="16" class="ml-auto shrink-0 animate-spin" aria-hidden="true"/>
+            <span class="sr-only">검사 중</span>
+          </template>
         </button>
       </template>
     </nav>

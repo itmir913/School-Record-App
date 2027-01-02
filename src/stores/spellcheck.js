@@ -36,6 +36,14 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     let dismissals = 0
     const finished = ref(false)
     const error = ref('')
+    // 검사 결과를 이 컴퓨터에 보관하거나 지우지 못했다는 경고. 검사는 계속하고, 문구는 하나만 둔다.
+    // 저장 경고는 마지막 저장의 결과가 덮는다(성공하면 사라진다). 읽기·삭제 경고는 다음 검사까지 남는다.
+    const saveWarning = ref('')
+    const cacheNotice = ref('')
+    const cacheWarning = computed(() => saveWarning.value || cacheNotice.value)
+    const saved = (warning) => { saveWarning.value = warning || '' }
+    const notice = (warning) => { if (warning) cacheNotice.value = warning }
+    const clearWarnings = () => { saveWarning.value = cacheNotice.value = '' }
     const dismissed = ref([])
     // reset이 올린다. 이전 파일의 검사가 뒤늦게 결과를 적지 않게 한다.
     let generation = 0
@@ -59,7 +67,8 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             installPercent.value = Math.floor(received * 100 / total)
         }
         try {
-            await invoke('spellcheck_install', {onProgress})
+            clearWarnings()
+            notice(await invoke('spellcheck_install', {onProgress}))
             await fetchStatus()
         } catch (e) {
             installError.value = String(e)
@@ -82,6 +91,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         stopping.value = false
         finished.value = false
         error.value = ''
+        clearWarnings()
         items.value = []
         filter.value = 'all'
         found.value = false
@@ -98,8 +108,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                 snapshotTaken: false, edited: false, error: '',
             }))
             const before = dismissals
-            const prepared = await invoke('spellcheck_prepare', {session, texts: records.map((r) => r.content)})
+            const {records: prepared, warning} = await invoke('spellcheck_prepare', {session, texts: records.map((r) => r.content)})
             if (gen !== generation) return
+            notice(warning)
             const waiting = []
             records.forEach((record, i) => {
                 const {suggestions, pending} = prepared[i]
@@ -136,7 +147,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                 })
                 running.value = false
                 // 검사가 끝나면 검사기를 끝내 메모리를 돌려준다.
-                await invoke('spellcheck_stop').catch((e) => { error.value = String(e) })
+                await invoke('spellcheck_stop')
+                    .then((warning) => { if (gen === generation) saved(warning) })
+                    .catch((e) => { error.value = String(e) })
             }
         }
     }
@@ -154,7 +167,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                 .sort((a, b) => a.start - b.start)
         }
         const dismissedAt = dismissals
-        const sent = await invoke('spellcheck_check', {session, text, onSentence: channel})
+        const {sent, warning} = await invoke('spellcheck_check', {session, text, onSentence: channel})
+        // 파일을 닫은 뒤 늦게 온 경고는 버린다.
+        if (items.value.includes(item) || single.value === item) saved(warning)
         await arrived(() => received >= sent)
         // 검사하는 사이에 예외 등록한 지적은 검사기가 아직 모른다.
         if (dismissals !== dismissedAt) await dropDismissed(item)
@@ -177,13 +192,15 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         }
         // 검사 도구는 하나만 띄운다.
         if (running.value) return end('running')
+        clearWarnings()
         try {
             await fetchStatus()
             if (gen !== singleGeneration) return
             if (!['ready', 'update'].includes(status.value.state)) return end('missing')
             const session = await invoke('spellcheck_begin')
-            const [{suggestions, pending}] = await invoke('spellcheck_prepare', {session, texts: [item.content]})
+            const {records: [{suggestions, pending}], warning} = await invoke('spellcheck_prepare', {session, texts: [item.content]})
             if (gen !== singleGeneration) return
+            notice(warning)
             item.suggestions = [...suggestions]
             if (pending) await checkItem(session, item, item.content)
         } catch (e) {
@@ -191,7 +208,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         }
         if (gen !== singleGeneration) return
         end('')
-        await invoke('spellcheck_stop').catch((e) => { item.error = String(e) })
+        await invoke('spellcheck_stop')
+            .then((warning) => { if (gen === singleGeneration) saved(warning) })
+            .catch((e) => { item.error = String(e) })
     }
 
     async function closeSingle() {
@@ -285,7 +304,8 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     }
 
     async function removeEngine() {
-        await invoke('spellcheck_remove')
+        clearWarnings()
+        notice(await invoke('spellcheck_remove'))
         await fetchStatus()
     }
 
@@ -296,6 +316,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         stopping.value = false
         finished.value = false
         error.value = ''
+        clearWarnings()
         items.value = []
         progress.done = 0
         progress.total = 0
@@ -329,7 +350,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     return {
         step, unit, scopeMode, selectedIds, staleNotice, isStale, dropIfStale,
         status, running, stopping, progress, items, filter, acting, found, finished, error, dismissed,
-        fetchStatus, installing, installPercent, installError, install,
+        cacheWarning, fetchStatus, installing, installPercent, installError, install,
         run, stop, single, openSingle, closeSingle, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
     }
 })

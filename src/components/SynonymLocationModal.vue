@@ -77,7 +77,7 @@ function focusWord(w) {
               <mark
                   v-if="s.w"
                   :data-w="s.w"
-                  class="syn-mark"
+                  class="hl-mark syn-mark"
                   :class="focused && focused !== s.w ? 'is-dim' : focused === s.w ? 'is-focused' : ''"
               >{{ s.t }}</mark>
               <template v-else>{{ s.t }}</template>
@@ -140,7 +140,6 @@ function focusWord(w) {
 .syn-item.is-focused:hover { background-color: color-mix(in srgb, var(--c-syn) 28%, transparent); }
 .syn-line { display: flex; line-height: 1.8; }
 .syn-ltext { flex: 1; min-width: 0; color: var(--c-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.syn-mark { color: inherit; border-radius: 3px; padding: 0 1px; background-color: color-mix(in srgb, var(--c-syn) 28%, transparent); }
 /* 진하게 하면 다크에서 밝은 글자와 대비가 무너진다(55%에서 3.1:1). 면은 조금만 올리고 테두리로 구분한다. */
 .syn-mark.is-focused { background-color: color-mix(in srgb, var(--c-syn) 36%, transparent); box-shadow: 0 0 0 1.5px var(--c-syn); }
 .syn-mark.is-dim { background-color: color-mix(in srgb, var(--c-syn) 12%, transparent); }

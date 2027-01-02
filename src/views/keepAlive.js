@@ -25,11 +25,10 @@ export const SCREEN_STATE = {
   },
   SimilaritySection: {
     ...ui('loadError', 'step', 'unit', 'scopeMode', 'pool', 'query', 'staleNotice', 'threshold', 'runMin', 'sliderPos', 'runPos',
-        'tab', 'listCollapsed', 'selectedGroup', 'pickedGroup', 'selectedPhrase', 'diffLoading', 'diffError', 'exporting', 'exportError', 'exportNotice'),
+        'tab', 'listCollapsed', 'selectedGroup', 'pickedGroup', 'selectedPhrase', 'exporting', 'exportError', 'exportNotice'),
     ...uiWhy('펼친 도움말', 'openHelp'),
     ...uiWhy(TEMPLATE_REF, 'groupPanel', 'phrasePanel'),
     ...uiWhy('결과 안에서 체크한 두 기록. 결과를 비울 때 함께 비운다', 'compare'),
-    ...uiWhy('체크한 두 기록의 대조. 선택이 바뀌면 다시 계산한다', 'diffOps'),
     ...sel('selectedAreaIds', 'selectedActivityIds'),
     // 결과(sim.report)는 스토어에 있다: useResultStamp('report')
   },

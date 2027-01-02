@@ -294,7 +294,7 @@ function dropIfStale() {
   if (step.value !== 4 || !results.isStale.value || exporting.value || exportResult.value) return
   inspectResults.value = []
   results.clear()
-  staleNotice.value = '검증한 뒤 내용이 바뀌어 결과를 비웠습니다. 다시 검증하세요.'
+  staleNotice.value = '유의어 점검 이후 학교생활기록부 내용이 바뀌어 점검 결과를 초기화하였습니다. 다시 점검하세요.'
   step.value = 3
 }
 watch(results.isStale, () => { if (active) dropIfStale() })
@@ -858,7 +858,7 @@ onActivated(() => {
                     <span class="sr-only">원본 내용: </span>
                     <span class="whitespace-pre-wrap break-all"><template
                         v-for="(part, i) in highlightParts(record.content, resultMatcher)" :key="i"
-                    ><mark v-if="part.hit" class="inspect-mark">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+                    ><mark v-if="part.hit" class="hl-mark hl-mark--red">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
                   </div>
                   <div v-if="detectedWords.length" class="flex flex-wrap items-center gap-1">
                     <span class="sr-only">발견된 유의어: </span>
@@ -866,7 +866,7 @@ onActivated(() => {
                     <span
                         v-for="word in detectedWords"
                         :key="word"
-                        class="badge badge--amber"
+                        class="badge badge--red"
                     >{{ word }}</span>
                   </div>
                 </div>
@@ -927,9 +927,3 @@ onActivated(() => {
   </div>
 </template>
 
-<style scoped>
-.inspect-mark {
-  background-color: color-mix(in srgb, var(--c-amber) 30%, transparent);
-  color: var(--c-amber);
-}
-</style>

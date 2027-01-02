@@ -4,7 +4,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRecordStore } from '../stores/record.js'
 import { Check, Copy, Pin } from '@lucide/vue'
 import {formatDate} from '../utils/formatDate'
-import DiffView from './DiffView.vue'
+import TextCompare from './TextCompare.vue'
 import UiSegmented from './ui/UiSegmented.vue'
 import UiInlineEdit from './ui/UiInlineEdit.vue'
 import BaseModal from './BaseModal.vue'
@@ -114,15 +114,17 @@ watch(
   { immediate: true }
 )
 
-// 각 항목의 "이전 내용"을 구한다 — 목록이 최신순이므로 index+1이 더 오래된 버전
-function prevContent(index) {
-  const prev = entries.value[index + 1]
-  // 손상된 판과는 비교할 수 없다. 자기 자신과 비교해 강조를 없앤다.
-  if (prev) return (prev.content_damaged ? entries.value[index].content : prev.content) ?? ''
-  // 더 오래된 버전이 있는데 아직 안 불러왔으면 비교할 대상을 모른다. 빈 글과 비교하면 전체가
-  // "추가"로 칠해지므로, 자기 자신과 비교해 강조 없이 보여 준다(더 불러오면 그때 칠해진다).
-  if (hasMore.value) return entries.value[index]?.content ?? ''
-  return ''
+// 대조의 왼쪽(직전) 칸. 목록이 최신순이므로 index가 그 판의 직전이다(현재 카드는 0).
+// 비교할 대상을 모를 때는 다른 글을 대신 넣지 않고 사유를 적는다 — 넣으면 "직전과 같다"로 읽힌다.
+function previous(index) {
+  const prev = entries.value[index]
+  if (prev?.content_damaged) return {a: '', note: '직전 버전 기록이 손상되어 비교할 수 없습니다.'}
+  if (prev) return {a: prev.content ?? '', note: ''}
+  // hasMore는 다시 읽는 동안 옛 값이므로 읽는 중인지를 먼저 본다.
+  if (loading.value && !entries.value.length) return {a: '', note: '읽는 중입니다.'}
+  if (hasMore.value) return {a: '', note: '더 불러오면 비교합니다.'}
+  if (historyError.value) return {a: '', note: '이전 버전 기록을 읽지 못했습니다.'}
+  return {a: '', note: '저장된 이전 버전 기록이 없습니다.'}
 }
 
 const copiedId = ref(null)
@@ -251,7 +253,7 @@ async function saveManualSnapshot() {
             <span class="badge badge--green">편집 중인 내용</span>
           </div>
           <div class="px-4 py-3 bg-surface">
-            <DiffView v-if="viewMode === 'diff'" :before="entries[0]?.content_damaged ? currentContent : entries[0]?.content ?? ''" :after="currentContent" />
+            <TextCompare v-if="viewMode === 'diff'" :a="previous(0).a" :note-a="previous(0).note" :b="currentContent" label-a="직전" label-b="현재"/>
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ currentContent || '(내용 없음)' }}</span>
           </div>
         </div>
@@ -300,7 +302,7 @@ async function saveManualSnapshot() {
           </div>
           <div class="px-4 py-3 bg-surface">
             <p v-if="entry.content_damaged" class="msg-error m-0">손상되어 읽을 수 없는 내용입니다.</p>
-            <DiffView v-else-if="viewMode === 'diff'" :before="prevContent(idx)" :after="entry.content" />
+            <TextCompare v-else-if="viewMode === 'diff'" :a="previous(idx + 1).a" :note-a="previous(idx + 1).note" :b="entry.content" label-a="직전" label-b="이 시점"/>
             <span v-else class="text-base leading-relaxed whitespace-pre-wrap break-all text-ink-2">{{ entry.content }}</span>
           </div>
           <div v-if="noteErrorId === entry.id" class="px-4 pb-3 bg-surface">
