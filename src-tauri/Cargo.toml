@@ -44,7 +44,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 base64 = "0.23"
 chrono = { version = "0.4", features = ["clock"] }
 regex = "1"
@@ -65,5 +65,5 @@ tempfile = "3"
 [dev-dependencies]
 textdistance = "1.1.2"
 # 소스 검사 테스트(transaction_bypass_tests.rs)가 Rust 소스를 구문 트리로 읽는다. 이미 의존성 트리에 있는 판이다.
-syn = { version = "2", features = ["full", "visit"] }
+syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = "1"

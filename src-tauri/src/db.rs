@@ -290,7 +290,7 @@ fn read_schema(conn: &Connection) -> rusqlite::Result<i64> {
 }
 
 fn extended_code(e: &rusqlite::Error) -> Option<i32> {
-    e.sqlite_error().map(|f| f.extended_code)
+    e.sqlite_error().map(|f| f.extended_code.get())
 }
 
 /// SQLite가 저널을 닫고 지우게 한다. EXCLUSIVE 잠금을 이미 쥐고 있어 이 사이에 잠금은 풀리지 않는다.
