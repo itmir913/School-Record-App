@@ -1,4 +1,6 @@
-use crate::commands::spellcheck_install::{download_mb, tool_state, ToolState, remove_impl, install_impl, pack, PackFile};
+#[cfg(any(windows, target_os = "macos"))]
+use crate::commands::spellcheck_install::download_mb;
+use crate::commands::spellcheck_install::{tool_state, ToolState, remove_impl, install_impl, pack, PackFile};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
