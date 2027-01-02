@@ -88,7 +88,7 @@ function focusWord(w) {
       </div>
 
       <!-- 목록 -->
-      <div class="syn-modal-list">
+      <div class="syn-modal-list" :style="fontSize ? {'--cell-fs': fontSize} : undefined">
         <button
             v-for="h in list"
             :key="h.word"
@@ -100,9 +100,9 @@ function focusWord(w) {
         >
           <span class="flex items-center gap-2 min-w-0">
             <span class="badge badge--amber badge--syn">{{ h.word }}</span>
-            <span class="text-base text-ink-4 tabular-nums shrink-0">{{ h.count }}회</span>
+            <span class="text-ink-4 tabular-nums shrink-0">{{ h.count }}회</span>
           </span>
-          <span class="text-base text-ink-5 truncate">{{ h.group }}</span>
+          <span class="max-w-full text-ink-5 truncate">{{ h.group }}</span>
         </button>
       </div>
     </div>
@@ -120,7 +120,8 @@ function focusWord(w) {
 /* 글자 크기는 기록 셀과 같다(--cell-fs). 위아래 여백은 반행간+잉크 윗여백(약 0.73em, 16px에서 실측 11.7px)을
    빼서 글자 잉크가 20px에 오게 한다 — 글자 크기를 바꿔도 맞도록 em으로 둔다. */
 .syn-modal-text { overflow-y: auto; font-size: var(--cell-fs, 1rem); padding: calc(24px - 0.73em) 20px calc(20px - 0.73em); /* 위는 잉크 기준 20px이면 좌우보다 좁아 보여(소유자 확인) 4px 더 둔다 */ border-bottom: 1px solid var(--c-line); }
-.syn-modal-list { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.syn-modal-list { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 2px; font-size: var(--cell-fs, 1rem); }
+.syn-modal-list .badge { font-size: 0.875em; }
 @media (min-width: 1024px) {
   .syn-modal-body { grid-template-columns: 65fr 35fr; grid-template-rows: minmax(0, 1fr); }
   .syn-modal-text { border-bottom: none; border-right: 1px solid var(--c-line); }

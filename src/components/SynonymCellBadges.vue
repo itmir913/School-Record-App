@@ -78,13 +78,15 @@ const all = computed(() => props.hits.map(h => h.word).join(', '))
 .syn-hit {
   display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0;
   padding: 2px 4px; margin: -2px 0 -2px -4px; border: none; border-radius: var(--radius-chip);
-  background: transparent; cursor: pointer; text-align: left;
+  background: transparent; cursor: pointer; text-align: left; font-size: var(--cell-fs, 1rem);
 }
+/* 셀 글자 크기를 따라간다. 비율은 16px일 때 원래의 작은 글자(caption) 크기다. */
+.syn-hit .badge { font-size: 0.875em; }
 .syn-hit:hover { background-color: var(--c-glass-hover); }
 .syn-hit:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
 .syn-strip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-  flex: 1 1 0; min-width: 0; height: 24px; overflow: hidden; /* 배지 높이(약 23px)보다 조금 크게 */
+  flex: 1 1 0; min-width: 0; height: calc(0.875em * 1.35 + 5px); overflow: hidden; /* 배지 높이보다 조금 크게 */
 }
 .syn-more { flex-shrink: 0; color: var(--c-syn-ink); font-weight: 600; padding: 0 2px; }
 .syn-fail { flex: 1 1 0; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-red); }
