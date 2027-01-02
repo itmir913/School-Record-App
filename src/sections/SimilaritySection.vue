@@ -555,10 +555,10 @@ onBeforeUnmount(() => sim.reset())
             {{ listCollapsed ? '목록 펴기' : '목록 접기' }}
           </button>
           <div class="flex gap-2" role="tablist">
-            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
+            <button type="button" role="tab" class="ui-tab" :class="{'is-on': tab === 'groups'}" :aria-selected="tab === 'groups'" @click="tab = 'groups'">
               비슷한 문장 <span class="tabular-nums">{{ groups.length }}그룹</span>
             </button>
-            <button type="button" role="tab" class="sim-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
+            <button type="button" role="tab" class="ui-tab" :class="{'is-on': tab === 'phrases'}" :aria-selected="tab === 'phrases'" @click="tab = 'phrases'">
               반복 표현 <span class="tabular-nums">{{ phrases.length }}개</span>
             </button>
           </div>
@@ -759,14 +759,6 @@ onBeforeUnmount(() => sim.reset())
 
 <style scoped>
 /* 범위 지정 스타일에서는 @apply가 Tailwind 유틸을 모른다(@reference 없음). 평범한 CSS로 쓴다. */
-.sim-tab {
-  font-size: 1rem; font-weight: 600; padding: 0.5rem 1rem;
-  border-radius: var(--radius-btn); border: 1px solid var(--c-line);
-  background: transparent; color: var(--c-ink-4); cursor: pointer; transition: background-color 150ms;
-}
-.sim-tab:hover { background-color: var(--c-glass-hover); }
-.sim-tab.is-on { color: var(--c-blue-2); border-color: var(--c-blue-edge); background-color: color-mix(in srgb, var(--c-blue) 10%, transparent); }
-.sim-tab.is-on:hover { background-color: color-mix(in srgb, var(--c-blue) 16%, transparent); }
 .sim-group-btn {
   width: 100%; display: flex; flex-direction: column; padding: 0; background: transparent; border: none;
   text-align: left; cursor: pointer; transition: background-color 150ms;

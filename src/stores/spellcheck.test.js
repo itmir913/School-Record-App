@@ -106,7 +106,7 @@ describe('맞춤법 검사 스토어', () => {
         })
         await store.run()
         expect(tauri.mock.calls.filter((c) => c[0] === 'spellcheck_check')).toHaveLength(1)
-        expect(store.items.map((i) => [i.id, i.suggestions.length])).toEqual([[1, 1]])
+        expect(store.items.map((i) => [i.id, i.suggestions.length, i.checking])).toEqual([[1, 1, false], [2, 0, false], [3, 0, false]])
         expect(store.progress).toEqual({done: 3, total: 3})
         expect(store.finished).toBe(true)
     })
@@ -123,7 +123,8 @@ describe('맞춤법 검사 스토어', () => {
         })
         await store.run()
         expect(store.error).toBe('검사기 오류')
-        expect(store.items.map((i) => [i.id, i.checking])).toEqual([[2, false]])
+        // 검사하지 못한 기록은 '이상 없음'으로 보이면 안 된다.
+        expect(store.items.map((i) => [i.id, i.checking, i.unchecked])).toEqual([[1, false, true], [2, false, true]])
     })
 
     it('검사가 끝나면 검사기를 끝내 메모리를 돌려준다', async () => {

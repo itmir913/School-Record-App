@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {storeToRefs} from 'pinia'
 import {Download, ExternalLink, Loader2, ScanSearch, SpellCheck} from '@lucide/vue'
 import WizardLayout from '../components/WizardLayout.vue'
@@ -96,7 +96,34 @@ function start() {
 }
 
 // ── Step 3: 결과 ─────────────────────────────────────
-const rows = computed(() => store.items.filter(i => i.suggestions.length || i.error))
+const needsFix = computed(() => store.items.filter(i => i.suggestions.length || i.error))
+const rows = computed(() => store.filter === 'fix' ? needsFix.value : store.items)
+const tabs = computed(() => [
+  {value: 'all', label: '전체', count: store.items.length},
+  {value: 'fix', label: '수정 필요', count: needsFix.value.length},
+])
+const who = item => [item.grade, item.class_num, item.number].filter(Boolean).join('-')
+function state(item) {
+  if (item.active) return {text: '검사 중', class: 'text-blue'}
+  if (item.suggestions.length) return {text: '수정안 ' + item.suggestions.length, class: 'is-fix'}
+  if (item.error) return {text: '오류', class: 'is-fix'}
+  if (item.checking) return {text: '대기', class: 'text-ink-5'}
+  if (item.unchecked) return {text: '미검사', class: 'text-ink-5'}
+  return {text: '✓ 이상 없음', class: 'text-green'}
+}
+
+const root = ref(null)
+// scrollIntoView는 바깥의 숨김 상자까지 밀 수 있어 본문만 움직인다.
+async function showActive() {
+  store.filter = 'all'
+  await nextTick()
+  const card = root.value.querySelector('.spell-card.is-active')
+  if (!card) return
+  const body = card.closest('.page-body')
+  const offset = card.getBoundingClientRect().top - body.getBoundingClientRect().top
+  // 검사 중인 카드를 위쪽에 둔다.
+  body.scrollTo({top: body.scrollTop + offset - 16, behavior: 'smooth'})
+}
 
 // 글을 밑줄 구간과 나머지로 나눈다. 위치는 글자 단위다.
 function segments(item) {
@@ -163,7 +190,7 @@ async function remove() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden box-border">
+  <div ref="root" class="flex flex-col h-full overflow-hidden box-border">
     <div class="page-hdr">
       <div class="flex flex-col min-w-0">
         <h2 class="page-title">맞춤법 검사(Spell Check)</h2>
@@ -283,9 +310,17 @@ async function remove() {
           <h3 class="text-lg font-semibold text-ink m-0 mb-1.5">Step 3. 검사 결과</h3>
           <p class="text-base text-ink-4 m-0">밑줄 친 표현에 마우스를 올리면 수정안이 나타납니다. 적용하면 기록에 바로 반영됩니다.</p>
         </div>
-        <div class="flex items-center gap-4">
-          <progress class="spell-progress" :class="{'is-done': store.finished && store.progress.total}" aria-label="검사 진행"
-                    :value="store.progress.done" :max="store.progress.total || 1"/>
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex gap-2" role="tablist">
+            <button v-for="tab in tabs" :key="tab.value" type="button" role="tab" class="ui-tab"
+                    :class="{'is-on': store.filter === tab.value}" :aria-selected="store.filter === tab.value"
+                    @click="store.filter = tab.value">{{ tab.label }} <span class="tabular-nums">{{ tab.count }}</span></button>
+          </div>
+          <button type="button" class="spell-progress-btn" :disabled="!store.running"
+                  :title="store.running ? '검사 중인 문장으로 이동' : undefined" @click="showActive">
+            <progress class="spell-progress" :class="{'is-done': store.finished && store.progress.total}" aria-label="검사 진행"
+                      :value="store.progress.done" :max="store.progress.total || 1"/>
+          </button>
           <span class="spell-count text-base text-ink-3 tabular-nums">
             <span class="invisible" aria-hidden="true">{{ store.progress.total }} / {{ store.progress.total }}</span>
             <span>{{ store.progress.done }} / {{ store.progress.total }}</span>
@@ -299,47 +334,28 @@ async function remove() {
           <p class="text-lg font-semibold text-ink-3 m-0">검사할 기록이 없습니다</p>
           <p class="text-base text-ink-4 m-0">선택한 범위에 작성된 기록이 없습니다.</p>
         </div>
-        <div v-else-if="store.finished && !rows.length" class="empty-state">
+        <div v-else-if="store.finished && store.filter === 'fix' && !needsFix.length" class="empty-state">
           <ScanSearch :size="40" class="text-green/40" aria-hidden="true"/>
           <p class="text-lg font-semibold text-green m-0">{{ store.found ? '모든 수정안을 처리했습니다' : '수정할 표현이 없습니다' }}</p>
           <p v-if="!store.found" class="text-base text-ink-4 m-0">맞춤법 검사에서 수정안이 발견되지 않았습니다.</p>
         </div>
 
-        <!-- 유의어 점검 표와 같이 한 기록이 두 줄이다. 팝업이 잘리지 않게 overflow를 두지 않는다. -->
-        <!-- 머리 색은 상자가 칠한다. 칸에 칠하면 네모난 배경이 둥근 모서리를 덮는다. -->
-        <div v-if="rows.length" class="border border-line rounded-btn bg-base">
-          <table class="w-full table-fixed border-collapse text-base [&_tbody:last-child_td]:border-b-0">
-            <colgroup>
-              <col class="w-14">
-              <col class="w-14">
-              <col class="w-16">
-              <col class="w-28">
-              <col>
-            </colgroup>
-            <thead>
-            <tr>
-              <th v-for="h in ['학년', '반', '번호', '이름', '영역 · 활동']" :key="h"
-                  class="py-3 px-3 text-left font-medium text-ink-3 border-b border-line whitespace-nowrap">{{ h }}</th>
-            </tr>
-            </thead>
-            <tbody v-for="item in rows" :key="item.id">
-            <tr>
-              <td class="pt-3 px-3 align-top text-ink-4">{{ item.grade || '' }}</td>
-              <td class="pt-3 px-3 align-top text-ink-4">{{ item.class_num || '' }}</td>
-              <td class="pt-3 px-3 align-top text-ink-4">{{ item.number || '—' }}</td>
-              <td class="pt-3 px-3 align-top text-ink-4 wrap-name">{{ item.student_name || '—' }}</td>
-              <td class="pt-3 px-3 align-top">
-                <div class="flex flex-wrap gap-1.5">
-                  <button v-for="area in cellTargets(item.areas)" :key="area.id" type="button" class="act-jump act-jump--wrap"
-                          :disabled="area.id == null"
-                          :title="openCellTitle(area.id, cellLabel(area, item.activity_name))"
-                          @click="openCell(item, area.id)"><span class="act-jump-name">{{ cellLabel(area, item.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td colspan="5" class="pb-3 pt-1.5 px-3 align-top border-b border-line">
-                <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all leading-loose">
+        <!-- 팝업이 잘리지 않게 카드에 overflow를 두지 않는다. -->
+        <div v-if="rows.length" class="grid grid-cols-1 2xl:grid-cols-2 gap-3">
+          <div v-for="item in rows" :key="item.id" class="spell-card" :class="{'is-active': item.active}">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span v-if="who(item)" class="text-ink-4 tabular-nums">{{ who(item) }}</span>
+              <span class="font-medium text-ink wrap-name">{{ item.student_name || '—' }}</span>
+              <button v-for="area in cellTargets(item.areas)" :key="area.id" type="button" class="act-jump"
+                      :disabled="area.id == null"
+                      :title="openCellTitle(area.id, cellLabel(area, item.activity_name))"
+                      @click="openCell(item, area.id)"><span class="act-jump-name">{{ cellLabel(area, item.activity_name) }}</span><ExternalLink :size="14" class="shrink-0" aria-hidden="true"/></button>
+              <span class="spell-state" :class="state(item).class">
+                <Loader2 v-if="item.active" :size="14" class="animate-spin" aria-hidden="true"/>{{ state(item).text }}
+              </span>
+            </div>
+            <div class="mt-2">
+                <p class="text-base text-ink-2 m-0 whitespace-pre-wrap break-all leading-loose" :class="{'spell-shine': item.active}">
                   <template v-for="(part, i) in segments(item)" :key="i">
                     <span v-if="part.suggestion" class="spell-mark" tabindex="0" @mouseenter="placePop" @focusin="placePop">{{ part.text }}<span class="spell-pop">
                       <span class="spell-pop-to">{{ part.suggestion.to }}</span>
@@ -351,11 +367,9 @@ async function remove() {
                     <template v-else>{{ part.text }}</template>
                   </template>
                 </p>
-                <p v-if="item.error" role="alert" class="text-base text-red m-0 mt-1">{{ item.error }}</p>
-              </td>
-            </tr>
-            </tbody>
-          </table>
+            </div>
+            <p v-if="item.error" role="alert" class="text-base text-red m-0 mt-1">{{ item.error }}</p>
+          </div>
         </div>
       </div>
 

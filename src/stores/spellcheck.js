@@ -26,7 +26,9 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
     const running = ref(false)
     const stopping = ref(false)
     const progress = reactive({done: 0, total: 0})
+    // 검사 대상 전부. `checking`은 아직 끝나지 않음, `active`는 지금 검사 중, `unchecked`는 끝내 검사하지 못함.
     const items = ref([])
+    const filter = ref('all') // 'all' | 'fix'
     // 적용·예외 등록은 한 번에 하나만 한다. 겹치면 옛 위치의 밑줄이 되살아난다.
     const acting = ref(false)
     // 이번 검사에서 밑줄을 하나라도 찾았는지
@@ -81,6 +83,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         finished.value = false
         error.value = ''
         items.value = []
+        filter.value = 'all'
         found.value = false
         progress.done = 0
         progress.total = 0
@@ -89,23 +92,22 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
             const records = await invoke('spellcheck_records', {unit: by, ids})
             if (gen !== generation) return
             progress.total = records.length
-            // 캐시로 알 수 있는 것을 먼저 보여 준다. 남은 문장이 있는 기록만 검사한다.
+            // 대상을 먼저 모두 보이고, 캐시로 알 수 있는 것부터 채운다. 남은 문장이 있는 기록만 검사한다.
+            items.value = records.map((record) => ({
+                ...record, suggestions: [], checking: true, active: false, unchecked: false,
+                snapshotTaken: false, error: '',
+            }))
             const before = dismissals
             const prepared = await invoke('spellcheck_prepare', {session, texts: records.map((r) => r.content)})
             if (gen !== generation) return
             const waiting = []
             records.forEach((record, i) => {
                 const {suggestions, pending} = prepared[i]
-                if (!pending && !suggestions.length) {
-                    progress.done++
-                    return
-                }
-                const item = reactive({
-                    ...record, suggestions: [...suggestions], checking: pending, snapshotTaken: false, error: '',
-                })
-                items.value.push(item)
+                const item = items.value[i]
+                item.suggestions = [...suggestions]
+                item.checking = pending
                 if (suggestions.length) found.value = true
-                if (pending) waiting.push({record, item: items.value.at(-1)})
+                if (pending) waiting.push({record, item})
                 else progress.done++
             })
             if (dismissals !== before) for (const item of [...items.value]) await dropDismissed(item)
@@ -122,16 +124,17 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
                         .sort((a, b) => a.start - b.start)
                 }
                 const dismissedAt = dismissals
+                item.active = true
                 try {
                     const sent = await invoke('spellcheck_check', {session, text: record.content, onSentence: channel})
                     await arrived(() => received >= sent)
                     // 검사하는 사이에 예외 등록한 지적은 검사기가 아직 모른다.
                     if (dismissals !== dismissedAt) await dropDismissed(item)
                 } finally {
-                    item.checking = false
+                    item.active = false
                 }
                 if (gen !== generation) return
-                if (!item.suggestions.length && !item.error) items.value.splice(items.value.indexOf(item), 1)
+                item.checking = false
                 progress.done++
             }
             if (gen === generation) finished.value = !stopping.value
@@ -141,8 +144,10 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
         } finally {
             if (gen === generation) {
                 // 중지했거나 오류로 끝나면 검사하지 못한 기록이 남는다. 먼저 보인 밑줄은 적용할 수 있어야 한다.
-                items.value.forEach((item) => { item.checking = false })
-                items.value = items.value.filter((item) => item.suggestions.length || item.error)
+                items.value.forEach((item) => {
+                    if (item.checking) item.unchecked = true
+                    item.checking = false
+                })
                 running.value = false
                 // 검사가 끝나면 검사기를 끝내 메모리를 돌려준다.
                 await invoke('spellcheck_stop').catch((e) => { error.value = String(e) })
@@ -268,7 +273,7 @@ export const useSpellcheckStore = defineStore('spellcheck', () => {
 
     return {
         step, unit, scopeMode, selectedIds, staleNotice, isStale, dropIfStale,
-        status, running, stopping, progress, items, acting, found, finished, error, dismissed,
+        status, running, stopping, progress, items, filter, acting, found, finished, error, dismissed,
         fetchStatus, installing, installPercent, installError, install,
         run, stop, accept, dismiss, fetchDismissed, restore, removeEngine, reset,
     }
