@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 기록 화면의 셀 하나를 검사하는 작은 창. 표를 밀지 않고 위에 겹쳐 띄운다.
+ * 기록 화면의 셀 하나를 검사하는 작은 창. 흐린 막을 깔고 단추 옆에 띄운다. 막 뒤는 누를 수 없다.
  * 검사·적용·예외 등록은 맞춤법 검사 스토어가 한다.
  */
 import {computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef} from 'vue'
@@ -9,6 +9,7 @@ import {useSpellcheckStore} from '../stores/spellcheck'
 import {takeEscape} from '../composables/useEscapeKey'
 import {placePopover} from '../services/popoverPosition'
 import SpellText from './SpellText.vue'
+import {useModalFocus} from '../composables/useModalFocus'
 import MiddleTruncate from './MiddleTruncate.vue'
 import {spellState} from '../services/spellState'
 
@@ -17,6 +18,8 @@ const props = defineProps({
   anchor: {type: Object, required: true},
   studentName: {type: String, required: true},
   areaName: {type: String, required: true},
+  /** 기록 셀의 글자 크기(px). */
+  fontSize: {type: Number, required: true},
 })
 const emit = defineEmits(['applied', 'close'])
 
@@ -24,6 +27,7 @@ const store = useSpellcheckStore()
 const item = computed(() => store.single)
 const box = useTemplateRef('box')
 const body = useTemplateRef('body')
+useModalFocus(box)
 // 긴 글만 스크롤한다. 늘 스크롤 상자로 두면 짧은 글에서 수정안 팝업이 잘린다.
 const long = ref(false)
 
@@ -40,13 +44,6 @@ const status = computed(() => {
   return spellState({...item.value, active: item.value.checking})
 })
 
-// 단추를 담은 표의 스크롤 영역. 창은 이 안에 둔다(도구줄을 덮지 않는다).
-function tableArea() {
-  let node = props.anchor.parentElement
-  while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement
-  return (node ?? document.body).getBoundingClientRect()
-}
-
 // 처음 정한 위·아래를 지킨다. 결과가 들어와 그쪽이 너무 좁아지면 다시 고른다.
 let above = null
 const ENOUGH = 240
@@ -57,23 +54,15 @@ function place(event) {
   if (!el) return
   long.value ||= body.value.scrollHeight > window.innerHeight * 0.4
   const anchor = props.anchor.getBoundingClientRect()
-  const bounds = tableArea()
-  // 단추가 표에서 벗어나면 창을 숨긴다. 결과는 남아 있고, 다시 보이면 나타난다.
-  const head = props.anchor.closest('table')?.querySelector('thead th')?.getBoundingClientRect().bottom ?? bounds.top
-  const gone = anchor.bottom <= Math.max(bounds.top, head) || anchor.top >= bounds.bottom
-      || anchor.right <= bounds.left || anchor.left >= bounds.right
-  el.style.visibility = gone ? 'hidden' : ''
-  if (gone) return
+  const bounds = (props.anchor.closest('main') ?? document.body).getBoundingClientRect()
   // 높이를 풀었다 다시 줄이면 스크롤이 맨 위로 돌아간다.
   const scrolled = body.value.scrollTop
   el.style.maxHeight = ''
   el.style.left = anchor.right - el.offsetWidth + 'px'
   el.style.top = anchor.bottom + 4 + 'px'
   const rect = el.getBoundingClientRect()
-  // 위로 뜰 때 단추와 띄우는 4px만큼 위쪽 여유를 남긴다.
-  const room = {left: bounds.left, top: bounds.top + 4, right: bounds.right, bottom: bounds.bottom}
-  let placed = placePopover(anchor, rect, room, above)
-  if (placed.maxHeight !== null && placed.maxHeight < ENOUGH) placed = placePopover(anchor, rect, room)
+  let placed = placePopover(anchor, rect, bounds, above)
+  if (placed.maxHeight !== null && placed.maxHeight < ENOUGH) placed = placePopover(anchor, rect, bounds)
   above = placed.above
   el.style.left = parseFloat(el.style.left) + placed.x + 'px'
   el.style.top = parseFloat(el.style.top) + placed.y - (above ? 4 : 0) + 'px'
@@ -90,7 +79,7 @@ function close() {
   emit('close')
 }
 
-// 바깥을 눌러도 닫지 않는다(X와 Esc만). 수정안 팝업이 먼저 처리한 Esc와, 위에 뜬 모달의 Esc는 건드리지 않는다.
+// X와 Esc로만 닫는다. 수정안 팝업이 먼저 처리한 Esc와, 위에 뜬 모달의 Esc는 건드리지 않는다.
 const onKey = (event) => {
   if (!event.defaultPrevented && !document.querySelector('.modal-overlay') && takeEscape(event)) close()
 }
@@ -103,7 +92,6 @@ onMounted(async () => {
   await nextTick()
   resized.observe(box.value)
   place()
-  box.value.focus({preventScroll: true})
 })
 onUnmounted(() => {
   resized.disconnect()
@@ -115,7 +103,8 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div ref="box" class="spell-cell-pop" role="dialog" aria-label="맞춤법 검사" tabindex="-1">
+    <div class="spell-cell-backdrop"/>
+    <div ref="box" class="spell-cell-pop" :style="{'--cell-fs': fontSize + 'px'}" role="dialog" aria-modal="true" aria-label="맞춤법 검사" tabindex="-1">
       <div class="shrink-0 flex items-center gap-2">
         <!-- 길면 학생명은 끝을, 영역명은 가운데를 줄인다. -->
         <span class="mr-auto flex min-w-0 items-center gap-1 text-base font-semibold text-ink" :title="studentName + ' · ' + areaName">
