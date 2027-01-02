@@ -177,7 +177,7 @@ fn 검사_중에_중지하면_검사기_프로세스가_끝난다() {
 
 /// 요청마다 번호를 세며 답하는 가짜 검사기. 교정을 맡은 문장은 `asked`에 남긴다.
 #[cfg(unix)]
-fn fake_engine(tag: &str, protocol: u32) -> std::path::PathBuf {
+pub(crate) fn fake_engine(tag: &str, protocol: u32) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join(format!("spell-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

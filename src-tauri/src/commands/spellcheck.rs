@@ -2,22 +2,22 @@
 //! 설계: docs/plans/spellcheck.md
 
 use crate::commands::crypto::resolve_data_key;
+use crate::commands::spellcheck_cache::{self, cache_dir, Places, SpellCache};
 use crate::crypto::maybe_decrypt;
 use crate::commands::record::{save_snapshot_internal, upsert_record_impl};
 use crate::commands::synonym::get_all_records_for_inspect_impl;
 use crate::types::InspectRecord;
 use crate::db::with_transaction;
-use crate::state::{CryptoStateHandle, DbState};
+use crate::state::{CryptoStateHandle, DbPathState, DbState};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use similar::{capture_diff_slices, Algorithm, DiffTag};
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -317,9 +317,10 @@ pub struct SpellEngine {
     child: Arc<Mutex<Option<Child>>>,
     /// 중지할 때마다 오른다. 중지 전에 맡긴 검사는 뒤늦게 돌아도 검사기를 띄우지 않는다.
     epoch: Arc<AtomicU64>,
-    /// 검사를 마친 문장의 결과. 메모리에만 두고 파일을 닫으면 비운다. 문장은 해시로, 값은 문장 안 위치의
-    /// 밑줄만 담는다. 예외 목록을 거르기 전의 것이라 예외를 등록·해제해도 그대로 쓴다.
-    cache: Arc<Mutex<HashMap<[u8; 32], Vec<Suggestion>>>>,
+    /// 검사를 마친 문장의 결과. 파일을 닫으면 비운다(암호화 파일은 `spellcheck_cache`가 디스크에도 둔다).
+    /// 문장은 해시로, 값은 문장 안 위치의 밑줄만 담는다. 예외 목록을 거르기 전의 것이라 예외를
+    /// 등록·해제해도 그대로 쓴다.
+    cache: Arc<Mutex<SpellCache>>,
 }
 
 const STOPPED: &str = "맞춤법 검사를 중지했습니다.";
@@ -378,8 +379,12 @@ impl SpellEngine {
     /// 캐시를 비운다. `stop` 뒤에 부르면 돌던 검사가 늦게 끝나도 다시 담지 않는다.
     pub fn forget(&self) {
         // 잠금이 손상됐어도 비운다.
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = SpellCache::default();
         self.cache.clear_poison();
+    }
+
+    pub(crate) fn cache(&self) -> Result<MutexGuard<'_, SpellCache>, String> {
+        self.cache.lock().map_err(|e| e.to_string())
     }
 
     fn kill(&self) -> Result<(), String> {
@@ -494,7 +499,16 @@ impl SpellEngine {
 
     fn cached(&self, sentence: &str) -> Result<Option<Vec<Suggestion>>, String> {
         let key: [u8; 32] = Sha256::digest(sentence.as_bytes()).into();
-        Ok(self.cache.lock().map_err(|e| e.to_string())?.get(&key).cloned())
+        Ok(self.cache()?.get(&key))
+    }
+
+    /// 중지 전에 맡긴 검사의 결과는 담지 않는다. 번호 비교와 담기를 같은 잠금 안에서 한다.
+    pub(crate) fn remember(&self, session: u64, sentence: &str, list: &[Suggestion]) -> Result<(), String> {
+        let mut cache = self.cache()?;
+        if self.session() == session {
+            cache.insert(Sha256::digest(sentence.as_bytes()).into(), list.to_vec());
+        }
+        Ok(())
     }
 
     /// 이미 아는 밑줄과, 아직 검사하지 않은 문장이 있는지를 돌려준다.
@@ -537,12 +551,7 @@ impl SpellEngine {
                 }
                 Ok(false)
             })?;
-            {
-                let mut cache = self.cache.lock().map_err(|e| e.to_string())?;
-                if self.session() == session {
-                    cache.insert(Sha256::digest(sentence.text.as_bytes()).into(), list.clone());
-                }
-            }
+            self.remember(session, &sentence.text, &list)?;
             found(shifted(&list, sentence.start).collect())?;
         }
         Ok(())
@@ -633,7 +642,41 @@ pub fn spellcheck_begin(engine: State<SpellEngine>) -> u64 {
     engine.session()
 }
 
-/// 보낸 밑줄 묶음의 수를 돌려준다. 채널의 글이 응답보다 늦게 올 수 있어 화면이 이 수만큼 기다린다.
+pub(crate) fn places(app: &AppHandle) -> Result<Places, String> {
+    Ok(Places { tool: engine_dir(app)?, cache: cache_dir(app)? })
+}
+
+/// 캐시를 디스크에 남긴다. 실패는 오류가 아니라 경고다 — 화면은 검사 명령의 오류를 검사 실패로 본다.
+pub(crate) fn save_cache(
+    engine: &SpellEngine,
+    state: &DbState,
+    db_path: &DbPathState,
+    crypto: &CryptoStateHandle,
+    places: Result<Places, String>,
+) -> Option<String> {
+    match places {
+        Ok(places) => spellcheck_cache::save(engine, state, db_path, crypto, &places),
+        Err(e) => Some(format!("맞춤법 검사 결과를 이 컴퓨터에 보관하지 못했습니다: {e}")),
+    }
+}
+
+fn save_open_cache(app: &AppHandle, engine: &SpellEngine) -> Option<String> {
+    save_cache(
+        engine,
+        &app.state::<DbState>(),
+        &app.state::<DbPathState>(),
+        &app.state::<CryptoStateHandle>(),
+        places(app),
+    )
+}
+
+#[derive(Serialize)]
+pub struct Checked {
+    /// 보낸 밑줄 묶음의 수. 채널의 글이 응답보다 늦게 올 수 있어 화면이 이 수만큼 기다린다.
+    pub sent: usize,
+    pub warning: Option<String>,
+}
+
 #[tauri::command]
 pub async fn spellcheck_check(
     session: u64,
@@ -641,17 +684,20 @@ pub async fn spellcheck_check(
     app: AppHandle,
     engine: State<'_, SpellEngine>,
     on_sentence: Channel<Vec<Suggestion>>,
-) -> Result<usize, String> {
+) -> Result<Checked, String> {
     let dir = engine_dir(&app)?;
     let rules = read_rules(&ignore_path(&app)?)?;
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut sent = 0;
-        engine.check(&dir, session, &text, |list| {
+        let checked = engine.check(&dir, session, &text, |list| {
             sent += 1;
             on_sentence.send(not_dismissed(list, &rules)).map_err(|e| e.to_string())
-        })?;
-        Ok(sent)
+        });
+        // 중간에 끊겨도 끝난 문장은 남긴다.
+        let warning = save_open_cache(&app, &engine);
+        checked?;
+        Ok(Checked { sent, warning })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -663,6 +709,12 @@ pub struct Prepared {
     pub pending: bool,
 }
 
+#[derive(Serialize)]
+pub struct PreparedAll {
+    pub records: Vec<Prepared>,
+    pub warning: Option<String>,
+}
+
 /// 검사할 글 전부에서 캐시로 알 수 있는 것을 먼저 돌려준다.
 #[tauri::command]
 pub async fn spellcheck_prepare(
@@ -670,27 +722,37 @@ pub async fn spellcheck_prepare(
     texts: Vec<String>,
     app: AppHandle,
     engine: State<'_, SpellEngine>,
-) -> Result<Vec<Prepared>, String> {
-    let dir = engine_dir(&app)?;
+) -> Result<PreparedAll, String> {
+    let places = places(&app)?;
     let rules = read_rules(&ignore_path(&app)?)?;
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        texts
+        let warning = spellcheck_cache::adopt(
+            &engine,
+            &app.state::<DbState>(),
+            &app.state::<DbPathState>(),
+            &app.state::<CryptoStateHandle>(),
+            &places,
+        );
+        let records = texts
             .iter()
             .map(|text| {
-                let (known, pending) = engine.prepare(&dir, session, text)?;
+                let (known, pending) = engine.prepare(&places.tool, session, text)?;
                 Ok(Prepared { suggestions: not_dismissed(known, &rules), pending })
             })
-            .collect()
+            .collect::<Result<_, String>>()?;
+        Ok(PreparedAll { records, warning })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// 검사를 멈추고 프로세스를 끝내 메모리를 돌려준다.
+/// 검사를 멈추고 프로세스를 끝내 메모리를 돌려준다. 돌려주는 값은 캐시를 남기지 못했다는 경고다.
 #[tauri::command]
-pub fn spellcheck_stop(engine: State<SpellEngine>) -> Result<(), String> {
-    engine.stop()
+pub fn spellcheck_stop(app: AppHandle, engine: State<SpellEngine>) -> Result<Option<String>, String> {
+    let stopped = engine.stop();
+    let warning = save_open_cache(&app, &engine);
+    stopped.map(|()| warning)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -734,7 +796,13 @@ pub fn spellcheck_restore(from: String, to: String, app: AppHandle) -> Result<()
 
 /// 내려받은 검사기를 지운다. 앱이 정한 폴더만 지운다.
 #[tauri::command]
-pub fn spellcheck_remove(app: AppHandle, engine: State<SpellEngine>) -> Result<(), String> {
+pub fn spellcheck_remove(app: AppHandle, engine: State<SpellEngine>) -> Result<Option<String>, String> {
     engine.stop()?;
-    crate::commands::spellcheck_install::remove_impl(&install_dir(&app)?)
+    engine.forget();
+    let cache = cache_dir(&app)?;
+    let mut warning = None;
+    let removed = crate::commands::spellcheck_install::remove_impl(&install_dir(&app)?, || {
+        warning = spellcheck_cache::remove_all(&cache);
+    });
+    spellcheck_cache::with_warning(removed, warning)
 }

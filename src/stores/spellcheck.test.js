@@ -70,7 +70,7 @@ describe('맞춤법 검사 스토어', () => {
         const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
         let answer
         tauri.mockImplementation((command, args) => {
-            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true}))})
             if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2), record(3)])
             if (command === 'spellcheck_check') return new Promise((resolve) => { answer = resolve })
             return Promise.resolve()
@@ -83,7 +83,7 @@ describe('맞춤법 검사 스토어', () => {
         await invoke('upsert_record', {})
         await vi.waitFor(() => expect(sent()).toContain('spellcheck_stop'))
         expect(store.running).toBe(false)
-        answer(0)
+        answer({sent: 0})
         await running
         expect(sent().filter((c) => c === 'spellcheck_check')).toHaveLength(1)
         expect(store.items).toEqual([])
@@ -96,13 +96,13 @@ describe('맞춤법 검사 스토어', () => {
         tauri.mockImplementation((command) => {
             if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2), record(3)])
             if (command === 'spellcheck_prepare') {
-                return Promise.resolve([
+                return Promise.resolve({records: [
                     {suggestions: [first], pending: false},
                     {suggestions: [], pending: false},
                     {suggestions: [], pending: true},
-                ])
+                ]})
             }
-            return Promise.resolve(0)
+            return Promise.resolve({sent: 0})
         })
         await store.run()
         expect(tauri.mock.calls.filter((c) => c[0] === 'spellcheck_check')).toHaveLength(1)
@@ -116,7 +116,7 @@ describe('맞춤법 검사 스토어', () => {
         tauri.mockImplementation((command) => {
             if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2)])
             if (command === 'spellcheck_prepare') {
-                return Promise.resolve([{suggestions: [], pending: true}, {suggestions: [first], pending: true}])
+                return Promise.resolve({records: [{suggestions: [], pending: true}, {suggestions: [first], pending: true}]})
             }
             if (command === 'spellcheck_check') return Promise.reject('검사기 오류')
             return Promise.resolve()
@@ -128,7 +128,7 @@ describe('맞춤법 검사 스토어', () => {
     })
 
     it('검사가 끝나면 검사기를 끝내 메모리를 돌려준다', async () => {
-        tauri.mockImplementation((command) => Promise.resolve(command === 'spellcheck_records' ? [] : 0))
+        tauri.mockImplementation((command) => Promise.resolve(command === 'spellcheck_records' ? [] : command === 'spellcheck_prepare' ? {records: []} : null))
         await store.run()
         expect(tauri.mock.calls.at(-1)[0]).toBe('spellcheck_stop')
     })
@@ -141,13 +141,13 @@ describe('맞춤법 검사 스토어', () => {
 
     it('검사한 뒤 내용이 바뀌면 결과를 비우고 범위 선택으로 돌아간다. 여기서 적용한 것은 비우지 않는다', async () => {
         tauri.mockImplementation((command, args) => {
-            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true}))})
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }
             if (command === 'spellcheck_check') {
                 args.onSentence.onmessage([first, second])
-                return Promise.resolve(1)
+                return Promise.resolve({sent: 1})
             }
             if (command === 'spellcheck_apply') return Promise.resolve({content: '역할 함.', rest: [second]})
             return Promise.resolve()
@@ -166,7 +166,7 @@ describe('맞춤법 검사 스토어', () => {
     it('직접 고친 글은 제안의 자리에 넣고, 고친 기록으로 표시한다', async () => {
         tauri.mockImplementation((command, args) => {
             if (command === 'spellcheck_records') return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
-            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [first], pending: false})))
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [first], pending: false}))})
             if (command === 'spellcheck_apply') return Promise.resolve({content: '직책 함.', rest: []})
             return Promise.resolve()
         })
@@ -180,13 +180,13 @@ describe('맞춤법 검사 스토어', () => {
 
     it('적용하는 사이에 낀 바깥 변경은 적용이 끝나면 결과를 비운다', async () => {
         tauri.mockImplementation((command, args) => {
-            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true}))})
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }
             if (command === 'spellcheck_check') {
                 args.onSentence.onmessage([first, second])
-                return Promise.resolve(1)
+                return Promise.resolve({sent: 1})
             }
             if (command === 'spellcheck_apply') {
                 return invoke('upsert_record', {}).then(() => ({content: '역할 함.', rest: [second]}))
@@ -202,19 +202,51 @@ describe('맞춤법 검사 스토어', () => {
 
     it('응답보다 늦게 온 밑줄을 기다린다', async () => {
         tauri.mockImplementation((command, args) => {
-            if (command === 'spellcheck_prepare') return Promise.resolve(args.texts.map(() => ({suggestions: [], pending: true})))
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true}))})
             if (command === 'spellcheck_records') {
                 return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
             }
             if (command === 'spellcheck_check') {
                 setTimeout(() => args.onSentence.onmessage([first]), 30)
-                return Promise.resolve(1)
+                return Promise.resolve({sent: 1})
             }
             return Promise.resolve(0)
         })
         await store.run()
         expect(store.items.map((i) => i.suggestions)).toEqual([[first]])
         expect(store.finished).toBe(true)
+    })
+
+    it('보관 경고는 검사를 멈추지 않고 문구 하나로 남는다', async () => {
+        const record = (id) => ({id, content: '역활 함.', activity_id: 1, student_id: id})
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') return Promise.resolve([record(1), record(2)])
+            if (command === 'spellcheck_prepare') {
+                return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true})), warning: null})
+            }
+            if (command === 'spellcheck_check') return Promise.resolve({sent: 0, warning: '보관하지 못했습니다.'})
+            if (command === 'spellcheck_stop') return Promise.resolve('보관하지 못했습니다.')
+            return Promise.resolve()
+        })
+        await store.run()
+        expect(store.finished).toBe(true)
+        expect(store.error).toBe('')
+        expect(called().filter((c) => c === 'spellcheck_check')).toHaveLength(2)
+        expect(store.cacheWarning).toBe('보관하지 못했습니다.')
+    })
+
+    it('다음 저장이 되면 보관 경고를 지운다', async () => {
+        let stops = '보관하지 못했습니다.'
+        tauri.mockImplementation((command, args) => {
+            if (command === 'spellcheck_records') return Promise.resolve([{id: 1, content: '역활 함.', activity_id: 1, student_id: 1}])
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: args.texts.map(() => ({suggestions: [], pending: true}))})
+            if (command === 'spellcheck_check') return Promise.resolve({sent: 0, warning: '보관하지 못했습니다.'})
+            if (command === 'spellcheck_stop') return Promise.resolve(stops)
+            return Promise.resolve()
+        })
+        stops = null
+        await store.run()
+        expect(store.cacheWarning).toBe('')
     })
 
     const record = () => ({content: '역활 함.', activity_id: 1, student_id: 1})
@@ -231,10 +263,10 @@ describe('맞춤법 검사 스토어', () => {
     it('셀 하나 검사: 밑줄을 받은 뒤 검사기를 끝낸다', async () => {
         tauri.mockImplementation((command, args) => {
             if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
-            if (command === 'spellcheck_prepare') return Promise.resolve([{suggestions: [], pending: true}])
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: [{suggestions: [], pending: true}]})
             if (command === 'spellcheck_check') {
                 args.onSentence.onmessage([first])
-                return Promise.resolve(1)
+                return Promise.resolve({sent: 1})
             }
             return Promise.resolve()
         })
@@ -248,14 +280,14 @@ describe('맞춤법 검사 스토어', () => {
         let answer
         tauri.mockImplementation((command) => {
             if (command === 'spellcheck_status') return Promise.resolve({state: 'ready'})
-            if (command === 'spellcheck_prepare') return Promise.resolve([{suggestions: [], pending: true}])
+            if (command === 'spellcheck_prepare') return Promise.resolve({records: [{suggestions: [], pending: true}]})
             if (command === 'spellcheck_check') return new Promise((resolve) => { answer = resolve })
             return Promise.resolve()
         })
         const opening = store.openSingle(record())
         await vi.waitFor(() => expect(answer).toBeTruthy())
         await store.closeSingle()
-        answer(0)
+        answer({sent: 0})
         await opening
         expect(store.single).toBeNull()
         expect(called().filter((c) => c === 'spellcheck_stop')).toHaveLength(1)

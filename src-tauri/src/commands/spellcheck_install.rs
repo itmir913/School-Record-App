@@ -202,8 +202,10 @@ fn lock(dir: &Path) -> Result<std::fs::File, String> {
     }
 }
 
-pub fn remove_impl(dir: &Path) -> Result<(), String> {
+/// `removing`은 지워도 된다는 것이 정해진 뒤(잠금을 얻은 뒤) 부른다.
+pub fn remove_impl(dir: &Path, removing: impl FnOnce()) -> Result<(), String> {
     let _lock = lock(dir)?;
+    removing();
     match std::fs::remove_dir_all(dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -215,6 +217,8 @@ pub async fn install_impl(
     dir: &Path,
     files: &[PackFile],
     mut progress: impl FnMut(InstallProgress),
+    // 모두 받아 확인한 뒤, 파일을 바꾸기 직전에 부른다.
+    replacing: impl FnOnce(),
 ) -> Result<(), String> {
     if files.is_empty() {
         return Err("이 운영체제에서는 맞춤법 검사를 지원하지 않습니다.".to_string());
@@ -263,6 +267,7 @@ pub async fn install_impl(
     }
 
     // 모두 확인했다. 검사기가 목록의 마지막이라, 옮기다 끊기면 "설치 안 됨"으로 남는다.
+    replacing();
     for file in missing {
         let to = dir.join(file.path);
         if let Some(parent) = to.parent() {
@@ -300,7 +305,7 @@ pub async fn spellcheck_install(
     app: AppHandle,
     engine: State<'_, SpellEngine>,
     on_progress: Channel<InstallProgress>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     if INSTALLING.swap(true, SeqCst) {
         return Err("이미 다운로드하고 있습니다.".to_string());
     }
@@ -308,17 +313,24 @@ pub async fn spellcheck_install(
     // 돌던 검사기는 바꿔 놓을 파일을 쥐고 있고, 캐시는 옛 모델의 결과다.
     engine.stop()?;
     engine.forget();
+    let cache = crate::commands::spellcheck_cache::cache_dir(&app)?;
+    let mut warning = None;
     let dir = engine_dir(&app)?;
     if pack().is_empty() {
         return Err("이 운영체제에서는 맞춤법 검사를 지원하지 않습니다.".to_string());
     }
     let files = wanted(&dir);
     // 화면이 닫혀 진행률을 못 보내도 설치는 계속한다.
+    let mut installed = Ok(());
     if !files.is_empty() {
-        install_impl(&dir, &files, |p| {
+        let progress = |p| {
             let _ = on_progress.send(p);
+        };
+        installed = install_impl(&dir, &files, progress, || {
+            warning = crate::commands::spellcheck_cache::remove_all(&cache);
         })
-        .await?;
+        .await;
     }
-    write_versions(&dir, &files)
+    let done = installed.and_then(|()| write_versions(&dir, &files));
+    crate::commands::spellcheck_cache::with_warning(done, warning)
 }

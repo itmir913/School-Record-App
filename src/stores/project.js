@@ -73,7 +73,9 @@ export const useProjectStore = defineStore('project', () => {
     await recordStore.waitLeavingSave()
     let failure = null
     try {
-      await invoke('close_project')
+      // 닫기는 됐지만 맞춤법 검사 결과를 보관하지 못했다는 경고다.
+      const warning = await invoke('close_project')
+      if (warning) appendCloseError(warning)
     } catch (e) {
       failure = e
     }

@@ -116,6 +116,15 @@ describe('파일 닫기와 화면 이동', () => {
     expect(project.leaving).toBe(false)
   })
 
+  it('닫기가 돌려준 경고는 닫은 채로 시작 화면에 알린다', async () => {
+    invokeMock.mockImplementation((cmd) => Promise.resolve(cmd === 'close_project' ? '보관하지 못했습니다.' : null))
+    const project = useProjectStore()
+    project.setProject('/a.db')
+    await project.closeProject()
+    expect(project.isOpen).toBe(false)
+    expect(project.closeError).toBe('보관하지 못했습니다.')
+  })
+
   it('섹션을 옮기며 맡긴 저장이 close_project보다 먼저 끝난다', async () => {
     const router = makeRouter()
     await openToWorkspace(router)

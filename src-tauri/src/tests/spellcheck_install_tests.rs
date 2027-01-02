@@ -39,9 +39,16 @@ fn temp(name: &str) -> PathBuf {
 }
 
 fn install(dir: &std::path::Path, files: &[PackFile]) -> (Result<(), String>, Vec<(u64, u64)>) {
-    let mut seen = Vec::new();
-    let result = tauri::async_runtime::block_on(install_impl(dir, files, |p| seen.push((p.received, p.total))));
+    let (result, seen, _) = install_counting(dir, files);
     (result, seen)
+}
+
+/// 마지막 값은 "파일을 바꾸기 직전" 알림이 불린 횟수다. 캐시를 여기서 지운다.
+fn install_counting(dir: &std::path::Path, files: &[PackFile]) -> (Result<(), String>, Vec<(u64, u64)>, u32) {
+    let (mut seen, mut replaced) = (Vec::new(), 0);
+    let progress = |p: crate::commands::spellcheck_install::InstallProgress| seen.push((p.received, p.total));
+    let result = tauri::async_runtime::block_on(install_impl(dir, files, progress, || replaced += 1));
+    (result, seen, replaced)
 }
 
 #[test]
@@ -68,15 +75,18 @@ fn installs_nothing_when_any_file_fails_and_reuses_verified_ones() {
 
     // 받는 중인 파일은 남으므로 경우마다 다른 자리에 받는다.
     for (path, name) in [("a", "bad"), ("d", "missing")] {
-        let (result, _) = install(&dir, &[good, file(&base, path, name, ABC_SHA)]);
+        let (result, _, replaced) = install_counting(&dir, &[good, file(&base, path, name, ABC_SHA)]);
         assert!(result.is_err(), "{name}");
+        assert_eq!(replaced, 0, "받지 못했으면 바꾸지 않는다");
         assert!(!dir.join("first").exists());
         assert!(!dir.join(path).exists());
     }
 
     // 이미 확인한 파일은 다시 받지 않는다(주소가 없어져도 설치된다).
     let gone = PackFile { url: "http://127.0.0.1:1/gone", ..good };
-    install(&dir, &[gone]).0.unwrap();
+    let (result, _, replaced) = install_counting(&dir, &[gone]);
+    result.unwrap();
+    assert_eq!(replaced, 1);
     assert_eq!(std::fs::read(dir.join("first")).unwrap(), b"abc");
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -92,10 +102,13 @@ fn refuses_while_another_window_is_downloading() {
     assert_eq!(install(&dir, &files).0, Err("다른 창에서 다운로드하고 있습니다.".to_string()));
     assert!(!dir.join("model").exists());
     // 삭제도 같은 잠금을 잡는다. 받는 중인 폴더를 지우지 않는다.
-    assert!(remove_impl(&dir).is_err());
+    let mut removing = 0;
+    assert!(remove_impl(&dir, || removing += 1).is_err());
+    assert_eq!(removing, 0, "잠금을 얻기 전에는 지우지 않는다");
     assert!(dir.exists());
     drop(other);
-    remove_impl(&dir).unwrap();
+    remove_impl(&dir, || removing += 1).unwrap();
+    assert_eq!(removing, 1);
     assert!(!dir.exists());
     std::fs::remove_file(dir.with_extension("lock")).unwrap();
 }
