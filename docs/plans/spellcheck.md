@@ -109,6 +109,8 @@ neospike+kecco의 메모리와 긴 기록(500자 안팎)의 속도는 **재지 �
 재료(모델, 예문, 파이썬 기준 출력)는 `spikes/spellcheck/local/`(git 제외).
 
 ## 영어 (2027-01-01 실측, `spikes/spellcheck/english/`)
+
+시험 코드는 2027-01-03에 지웠다(git 이력에 남아 있다).
 Harper `harper-core` 3.2.0(Apache-2.0, 미국식). 지어낸 문장이고 표본이 작다.
 
 | 항목 | 결과 |

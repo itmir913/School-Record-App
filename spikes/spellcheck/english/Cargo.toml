@@ -1,7 +1,0 @@
-[package]
-name = "english-spike"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-harper-core = "3.2.0"
