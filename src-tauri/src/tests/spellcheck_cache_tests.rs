@@ -1,9 +1,13 @@
+#[cfg(unix)]
 use crate::commands::project::{close_with_spellcheck, new_project_impl, switching_file};
 use crate::commands::spellcheck::SpellEngine;
 use crate::commands::spellcheck_cache::*;
+#[cfg(unix)]
 use crate::state::{CryptoState, CryptoStateHandle, DbPathState, DbState, ReplaceCache, ReplaceCacheState};
+#[cfg(unix)]
 use std::collections::HashMap;
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::sync::Mutex;
 
 #[test]
